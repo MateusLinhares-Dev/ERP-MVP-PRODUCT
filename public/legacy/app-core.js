@@ -1542,6 +1542,7 @@ function renderDashboard(){
 
   let totalEstoque=0;
   const estoqueMatData={};
+  try{ if(typeof _estoqueServidorAtualizar==='function') _estoqueServidorAtualizar(); }catch(e){}
   const _totEst=typeof _estoqueTotaisPorChave==='function'?_estoqueTotaisPorChave():null;
   const _gruposEst=new Map();
   Object.entries(ESTOQUE_DB||{}).forEach(([mat,e])=>{
@@ -13736,51 +13737,80 @@ function _ticketsNoEstoque(){
     return !!tk&&typeof tk==='object'&&String(tk.tipo||'').trim().toLowerCase()!=='venda'&&!consolidadas.has(k);
   }).map(function(k){ return base[k]; });
 }
+const _estoqueServidor={rows:null,chave:null,erro:'',carregando:null};
+function _estoqueFontesFaltando(){
+  const claims=typeof window!=='undefined'&&window.__ERP_RTD_CLAIMS__;
+  if(!claims||typeof claims!=='object'||claims.canInventory!==true) return {tickets:false,vendas:false,fcLanc:false};
+  return {tickets:claims.canPurchasing!==true,vendas:claims.canSales!==true,fcLanc:claims.canFinance!==true};
+}
+function _estoquePrecisaServidor(){
+  const falta=_estoqueFontesFaltando();
+  return falta.tickets||falta.vendas||falta.fcLanc;
+}
+function _estoqueServidorPronto(){ return !_estoquePrecisaServidor()||!!_estoqueServidor.rows; }
+function _estoqueServidorAtualizar(){
+  if(!_estoquePrecisaServidor()) return null;
+  const chave=String(typeof window!=='undefined'&&window._fbUltimoTs||'');
+  if(_estoqueServidor.chave===chave&&(_estoqueServidor.rows||_estoqueServidor.erro)) return null;
+  if(_estoqueServidor.carregando) return _estoqueServidor.carregando;
+  const user=typeof firebase!=='undefined'&&firebase.auth?firebase.auth().currentUser:null;
+  if(!user) return null;
+  _estoqueServidor.carregando=(async function(){
+    try{
+      const response=await fetch('/api/inventory/movements',{method:'GET',credentials:'same-origin',headers:{Authorization:'Bearer '+await user.getIdToken()}});
+      const result=await response.json().catch(function(){ return {}; });
+      if(!response.ok||!Array.isArray(result.entries)||!Array.isArray(result.sales)||!Array.isArray(result.deliveries)) throw new Error(result.message||'O servidor não devolveu as compras e vendas do estoque.');
+      _estoqueServidor.rows={entries:result.entries,sales:result.sales,deliveries:result.deliveries};
+      _estoqueServidor.erro='';
+    }catch(e){
+      _estoqueServidor.erro=(e&&e.message)||'Sem conexão com o servidor.';
+    }finally{
+      _estoqueServidor.chave=chave;
+      _estoqueServidor.carregando=null;
+    }
+    try{ const aba=document.getElementById('tab-estoque'); if(aba&&aba.classList.contains('active')&&typeof renderEstoque==='function') renderEstoque(); }catch(e){}
+    try{ const painel=document.getElementById('tab-dashboard'); if(painel&&painel.classList.contains('active')&&typeof renderDashboard==='function') renderDashboard(); }catch(e){}
+  })();
+  return _estoqueServidor.carregando;
+}
+function _estoqueMovimentos(){
+  const falta=_estoqueFontesFaltando();
+  const srv=_estoqueServidor.rows||{entries:[],sales:[],deliveries:[]};
+  const entradas=[], saidas=[];
+  if(falta.tickets) srv.entries.forEach(function(r){ if(r) entradas.push({nome:_materialEfetivoDoItem(r),kg:Number(r.kg||0)}); });
+  else _ticketsNoEstoque().forEach(function(tk){ (tk.itens||[]).forEach(function(it){ entradas.push({nome:_materialEfetivoDoItem(it),kg:Number(it&&it.pesoLiq||0)}); }); });
+  if(falta.vendas) srv.sales.forEach(function(r){ if(r) saidas.push({nome:_materialEfetivoDoItem(r),kg:Number(r.kg||0)}); });
+  else (typeof VENDAS_DB!=='undefined'&&Array.isArray(VENDAS_DB)?VENDAS_DB:[]).forEach(function(vd){ (vd&&vd.itens||[]).forEach(function(it){ saidas.push({nome:_materialEfetivoDoItem(it),kg:Number(it&&it.qt||0)}); }); });
+  if(falta.fcLanc) srv.deliveries.forEach(function(r){ if(r) saidas.push({nome:r.mat,kg:Number(r.kg||0)}); });
+  else{
+    try{
+      if(typeof FC_LANC==='object'&&FC_LANC){
+        Object.keys(FC_LANC).forEach(function(cli){
+          (FC_LANC[cli]||[]).forEach(function(l){ if(l&&l.tipo==='entrega') saidas.push({nome:l.material,kg:Number(l.peso||0)}); });
+        });
+      }
+    }catch(e){}
+  }
+  return {entradas:entradas,saidas:saidas};
+}
 function _estoqueTotaisPorChave(){
   const mapa=_aliasesEstoque();
   const ent=new Map(), sai=new Map();
   const somar=function(alvo,nome,valor){ const k=_chaveEstoqueComAlias(nome,mapa); if(k) alvo.set(k,(alvo.get(k)||0)+valor); };
-  _ticketsNoEstoque().forEach(function(tk){ (tk.itens||[]).forEach(function(it){ somar(ent,_materialEfetivoDoItem(it),Number(it&&it.pesoLiq||0)); }); });
-  (typeof VENDAS_DB!=='undefined'?VENDAS_DB:[]).forEach(function(vd){ (vd&&vd.itens||[]).forEach(function(it){ somar(sai,_materialEfetivoDoItem(it),Number(it&&it.qt||0)); }); });
-  try{
-    if(typeof FC_LANC==='object'&&FC_LANC){
-      Object.keys(FC_LANC).forEach(function(cli){
-        (FC_LANC[cli]||[]).forEach(function(l){ if(l&&l.tipo==='entrega') somar(sai,l.material,Number(l.peso||0)); });
-      });
-    }
-  }catch(e){}
+  const mov=_estoqueMovimentos();
+  mov.entradas.forEach(function(m){ somar(ent,m.nome,m.kg); });
+  mov.saidas.forEach(function(m){ somar(sai,m.nome,m.kg); });
   return {mapa:mapa,ent:ent,sai:sai};
 }
-function getEntradasMaterial(mat){
+function _estoqueSomaMaterial(mat,lado){
   const mapa=_aliasesEstoque();
   const alvo=_chaveEstoqueComAlias(mat,mapa);
   if(!alvo) return 0;
-  return _ticketsNoEstoque().reduce((s,tk)=>{
-    return s + (tk.itens||[]).filter(it=>_chaveEstoqueComAlias(_materialEfetivoDoItem(it),mapa)===alvo).reduce((ss,it)=>ss+Number(it.pesoLiq||0),0);
-  },0);
+  return _estoqueMovimentos()[lado].reduce(function(s,m){ return _chaveEstoqueComAlias(m.nome,mapa)===alvo?s+m.kg:s; },0);
 }
+function getEntradasMaterial(mat){ return _estoqueSomaMaterial(mat,'entradas'); }
 
-function getSaidasMaterial(mat){
-  const mapa=_aliasesEstoque();
-  const alvo=_chaveEstoqueComAlias(mat,mapa);
-  if(!alvo) return 0;
-  let s = VENDAS_DB.reduce((acc,vd)=>{
-    return acc + (vd.itens||[]).filter(it=>_chaveEstoqueComAlias(_materialEfetivoDoItem(it),mapa)===alvo).reduce((ss,it)=>ss+Number(it.qt||0),0);
-  },0);
-
-  try{
-    if(typeof FC_LANC==='object' && FC_LANC){
-      Object.keys(FC_LANC).forEach(function(cli){
-        (FC_LANC[cli]||[]).forEach(function(l){
-          if(l && l.tipo==='entrega' && _chaveEstoqueComAlias(l.material,mapa)===alvo){
-            s += Number(l.peso||0);
-          }
-        });
-      });
-    }
-  }catch(e){}
-  return s;
-}
+function getSaidasMaterial(mat){ return _estoqueSomaMaterial(mat,'saidas'); }
 
 function _dedupeMetais(){
   try{
@@ -13856,6 +13886,14 @@ function renderEstoque(){
   const tbE=document.getElementById('tb-estoque');
   if(!tbE) return;
   try{ _recuperarMateriaisComMovimento(); }catch(e){}
+  _estoqueServidorAtualizar();
+  if(!_estoqueServidorPronto()){
+    const aviso=_estoqueServidor.erro
+      ?'Não foi possível carregar as compras e vendas para calcular o estoque: '+esc(_estoqueServidor.erro)+' <button class="btn-edit" onclick="_estoqueServidor.chave=null;_estoqueServidor.erro=\'\';renderEstoque()">Tentar de novo</button>'
+      :'Carregando as compras e vendas para calcular o estoque…';
+    tbE.innerHTML='<tr><td colspan="9" style="padding:16px;text-align:center;color:#666">'+aviso+'</td></tr>';
+    return;
+  }
   const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
   const _isEl=_usuarioAtualEhAdmin() || window.erpCanAccessTab?.('estoque')===true;
   const materiais=_semNomesAntigos((METAIS||[]).filter(function(m){ return !!m && !_estoqueMaterialExcluido(m); })).slice().sort((a,b)=>String(a).localeCompare(String(b),'pt-BR',{sensitivity:'base'}));
@@ -13921,6 +13959,7 @@ async function excluirMaterial(mat){
     if(claims.erpAccess!==true||claims.canInventory!==true){showToast('Seu usuário não tem a permissão de estoque (canInventory). Solicite autorização ao administrador.','error');return;}
   }catch(error){showToast('Não foi possível confirmar sua permissão de estoque.','error');return;}
   if(!mat||!METAIS.includes(mat)){showToast('Material não encontrado. Atualize o estoque.','error');return;}
+  if(!_estoqueServidorPronto()){_estoqueServidorAtualizar();showToast('Aguarde: as compras e vendas ainda estão carregando para conferir o material.','info');return;}
   const e=ESTOQUE_DB[mat]||{mat,inicial:0,saidas:0};
   const entradas=getEntradasMaterial(mat),saidas=getSaidasMaterial(mat)+Number(e.saidas||0);
   const inicial=Number(e.inicial||0);
@@ -13950,6 +13989,7 @@ async function excluirMaterial(mat){
 }
 
 function editEstoque(mat){
+  if(!_estoqueServidorPronto()){ _estoqueServidorAtualizar(); showToast('Aguarde: as compras e vendas ainda estão carregando para o cálculo do estoque.','info'); return; }
   const e=ESTOQUE_DB[mat]||{inicial:0,entradas:0,saidas:0,precoVenda:0,obs:''};
   const chave=_normalizarChaveMaterialEstoque(mat);
   const outros={inicial:0,saidas:0};
@@ -16594,6 +16634,8 @@ function _vendaIdx(id){
 function _vendaEstoqueDisponivel(mat, vendaId){
   const nome=String(mat||'').trim();
   if(!nome) return null;
+  _estoqueServidorAtualizar();
+  if(!_estoqueServidorPronto()) return null;
   const mapa=_aliasesEstoque();
   const alvo=_chaveEstoqueComAlias(nome,mapa);
   const chave=Object.keys(ESTOQUE_DB||{}).find(function(k){ return _normalizarChaveMaterialEstoque(k)===alvo; });

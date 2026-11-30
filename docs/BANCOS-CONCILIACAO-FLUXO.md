@@ -222,6 +222,28 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Estoque igual para todos os usuários; venda de 20/11 contada duas vezes (30/11/2026, v293)
+
+A cliente estranhou: o Estoque mostrava 23.188,3 kg de COBRE MEL, e a venda de 19.600 kg lançada pela Elaine dizia "disponível 10.678,82 kg".
+
+Causa no código: a tela de Estoque soma as compras (`erp/tickets`), as vendas (`erp/vendas`) e as entregas do fechamento de cliente (`erp/fcLanc`) que estão no navegador. Cada uma dessas leituras tem a sua permissão (`canPurchasing`, `canSales`, `canFinance`). Com a permissão de Estoque, mas sem uma delas, a tela calculava sem aquela parte:
+
+| Usuário | Falta | O que via |
+|---|---|---|
+| thais, carlos | Vendas | estoque sem descontar as vendas (COBRE MEL 23.188,3 em vez de 10.678,8) |
+| rafael | Compras | tudo negativo (COBRE MEL −30.770,7) |
+
+O "Quanto tem no pátio agora?" do Editar usava a mesma conta, então um ajuste feito numa dessas telas gravava a saída manual errada para os outros.
+
+Correção:
+- **Servidor:** `GET /api/inventory/movements` (`server/modules/inventory`), só com a permissão de Estoque. Devolve material, `matBase`, `ident` e peso das compras (sem venda e sem pesagem já juntada em notinha, como `_ticketsNoEstoque`), das vendas e das entregas. Não devolve cliente, fornecedor nem preço.
+- **Tela:** `_estoqueMovimentos` usa os dados do navegador para o que o usuário pode ler e os do servidor para o resto. Com todas as permissões, nada muda e o servidor não é chamado. `_estoqueTotaisPorChave`, `getEntradasMaterial` e `getSaidasMaterial` passam por ela. Os dados do servidor são pedidos de novo quando o `erp/_ts` muda.
+- Enquanto os dados não chegam, o Estoque mostra "Carregando as compras e vendas para calcular o estoque…" em vez de números errados. "Editar" e "Excluir" esperam, e a venda mostra o estoque como desconhecido. Se o servidor falha, aparece a mensagem com "Tentar de novo". Resposta sem as três listas conta como falha.
+
+Dado na produção: entre 23/11 (08h) e 24/11 (08h), alguém zerou COBRE MEL, COBRE MEL MOÍDO, COBRE MISTO, COBRE MISTO MOÍDO e LATINHA por uma tela sem vendas. As saídas manuais ficaram iguais a tudo o que tinha entrado até ali (MOÍDO 3.363,2 = 3.363,2; MISTO MOÍDO 106,4 = 106,4; LATINHA 38.173,7 = 38.173,7). As vendas V0017 (MAVERICK: 12.509,5 kg de COBRE MEL e 3.354,5 kg de MOÍDO) e V0016 (TRANSFORMA: 28.460 kg de LATINHA), de 20/11, já tinham saído do pátio, mas foram lançadas às 16h35 de 23/11. Quem vê vendas as descontava de novo. A LATINHA foi renomeada para LATINHA PRENSADA PALETIZADA em 24/11 e levou a saída manual junto. Correção com autorização, aplicada depois da publicação da v293: saídas manuais do COBRE MEL 18.261,2 → 5.751,7; do MOÍDO 3.363,2 → 8,7; da LATINHA PRENSADA PALETIZADA 38.173,7 → 9.713,7. Todos passam a ver 23.188,3, 3.547,0 e 37.580,1 kg.
+
+Testes: `test/inventory-stock-movements.test.js`, mais os ajustes em `matriz-estoque-aniversarios-regression.test.js` e `regressions-v30.test.js`. Teste de tela com a cópia da produção para os três perfis (todas as permissões, sem Vendas, sem Compras).
+
 ## Ficha do fornecedor e Fluxo de caixa contam o adiantamento usado no fechamento (26/11/2026, v292)
 
 Varredura depois da v291 (leitura da produção autorizada). Compras, contas, adiantamentos, extrato e notinhas impressas das 135 compras batem. A conferência da ficha de cada fornecedor achou 3 fichas com o saldo errado:
