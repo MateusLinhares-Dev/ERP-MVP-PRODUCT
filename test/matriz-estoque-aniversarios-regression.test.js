@@ -49,7 +49,7 @@ test('aniversário é exibido no dia certo e desaparece no seguinte; tarefas ant
   assert.match(core,/afVisiveis=AFAZERES_DB.filter\(a=>a&&!_afBirthdayOld\(a\)\)/);
 });
 
-async function stockHarness({claims={erpAccess:true,canInventory:true},entries=0,fail=false}={}){
+async function stockHarness({claims={erpAccess:true,canInventory:true},entries=0,fail=false,ready=true}={}){
   const source=core.slice(core.indexOf('async function excluirMaterial(mat){'),core.indexOf('\nfunction editEstoque(mat){'));
   const calls=[],stock={ALUMINIO:{mat:'ALUMINIO',inicial:0,saidas:0}},names=['ALUMINIO'];
   const db={ref:path=>({
@@ -61,11 +61,18 @@ async function stockHarness({claims={erpAccess:true,canInventory:true},entries=0
     _normalizarTombstoneEstoque:s=>s.toUpperCase(),
     _nomesTombstoneEstoque:v=>Array.isArray(v)?v.filter(x=>typeof x==='string'&&x):[],
     getEntradasMaterial:()=>entries,getSaidasMaterial:()=>0,
+    _estoqueServidorPronto:()=>ready,_estoqueServidorAtualizar:()=>null,
     _apagarChave:(name,store,key)=>{delete store[key];calls.push('local-deleted');},
     saveEstoque:()=>calls.push('save'),registrarHistorico:()=>{},renderEstoque:()=>{}};
   vm.runInNewContext(source+'\nthis.deleteStock=excluirMaterial;',context);
   return {context,calls,stock,names};
 }
+
+test('estoque não exclui material enquanto as vendas do servidor não chegaram',async()=>{
+  const h=await stockHarness({ready:false});
+  await h.context.deleteStock('ALUMINIO');
+  assert.equal(h.names.length,1);assert.deepEqual(h.calls,[]);
+});
 
 test('estoque exige claim canInventory, inclusive para usuário com o módulo visível',async()=>{
   const h=await stockHarness({claims:{erpAccess:true,canInventory:false}});

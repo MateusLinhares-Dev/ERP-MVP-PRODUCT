@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-11-26-2200-v292-ficha-do-fornecedor-conta-adiantamento-do-fechamento';
+  const _APP_BUILD = '2026-11-30-1800-v293-estoque-igual-para-todos-os-usuarios';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

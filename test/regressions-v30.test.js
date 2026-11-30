@@ -158,11 +158,12 @@ test('v30 inventory keeps every material condition as its own stock key',()=>{
 });
 
 test('v30 inventory resolves legacy purchase and sale items by material plus identifier',()=>{
-  const entradasStart=appCoreV30.indexOf('function getEntradasMaterial(mat)');
+  const entradasStart=appCoreV30.indexOf('function _estoqueMovimentos()');
   const entradasEnd=appCoreV30.indexOf('function _dedupeMetais()',entradasStart);
   const entradasBlock=appCoreV30.slice(entradasStart,entradasEnd);
-  assert.match(entradasBlock,/_materialEfetivoDoItem\(it\)/);
-  assert.match(entradasBlock,/_chaveEstoqueComAlias\(_materialEfetivoDoItem\(it\),mapa\)/);
+  assert.match(entradasBlock,/nome:_materialEfetivoDoItem\(it\),kg:Number\(it&&it\.pesoLiq\|\|0\)/);
+  assert.match(entradasBlock,/nome:_materialEfetivoDoItem\(r\),kg:Number\(r\.kg\|\|0\)/);
+  assert.match(entradasBlock,/_chaveEstoqueComAlias\(m\.nome,mapa\)===alvo/);
   const recuperarStart=appCoreV30.indexOf('function _recuperarMateriaisComMovimento');
   const recuperarEnd=appCoreV30.indexOf('function renderEstoque()',recuperarStart);
   const recuperarBlock=appCoreV30.slice(recuperarStart,recuperarEnd);
