@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-02-0100-v299-ficha-do-cliente-junta-nomes-e-credito-em-permuta';
+  const _APP_BUILD = '2026-12-02-0300-v300-cheque-de-recebimento-nao-abate-venda';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

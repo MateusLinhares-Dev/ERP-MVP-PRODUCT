@@ -8,11 +8,12 @@ import { startFakeRtdb } from './support/fake-rtdb-server.mjs';
 const identity = { uid: 'erp:elaine', erpUser: 'elaine', erpAccess: true, canFinance: true, canSales: true, canReceivables: true, canBanking: true };
 const NOW = Date.UTC(2026, 11, 1, 15, 0, 0);
 const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
-let srv, db, app, changeClientCredit, changeSale;
+let srv, db, app, changeClientCredit, changeSale, changeReceivable;
 const read = async (path) => (await db.ref(path).get()).val();
 const list = (value) => (Array.isArray(value) ? value : Object.values(value || {}));
 const credit = (body) => changeClientCredit(identity, { operationId: randomUUID(), ...body }, { db, now: () => NOW, random: () => 0.42 });
 const sale = (order) => changeSale(identity, { operationId: randomUUID(), action: 'save', order }, { db, now: () => NOW });
+const receivable = (body) => changeReceivable(identity, { operationId: randomUUID(), ...body }, { db, now: () => NOW });
 const chumbo = { date: '2026-11-19', items: [{ material: 'CHUMBO', quantity: '1035', price: '11' }] };
 
 before(async () => {
@@ -27,6 +28,7 @@ before(async () => {
   ({ app, db } = firebase.getFirebaseAdmin());
   ({ changeClientCredit } = await import('../server/modules/receivables/index.js'));
   ({ changeSale } = await import('../server/modules/sales/application/sale-registry.js'));
+  ({ changeReceivable } = await import('../server/modules/receivables/application/receivable-registry.js'));
 });
 after(async () => {
   try { await app?.delete(); } catch {}
@@ -214,4 +216,37 @@ test('limpeza de clientes inativos só mexe nas listas de cliente, não na forma
   for (const id of ['adtcli-forma', 'adtcli-banco', 'cheqcli-tipo']) assert.ok(!matches(id), id);
   const ids = [...core.matchAll(/<select id="([^"]+)"/g)].map((m) => m[1]).concat([...readFileSync(new URL('../public/index.template.html', import.meta.url), 'utf8').matchAll(/<select id="([^"]+)"/g)].map((m) => m[1]));
   assert.deepEqual(ids.filter((id) => matches(id)).sort(), ['adtcli-cli', 'cheqcli-cli', 'pc-cli-sel']);
+});
+
+test('cheque que pagou conta a receber não aparece nem é aceito como abatimento de venda', async () => {
+  await receivable({ action: 'create', receivable: { cli: 'EVANDRO', valor: 500, venc: '2026-11-30' }, received: { date: '2026-12-01', cheques: [{ num: '901', valor: 500, banco: 'Itaú', bomPara: '2026-12-20' }] } });
+  const { clientCredits } = await import('../server/modules/sales/domain/sales.ts');
+  const cheques = list(await read('erp/chequesCli/EVANDRO'));
+  assert.deepEqual(cheques.map((c) => [c.num, c.tipo, c.status]), [['901', 'Recebimento', 'Pendente']]);
+  assert.deepEqual(clientCredits({ clientAdvances: {}, clientCheques: { EVANDRO: cheques } }, 'EVANDRO').map((c) => c.ref), []);
+  await assert.rejects(sale({ ...chumbo, client: 'EVANDRO', credits: ['cheque:901'], installments: [{ dueDate: '2026-12-30', amount: '10885', method: 'Boleto' }] }), { code: 'SALE_INVALID' });
+  assert.equal(list(await read('erp/chequesCli/EVANDRO'))[0].status, 'Pendente');
+});
+
+test('conta a receber digitada em minúsculo grava no nome do cadastro; estorno acha cheques gravados no nome antigo', async () => {
+  const created = await receivable({ action: 'create', receivable: { cli: 'evandro', valor: 50, venc: '2026-11-30' } });
+  assert.equal(created.receivable.cli, 'EVANDRO');
+  srv.seed('erp/contasReceber/CRV', { id: 'CRV', cli: 'evandro', valor: 70, status: 'Recebido', forma: 'Cheque', chequesRecebimento: ['77'], venc: '10/11/2026' });
+  srv.seed('erp/chequesCli/evandro', [{ num: '77', banco: 'Itaú', valor: 70, tipo: 'Recebimento', status: 'Pendente', contaReceberId: 'CRV' }]);
+  await receivable({ action: 'reopen', id: 'CRV' });
+  assert.deepEqual(list(await read('erp/chequesCli/evandro')), []);
+  assert.equal((await read('erp/contasReceber/CRV')).status, 'Pendente');
+  srv.seed('erp/contasReceber/CRW', { id: 'CRW', cli: 'evandro', valor: 30, status: 'Pendente', venc: '10/11/2026' });
+  await receivable({ action: 'receive', id: 'CRW', date: '2026-12-01', cheques: [{ num: '78', valor: 30, banco: 'Caixa' }] });
+  assert.deepEqual(list(await read('erp/chequesCli/EVANDRO')).map((c) => c.num), ['78']);
+  await receivable({ action: 'reopen', id: 'CRW' });
+  assert.deepEqual(list(await read('erp/chequesCli/EVANDRO')), []);
+});
+
+test('conta recebida em cheque não troca de cliente sem estornar', async () => {
+  srv.seed('erp/clientes/C2', { id: 'C2', nome: 'TUPY' });
+  srv.seed('erp/contasReceber/CRX', { id: 'CRX', cli: 'EVANDRO', valor: 70, status: 'Recebido', forma: 'Cheque', chequesRecebimento: ['77'], venc: '10/11/2026' });
+  await assert.rejects(receivable({ action: 'update', id: 'CRX', receivable: { cli: 'TUPY' } }), (error) => error.code === 'RECEIVABLE_RECEIVED' && /Estorne a baixa/.test(error.message));
+  const same = await receivable({ action: 'update', id: 'CRX', receivable: { cli: 'evandro', obs: 'ok' } });
+  assert.equal(same.receivable.cli, 'EVANDRO');
 });

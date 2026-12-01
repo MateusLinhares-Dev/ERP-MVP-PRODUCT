@@ -3,8 +3,10 @@ import type { Database } from 'firebase-admin/database';
 import { actorKey, type Identity } from '../../../shared/auth/identity.js';
 import { businessTodayISO } from '../../../shared/domain/business-date.js';
 import { isISODate, toBRDate } from '../../../shared/domain/dates.js';
+import { nameKey } from '../../../shared/domain/person.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { customerLockPath, withLocks } from '../../../shared/firebase/locks.js';
+import { canonicalCustomerName } from '../../customers/application/registered-name.js';
 import {
   CREDIT_FORMS,
   RECEIVED,
@@ -32,6 +34,7 @@ interface Context {
 
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const KEY_CHARS = /[.#$/[\]]/;
+const BARTER = 'Permuta';
 const text = (value: unknown, max = 200): string =>
   String(value ?? '')
     .trim()
@@ -127,7 +130,7 @@ async function receiveInto(context: Context, updates: Row, row: Row, body: Row, 
   let movement: Row | null = null;
   let chequeRows: Row[] = [];
   if (cheques.length) {
-    const client = text(row.cli, 160);
+    const client = await canonicalCustomerName(context.db, text(row.cli, 160));
     if (!client || KEY_CHARS.test(client))
       fail(422, 'INVALID_CLIENT', 'O nome deste cliente não permite guardar cheques. Corrija o cadastro.');
     const current = listOf(await read(context.db, 'erp/chequesCli/' + client));
@@ -142,6 +145,10 @@ async function receiveInto(context: Context, updates: Row, row: Row, body: Row, 
     next.bancoCod = '';
     next.chequesRecebimento = cheques.map((cheque) => cheque.num);
     next.obs = [text(next.obs, 400), chequeSummary(cheques)].filter(Boolean).join(' | ');
+  } else if (text(body.method, 40) === BARTER) {
+    next.forma = BARTER;
+    next.banco = '—';
+    next.bancoCod = '';
   } else if (text(body.bank)) {
     const bank = await bankOf(context.db, text(body.bank, 130));
     next.banco = bank.banco;
@@ -160,6 +167,7 @@ async function receiveInto(context: Context, updates: Row, row: Row, body: Row, 
 async function createOne(context: Context, body: Row) {
   const { fields, problem } = cleanFields(body.receivable, true);
   if (problem) fail(422, problem.code, problem.message);
+  fields.cli = await canonicalCustomerName(context.db, String(fields.cli ?? ''));
   const today = businessTodayISO(context.now());
   const id = 'CR' + context.now().toString(36) + context.uuid().replace(/-/g, '').slice(0, 6);
   const base: Row = {
@@ -202,6 +210,7 @@ async function updateOne(context: Context, body: Row) {
   const id = requireId(body.id);
   const { fields, problem } = cleanFields(body.receivable, false);
   if (problem) fail(422, problem.code, problem.message);
+  if (fields.cli) fields.cli = await canonicalCustomerName(context.db, String(fields.cli));
   return lock(context, [rowLock(id)], async () => {
     const row = await existing(context.db, id);
     if (
@@ -219,6 +228,17 @@ async function updateOne(context: Context, body: Row) {
         422,
         'RECEIVABLE_FROM_SALE',
         'Esta conta é de uma venda: valor e cliente mudam pela venda (Vendas → editar).',
+      );
+    if (
+      Array.isArray(row.chequesRecebimento) &&
+      row.chequesRecebimento.length &&
+      fields.cli &&
+      nameKey(fields.cli) !== nameKey(row.cli)
+    )
+      fail(
+        422,
+        'RECEIVABLE_RECEIVED',
+        'Esta conta foi recebida em cheque. Estorne a baixa antes de trocar o cliente.',
       );
     if (text(row.status) === RECEIVED && fields.valor != null && fields.valor !== Number(row.valor))
       fail(422, 'RECEIVABLE_RECEIVED', 'Esta conta já foi recebida. Estorne a baixa antes de mudar o valor.');
@@ -262,8 +282,21 @@ async function undoReceipt(
   const bankUndone = [undoMovement(updates, row)].filter(Boolean);
   let cheques: Row | null = null;
   if (Array.isArray(row.chequesRecebimento) && row.chequesRecebimento.length) {
-    const client = text(row.cli, 160);
-    const current = KEY_CHARS.test(client) ? [] : listOf(await read(context.db, 'erp/chequesCli/' + client));
+    const typed = text(row.cli, 160);
+    const names = [...new Set([await canonicalCustomerName(context.db, typed), typed])].filter(
+      (name) => name && !KEY_CHARS.test(name),
+    );
+    let client = names[0] ?? typed;
+    let current: Row[] = [];
+    for (const name of names) {
+      const list = listOf(await read(context.db, 'erp/chequesCli/' + name));
+      if (name === names[0]) current = list;
+      if (removableCheques(list, row).keep.length !== list.length) {
+        client = name;
+        current = list;
+        break;
+      }
+    }
     const { keep, blocked } = removableCheques(current, row);
     if (blocked.length)
       fail(
