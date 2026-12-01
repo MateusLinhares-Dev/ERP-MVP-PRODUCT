@@ -19,6 +19,7 @@ const paymentsOf = (value: unknown): PaymentEntry[] =>
     bank: text(payment.banco),
     notes: text(payment.obs),
     movementId: text(payment.movBancoId),
+    barter: payment.permuta === true,
   }));
 
 export type PayableKind = 'compra' | 'despesa';
@@ -30,6 +31,7 @@ export interface PaymentEntry {
   bank: string;
   notes: string;
   movementId: string;
+  barter: boolean;
 }
 
 export interface PayableRow {

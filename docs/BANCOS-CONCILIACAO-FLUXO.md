@@ -222,6 +222,31 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Permuta na baixa de Contas a Pagar (01/12/2026, v295)
+
+Pedido da cliente: pagar a compra T1990 (533 kg, R$ 18.655,00) descontando de uma carga que o fornecedor levou. A venda já tinha "Permuta" como forma da parcela, mas a compra não. Antes não havia jeito certo de registrar isso: a baixa em Contas a Pagar e o adiantamento exigem banco e criam saída no extrato, e um desconto do valor todo zeraria a compra nos relatórios.
+
+Como ficou (decisão: na baixa de Contas a Pagar, e não na parcela da compra):
+- Na janela "Baixar pagamento", o campo **Como foi pago** tem "Pelo banco (sai do extrato)" e "Permuta (troca por mercadoria, não sai dinheiro)". Com permuta, o campo de banco some e aparece "Quitado em permuta nesta operação: R$ X. Nada sai do banco.". Se a forma prevista da conta for permuta, a janela já abre com permuta.
+- Vale para qualquer conta, inclusive compra já salva. Aceita valor parcial (o resto paga pelo banco) e pode ser combinada com abatimento de adiantamento.
+- **Servidor (`payPayable`):** `method: 'permuta'` grava o pagamento como `{valor, banco:'Permuta', forma:'Permuta', permuta:true}`, sem `movBancoId` e sem lançamento em `lancBanco`. Recusa permuta com banco, permuta sem valor e forma desconhecida. As duas conferências "toda baixa em dinheiro tem saída no extrato" (na baixa e no "Verificar situação") pulam a permuta.
+- **Desfazer:** "Excluir" no 🕒 Histórico de pagamentos funciona como antes, e o aviso diz que o banco não é mexido. O mesmo vale para "Desfazer" na edição da compra e para a exclusão da compra.
+- **Ficha do fornecedor:** a linha aparece como "Pagamento em permuta – Ticket T…" e conta como pago.
+- **Fluxo de caixa:** não conta permuta como dinheiro saído em "Saldo Compra Sucata". Na venda, a permuta continua entrando em "Vendas de Metais" (ver a nota sobre o fluxo, mais abaixo neste arquivo); essa assimetria fica para decidir com a cliente.
+- **Notinha impressa:** o pagamento aparece em "Pagamentos registrados após o pedido" com a forma "Permuta".
+
+Testes: `test/payable-barter-payment.test.js` (servidor, tela de baixa, fluxo e textos) e teste de tela com o servidor real no banco simulado (T1990 paga em permuta, extrato vazio, ficha quitada).
+
+## Aviso "Falha ao confirmar dados no Firebase" preso ao abrir o sistema (01/12/2026, v295)
+
+No print da cliente (tela de compra, 01/12) aparecia, no canto, "Falha ao confirmar dados no Firebase (Alterações locais ainda não confirmadas na nuvem.). As alterações ainda estão pendentes…".
+
+Causa: o navegador guarda a marca `mm_fb_pendente` quando uma gravação não termina. Ao abrir o sistema com essa marca, o aviso vermelho já aparece (`_fbSaveReceipt.error`). Se, nessa hora, o navegador não tem dados locais para enviar, `_fbCarregarComProtecoes` zerava a marca, mas não tirava o aviso. Ele ficava na tela até alguém salvar alguma coisa. No simulador, ficou 45 s, com a marca já em "0".
+
+Correção: `_fbDescartarPendenteAnterior` zera a marca e, se o aviso ainda é o da sessão anterior e nada foi pedido nesta sessão, publica `{pending:false,error:null}`. Uma falha de gravação desta sessão continua aparecendo normalmente.
+
+Testes: `test/stale-pending-banner.test.js`, e teste de tela abrindo o sistema com a marca: o aviso não aparece e a marca vai para "0".
+
 ## Vales: marcar quais recibos imprimir em lote (01/12/2026, v294)
 
 Pedido da cliente: imprimir em lote só alguns vales. Exemplo: o Reinaldo tem várias parcelas, e nem todas são impressas no mês.

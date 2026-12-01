@@ -218,6 +218,7 @@ export function installPayables(): void {
           advance: value.toFixed(2),
           date: todayISO(),
           bank: '',
+          method: 'banco',
           notes: 'Adiantamento usado pela compra',
         },
         row,

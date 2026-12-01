@@ -16,6 +16,7 @@ export interface PaymentRecord {
   banco?: string;
   obs?: string;
   movBancoId?: string;
+  permuta?: boolean;
   [field: string]: unknown;
 }
 
@@ -85,6 +86,7 @@ export interface PaymentInput {
   date?: unknown;
   amount?: unknown;
   advanceAmount?: unknown;
+  method?: unknown;
   fornCod?: unknown;
   obs?: unknown;
   expected?: { valor?: unknown; status?: unknown; paymentsCount?: unknown };
@@ -306,7 +308,7 @@ async function assertPurchaseHistory(
   }
   const checks = await Promise.all(
     history
-      .filter((row) => Number(row?.valor || 0) > 0)
+      .filter((row) => Number(row?.valor || 0) > 0 && row?.permuta !== true)
       .map(async (row) => {
         if (!row?.movBancoId) return false;
         const movement = (await db.ref('erp/lancBanco/' + key(row.movBancoId)).get()).val() as Row | null;
@@ -347,9 +349,14 @@ export async function payPayable(
   if (!/^[a-f0-9-]{36}$/i.test(operationId)) fail(422, 'INVALID_OPERATION', 'Operação inválida.');
   const payCents = cents(input.amount, true);
   const advanceCents = cents(input.advanceAmount ?? 0, true);
+  const method = input.method == null || input.method === '' ? 'banco' : String(input.method);
+  if (method !== 'banco' && method !== 'permuta') fail(422, 'INVALID_METHOD', 'Forma de pagamento inválida.');
+  const barter = method === 'permuta';
   if (payCents + advanceCents <= 0)
     fail(422, 'INVALID_AMOUNT', 'Informe o valor do pagamento ou da compensação.');
-  if (payCents && !bankCode) fail(422, 'BANK_REQUIRED', 'Selecione a conta bancária.');
+  if (barter && !payCents) fail(422, 'INVALID_AMOUNT', 'Informe o valor quitado em permuta.');
+  if (barter && bankCode) fail(422, 'INVALID_BANK', 'Permuta não usa conta bancária.');
+  if (payCents && !barter && !bankCode) fail(422, 'BANK_REQUIRED', 'Selecione a conta bancária.');
   if (!payCents && bankCode) fail(422, 'INVALID_BANK', 'Banco não é necessário para compensação integral.');
   const instance = await database(db);
   const opKey =
@@ -362,7 +369,16 @@ export async function payPayable(
     fail(422, 'INVALID_EXPECTED', 'Versão esperada inválida.');
   const signature = createHash('sha256')
     .update(
-      JSON.stringify({ id, date, bankCode, payCents, advanceCents, fornCod: clean(input.fornCod), expected }),
+      JSON.stringify({
+        id,
+        date,
+        bankCode,
+        payCents,
+        advanceCents,
+        ...(barter ? { method } : {}),
+        fornCod: clean(input.fornCod),
+        expected,
+      }),
     )
     .digest('hex');
   const resultIfCommitted = (record: unknown): Row | null => {
@@ -459,7 +475,7 @@ export async function payPayable(
       supplierLock = candidate;
     }
     const [bankSnap, advanceSnap, ticketSnap] = await Promise.all([
-      payCents ? instance.ref('erp/bancos').get() : Promise.resolve(null),
+      payCents && !barter ? instance.ref('erp/bancos').get() : Promise.resolve(null),
       advanceCents ? instance.ref('erp/adiantamentos/' + supplier).get() : Promise.resolve(null),
       original.ticket ? instance.ref('erp/tickets/' + key(original.ticket)).get() : Promise.resolve(null),
     ]);
@@ -467,8 +483,9 @@ export async function payPayable(
     if (original.ticket && id.startsWith('CPPO_')) {
       await assertPurchaseHistory(instance, id, original, ticketRecord, payCents + advanceCents);
     }
-    const bank = payCents ? banks(bankSnap?.val()).find((item) => item.cod === bankCode) : null;
-    if (payCents && !bank) fail(422, 'BANK_NOT_FOUND', 'Banco não encontrado. Atualize as opções.');
+    const bank = payCents && !barter ? banks(bankSnap?.val()).find((item) => item.cod === bankCode) : null;
+    if (payCents && !barter && !bank)
+      fail(422, 'BANK_NOT_FOUND', 'Banco não encontrado. Atualize as opções.');
     const rawAdvances: unknown = advanceSnap?.val();
     const advanceList = advanceCents
       ? (Array.isArray(rawAdvances) ? rawAdvances : Object.values(rawAdvances ?? {}).filter(Boolean)).map(
@@ -526,7 +543,8 @@ export async function payPayable(
           valor: money(payCents),
           adt: money(advanceCents),
           ...(advanceUses.length ? { adtUsos: advanceUses } : {}),
-          banco: bank?.banco || '',
+          banco: barter ? 'Permuta' : bank?.banco || '',
+          ...(barter ? { forma: 'Permuta', permuta: true } : {}),
           obs: clean(input.obs, 1000),
         },
       ],
@@ -658,7 +676,7 @@ export async function inspectPayablePayment(
   }
   const bankChecks = await Promise.all(
     payments
-      .filter((row) => Number(row?.valor || 0) > 0)
+      .filter((row) => Number(row?.valor || 0) > 0 && row?.permuta !== true)
       .map(async (row) => {
         if (!row?.movBancoId) return false;
         const movement = (

@@ -6550,7 +6550,7 @@ function _fluxoTotaisAno(ano, fontes){
     const destino=categoria.includes('folha')?totais.folha:categoria.includes('sucata')?totais.sucata:totais.outros;
     const pagamentos=listaDe(c.pagamentos);
     if(pagamentos.length){
-      pagamentos.forEach(function(pg){ somar(destino,pg.data||c.dataPgto||c.lancto,pg.valor); });
+      pagamentos.forEach(function(pg){ if(pg&&pg.permuta===true) return; somar(destino,pg.data||c.dataPgto||c.lancto,pg.valor); });
       return;
     }
     if(c.status==='Pago') somar(destino,c.dataPgto||c.lancto,c.valor);
@@ -9469,7 +9469,7 @@ async function excluirEntradaCompra(ticket,jaConfirmado){
       const pagos=financial.includes(result.code)&&typeof window.erpPaymentsOfPurchase==='function'?window.erpPaymentsOfPurchase(String(tk.ticket||id)):[];
       if(pagos.length&&!jaConfirmado){
         _purchaseDeletePending.delete(id);
-        const dinheiro=pagos.reduce(function(s,p){ return s+p.cash; },0);
+        const dinheiro=pagos.reduce(function(s,p){ return s+(p.barter?0:p.cash); },0);
         if(!confirm('A compra '+id+' já tem pagamento registrado:\n'+window.erpPaymentsSummary(pagos)+'\n\n'+
           'Para excluir a compra, primeiro isso precisa ser desfeito:\n'+
           '• compensação de adiantamento: o valor volta para o adiantamento;\n'+
@@ -16197,7 +16197,7 @@ function _pgtoLinhas(filtro){
       const cash=Math.max(0,Number(p.valor||0)), adt=Math.max(0,Number(p.adt||0));
       if(cash+adt<=0.005) return;
       const usos=Array.isArray(p.adtUsos)?p.adtUsos:[];
-      const linha={payableId:String(cp.id||''),index:index,ticket:String(cp.ticket||''),desc:String(cp.desc||cp.cred||''),date:String(p.data||''),cash:cash,advance:adt,uses:usos,amount:cash+adt};
+      const linha={payableId:String(cp.id||''),index:index,ticket:String(cp.ticket||''),desc:String(cp.desc||cp.cred||''),date:String(p.data||''),cash:cash,advance:adt,uses:usos,amount:cash+adt,barter:p.permuta===true};
       const parte=filtro(cp,p,usos);
       if(parte>0.005) out.push(Object.assign(linha,{share:Math.round(parte*100)/100}));
     });
@@ -16218,7 +16218,7 @@ window.erpPaymentsOfAdvance=function(code){
 };
 window.erpPaymentsSummary=function(rows){
   return (rows||[]).map(function(r){
-    const tipo=r.advance>0.005&&r.cash<=0.005?'compensação de adiantamento':r.advance>0.005?'pagamento com adiantamento':'pagamento';
+    const tipo=r.advance>0.005&&r.cash<=0.005?'compensação de adiantamento':r.barter?'pagamento em permuta':r.advance>0.005?'pagamento com adiantamento':'pagamento';
     const data=r.date?(String(r.date).indexOf('-')>=0?String(r.date).split('-').reverse().join('/'):r.date):'';
     return '• '+(r.ticket?'Pedido '+r.ticket:(r.desc||'Conta '+r.payableId))+': '+tipo+' de R$ '+Number(r.amount).toLocaleString('pt-BR',{minimumFractionDigits:2})+(data?' em '+data:'');
   }).join('\n');
@@ -18365,7 +18365,7 @@ function initDespesas(){
             const valorCash=Number(p&&p.valor||0);
             if(valorCash<=0) return; 
             entries.push({ data:(p&&p.data)||c.dataPgto||c.venc||c.lancto||'', tipo:'pagamento_cp', sinal:-1,
-              raw:{ valor:valorCash, adt:Number(p&&p.adt||0), ticket:c.ticket, bancoNome:p&&p.banco||c.bancoNome||'', obs:p&&p.obs||'', cpId:c.id, pIdx:pIdx, movBancoId:(p&&p.movBancoId)||'' } });
+              raw:{ valor:valorCash, adt:Number(p&&p.adt||0), ticket:c.ticket, bancoNome:p&&p.permuta===true?'':(p&&p.banco||c.bancoNome||''), permuta:!!(p&&p.permuta===true), obs:p&&p.obs||'', cpId:c.id, pIdx:pIdx, movBancoId:(p&&p.movBancoId)||'' } });
           });
         });
         entries.sort(function(a,b){ return toIso(a.data).localeCompare(toIso(b.data)); });
@@ -18440,8 +18440,8 @@ function initDespesas(){
           } else if(e.tipo==='pagamento_cp'){
             var cp=e.raw; valor=Number(cp.valor||0); saldo-=valor;
             badge='<span style="background:#e8f5e9;color:#1a5e2a;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pago</span>';
-            var detp=[(cp.bancoNome?'Banco: '+cp.bancoNome:''),(cp.ticket?'Ticket: '+cp.ticket:''),(cp.obs||'')].filter(Boolean).join(' | ');
-            descHtml='<div style="font-weight:700;color:#2980b9">Pagamento'+(cp.ticket?' – Ticket '+cp.ticket:'')+'</div>'+(detp?'<div style="font-size:.76rem;color:#555;margin-top:2px">'+detp+'</div>':'');
+            var detp=[(cp.permuta?'Permuta: troca por mercadoria, sem dinheiro':''),(cp.bancoNome?'Banco: '+cp.bancoNome:''),(cp.ticket?'Ticket: '+cp.ticket:''),(cp.obs||'')].filter(Boolean).join(' | ');
+            descHtml='<div style="font-weight:700;color:#2980b9">'+(cp.permuta?'Pagamento em permuta':'Pagamento')+(cp.ticket?' – Ticket '+esc(cp.ticket):'')+'</div>'+(detp?'<div style="font-size:.76rem;color:#555;margin-top:2px">'+esc(detp)+'</div>':'');
           } else {
             var ch=e.raw; valor=Number(ch.valor||0); saldo-=valor;
             badge=ch.status==='Compensado'||ch.status==='Pago'?'<span style="background:#e8f5e9;color:#1a5e2a;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Compensado</span>':'<span style="background:#fff3cd;color:#856404;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pendente</span>';

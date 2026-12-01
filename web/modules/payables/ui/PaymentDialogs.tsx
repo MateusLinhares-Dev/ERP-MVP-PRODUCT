@@ -26,6 +26,7 @@ export function PaymentDialog({ row, port, onClose }: PaymentProps) {
     advance: '0',
     date: port.today(),
     bank: row.bankCode,
+    method: /permuta/i.test(row.plannedMethod) ? 'permuta' : 'banco',
     notes: '',
   }));
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,7 @@ export function PaymentDialog({ row, port, onClose }: PaymentProps) {
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'info' | 'warn' } | null>(null);
   const set = (patch: Partial<PaymentForm>) => setForm((current) => ({ ...current, ...patch }));
   const cash = bankDebit(form);
+  const barter = form.method === 'permuta';
 
   useEffect(() => {
     if (!port.banksReady) port.loadBanks();
@@ -153,25 +155,45 @@ export function PaymentDialog({ row, port, onClose }: PaymentProps) {
             Há adiantamentos vinculados a outras compras. Eles não serão usados neste pagamento.
           </p>
         ) : null}
-        <p className="erp-cp-preview wide">Débito bancário nesta operação: {money(cash)}</p>
         <label className="erp-cp-field wide">
-          <span>Conta bancária (debitada)</span>
+          <span>Como foi pago</span>
           <select
-            id="erp-cp-pay-bank"
-            value={cash > 0 ? form.bank : ''}
+            id="erp-cp-pay-method"
+            value={form.method}
             disabled={blocked || cash === 0}
-            onChange={(event) => set({ bank: event.target.value })}
+            onChange={(event) => set({ method: event.target.value === 'permuta' ? 'permuta' : 'banco' })}
           >
-            <option value="">
-              {port.banksReady ? '— Selecione a conta —' : 'Carregando bancos autorizados...'}
-            </option>
-            {port.banks.map((bank) => (
-              <option key={bank.cod} value={bank.cod}>
-                {bank.label}
-              </option>
-            ))}
+            <option value="banco">Pelo banco (sai do extrato)</option>
+            <option value="permuta">Permuta (troca por mercadoria, não sai dinheiro)</option>
           </select>
         </label>
+        {barter ? (
+          <p className="erp-cp-preview wide" id="erp-cp-pay-barter">
+            Quitado em permuta nesta operação: {money(cash)}. Nada sai do banco.
+          </p>
+        ) : (
+          <>
+            <p className="erp-cp-preview wide">Débito bancário nesta operação: {money(cash)}</p>
+            <label className="erp-cp-field wide">
+              <span>Conta bancária (debitada)</span>
+              <select
+                id="erp-cp-pay-bank"
+                value={cash > 0 ? form.bank : ''}
+                disabled={blocked || cash === 0}
+                onChange={(event) => set({ bank: event.target.value })}
+              >
+                <option value="">
+                  {port.banksReady ? '— Selecione a conta —' : 'Carregando bancos autorizados...'}
+                </option>
+                {port.banks.map((bank) => (
+                  <option key={bank.cod} value={bank.cod}>
+                    {bank.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
         <label className="erp-cp-field wide">
           <span>Observação</span>
           <input
@@ -226,7 +248,11 @@ export function HistoryDialog({ row, port, onClose }: PaymentProps) {
     if (!payment) return port.notify('Pagamento não encontrado (recarregue e tente de novo).', 'error');
     const question =
       `Excluir o pagamento de ${money(payment.amount + payment.advance)} (${payment.date || 'sem data'})?\n\nO valor volta a ser devido.` +
-      (payment.amount > 0 ? `\nA saída de ${money(payment.amount)} é retirada do extrato do banco.` : '') +
+      (payment.amount > 0
+        ? payment.barter
+          ? `\nOs ${money(payment.amount)} foram em permuta: o banco não é mexido.`
+          : `\nA saída de ${money(payment.amount)} é retirada do extrato do banco.`
+        : '') +
       (payment.advance > 0
         ? `\nOs ${money(payment.advance)} de adiantamento voltam para o adiantamento do fornecedor.`
         : '');

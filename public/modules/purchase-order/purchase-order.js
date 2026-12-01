@@ -560,7 +560,7 @@ function purchaseLaterPayments(key){
         const uses=(Array.isArray(payment.adtUsos)?payment.adtUsos:Object.values(payment.adtUsos||{}))
           .filter(function(use){return use&&Number(use.valor||0)>0.005;})
           .map(function(use){return {cod:String(use.cod||''),value:Number(use.valor||0)};});
-        out.push({payableId:String(cp.id||''),index,date:String(payment.data||''),cash,advance,uses,bank:String(payment.banco||cp.bancoNome||'')});
+        out.push({payableId:String(cp.id||''),index,date:String(payment.data||''),cash,advance,uses,bank:String(payment.banco||cp.bancoNome||''),barter:payment.permuta===true});
       });
     });
     return out;
@@ -568,6 +568,7 @@ function purchaseLaterPayments(key){
 }
 function laterPaymentKind(payment){
   if(payment.advance>0.005&&payment.cash<=0.005)return 'Compensação de adiantamento';
+  if(payment.barter)return payment.advance>0.005?'Permuta e adiantamento':'Pagamento em permuta';
   if(payment.advance>0.005)return 'Pagamento e adiantamento';
   return 'Pagamento';
 }
@@ -589,7 +590,7 @@ function laterPaymentsHtml(state){
     '<small>Para baixar o total da compra abaixo do que já foi pago, desfaça aqui antes de salvar. As mudanças nos itens continuam na tela.</small>'+
     rows.map(function(payment){
       return '<div class="phase4-po-later-payment"><span>'+esc(payment.date?dateBR(payment.date):'—')+' · '+esc(laterPaymentKind(payment))+
-        (payment.cash>0.005&&payment.bank?' · '+esc(payment.bank):'')+'</span><strong>R$ '+money(payment.cash+payment.advance)+'</strong>'+
+        (payment.cash>0.005&&payment.bank&&!payment.barter?' · '+esc(payment.bank):'')+'</span><strong>R$ '+money(payment.cash+payment.advance)+'</strong>'+
         '<button type="button" class="btn-edit" onclick="phase4PurchaseUndoPayment(\''+esc(payment.payableId)+'\','+payment.index+')">Desfazer</button>'+
         laterPaymentAdvancesHtml(payment,state.supplierCode)+'</div>';
     }).join('')+'</div>';
@@ -687,7 +688,7 @@ global.phase4PurchaseUndoPayment=async function(payableId,index){
       'Depois de salvar a edição, o sistema oferece usar o adiantamento de novo.'
     :'Desfazer o pagamento de R$ '+money(total)+' ('+(payment.date?dateBR(payment.date):'sem data')+') no pedido '+state.orderNumber+'?\n\n'+
       '• O valor volta a ser devido.\n'+
-      (payment.cash>0.005?'• A saída de R$ '+money(payment.cash)+' sai do extrato do banco.\n':'')+
+      (payment.cash>0.005?(payment.barter?'• Os R$ '+money(payment.cash)+' foram em permuta: o banco não é mexido.\n':'• A saída de R$ '+money(payment.cash)+' sai do extrato do banco.\n'):'')+
       (payment.advance>0.005?'• Os R$ '+money(payment.advance)+' de adiantamento voltam para o adiantamento.\n':'')+
       '\nDepois de salvar a edição, pague de novo em Contas a Pagar.')+
     '\n\nAs mudanças nos itens que você já fez continuam na tela.';
