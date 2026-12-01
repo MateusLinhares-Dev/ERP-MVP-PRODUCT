@@ -32,6 +32,7 @@ const ENDPOINTS = {
   'master-data/suppliers': { POST: 'user' },
   'master-data/customers': { GET: 'user', POST: 'user' },
   'inventory/movements': { GET: 'user' },
+  'finance/supplier-ledger': { GET: 'user' },
   'banking/integrations': { POST: 'user' },
   'banking/reconcile': { POST: 'user' },
 };

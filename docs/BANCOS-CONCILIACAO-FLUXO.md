@@ -222,6 +222,25 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Agenda não sobe sozinha; varredura de telas sem permissão (01/12/2026, v298)
+
+**Agenda "subindo sozinha".** `agdTimelineRender` terminava sempre com `el.scrollTop=primeiro*26-40`, ou seja, rolava a linha do tempo até o primeiro agendamento do dia. A agenda se redesenha a cada gravação de qualquer computador e, desde a v296, também depois do próprio salvamento. Quem estava olhando a tarde era jogado de volta para a manhã. Agora a linha do tempo guarda o dia desenhado (`dataset.dia`): no mesmo dia, mantém a rolagem; ao trocar de dia, vai para o primeiro agendamento, como antes. A rolagem da página não era afetada. No simulador: rolado até 402, outro computador salva, continua em 402.
+
+**Varredura de permissões.** Montei no simulador o perfil real de cada usuário (abas e permissões da produção) com um banco que aplica `database.rules.json` (`.read` e `.write`) e as rotas reais do servidor. A varredura passou por thais, carlos, marlene, rafael, usuariodeadiantamento e Elaine, clicando em todas as abas de cada um, e registrou leituras e gravações negadas, rotas recusadas e avisos de erro. Também cruzei o código: o que cada aba libera (`access-claims.ts`), o que cada rota confere e o que cada tela chama. Achados:
+
+| Tela | Quem | Problema | Correção |
+|---|---|---|---|
+| Ficha do fornecedor | rafael (Fornecedores sem Compras) | Não lê `erp/tickets`: saldo errado, por exemplo CICLO "deve R$ 410.207,70" em vez de R$ 105.890,59 e KUKA "deve R$ 1,4 milhão" em vez de "R$ 336.962,98 a pagar" | `GET /api/finance/supplier-ledger?cod=` (`readSupplierLedger`) entrega as compras do fornecedor só com os campos da ficha, para quem tem Fornecedores, Compras, Financeiro ou Adiantamentos. A ficha usa essa leitura quando o usuário não tem Compras e mostra "Carregando…" até chegar. Agora o rafael vê os mesmos saldos da Elaine |
+| Ficha do fornecedor | quem não tem Compras ou Contas a Pagar | Botões que falhariam: editar/excluir compra, excluir pagamento, "Compensar adiantamentos" | escondidos para quem não pode usar |
+| Fornecedores e Clientes, botão de troca | thais, carlos | "Você não tem acesso a este cadastro" | o botão some (`master-data-forms.js`) |
+| Funcionários, "🏢 Empresas" | carlos | "Apenas administradores podem gerenciar empresas" | o botão some para quem não é administradora |
+| Agenda, cadastro rápido | thais, carlos, marlene | lista vazia e cadastro recusado | corrigido na v297 |
+| Ao entrar | vários | leituras negadas sem efeito na tela (`calendarEvents`, `ownerBills`, `chequesControle`, `listaCompras`) | conferem a permissão antes de ler |
+
+Possíveis para perfis que hoje ninguém tem, sem correção: Contas a Receber sem Clientes (lista de clientes vazia e "Cadastrar" recusado), Compra de sucata sem Contas a Pagar ("Desfazer pagamento" e "Usar adiantamento" dentro da compra) e Funcionários sem Contas a Pagar (vale-transporte gera contas a pagar).
+
+Testes: `test/agenda-timeline-scroll.test.js`, `test/supplier-ledger-permissions.test.js` e a rota nova no contrato. Simulador: `browser/fake-rtdb-rules.mjs` (banco com regras por usuário), `erp-harness-perm.mjs` e `perm-sweep.mjs` no scratchpad.
+
 ## Notinha mostra a permuta; cadastro rápido de cliente na agenda (01/12/2026, v297)
 
 **Notinha com permuta.** A cliente usou o desconto porque o fornecedor precisa ver na notinha que o valor foi abatido. Com a permuta na parcela, a notinha já mostrava o abatimento, mas com rótulos genéricos ("Pagamentos e abatimentos posteriores", "Pagamento · Permuta"). Agora `printPaymentSnapshot` separa a permuta (`barter`):

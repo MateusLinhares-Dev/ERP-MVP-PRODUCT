@@ -367,8 +367,12 @@ function agdTimelineRender(){
         (tem?slots[i].map(bloco).join(''):'<span style="position:absolute;right:10px;top:6px;color:#9bb3a5;font-size:.7rem;font-weight:700">＋ agendar</span>')+
       '</div></div>';
   }
+  const mesmoDia=el.dataset.dia===sel;
+  const rolagem=el.scrollTop;
   el.innerHTML=html;
-  if(primeiro>=0){ try{ el.scrollTop=Math.max(0,primeiro*26-40); }catch(e){} }
+  el.dataset.dia=sel;
+  if(mesmoDia){ try{ el.scrollTop=rolagem; }catch(e){} }
+  else if(primeiro>=0){ try{ el.scrollTop=Math.max(0,primeiro*26-40); }catch(e){} }
 }
 function agdDetalhe(id){
   const a=AGENDA_DB.find(x=>x&&x.id===id); if(!a) return;

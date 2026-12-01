@@ -424,7 +424,8 @@ async function migrateLegacyAfazeres(){
 let calendarLoadSequence=0;
 async function loadCalendarFresh(){
   const repository=global.__businessRepository;
-  if(!repository)return false;
+  const calendarClaims=global.__ERP_RTD_CLAIMS__;
+  if(!repository||(calendarClaims&&typeof calendarClaims==='object'&&calendarClaims.canCalendar!==true))return false;
   const sequence=++calendarLoadSequence;
   try{
     const cloud=await repository.read('calendarEvents');
@@ -645,6 +646,8 @@ function ownerTotals(items,month){
 }
 async function loadOwnerBills(){
   if(!store && !global.__businessRepository)return;
+  const ownerClaims=global.__ERP_RTD_CLAIMS__;
+  if(ownerClaims&&typeof ownerClaims==='object'&&ownerClaims.canOwnerBills!==true)return;
   const request=++ownerReloadRequest;
   try{
     const remote=global.__businessRepository;
