@@ -222,6 +222,26 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Varredura geral do Firebase e da sincronização; gravações simultâneas (01/12/2026, v296)
+
+Produção (leitura autorizada), sem defeito:
+- regras publicadas iguais a `database.rules.json`;
+- nenhuma gravação recusada (`sync_rejected`) nem falha de salvamento em 7 dias;
+- `_ts` parado por 60 s, ou seja, sem laço de gravação;
+- compras, contas, extrato (com a permuta), adiantamentos e vendas x contas a receber batem;
+- fichas de 103 fornecedores e notinhas de 172 compras fecham a conta;
+- 42 abas e 351 cliques sem erro;
+- `erp` com 5,4 MB. Os maiores nós são registros de operação do servidor (`financePayableOperations` 1,5 MB), que o navegador não baixa. O `historico` (cerca de 1 MB) é baixado e cresce todo dia.
+
+Defeitos achados com dois computadores no mesmo banco simulado (cópia da produção):
+
+1. **Gravação simultânea deixava um computador desatualizado.** Quando A e B salvam ao mesmo tempo (as duas gravações em trânsito juntas), a última a chegar sobrescreve `erp/_ts`. O computador que gravou por último nunca recebe o `_ts` do outro, então não recarrega: a tela fica com o dado antigo até a próxima gravação de alguém. Se ele editar o mesmo registro nesse meio-tempo, apaga a edição do outro. O SDK já tinha o dado novo; só a tela não era avisada. Reproduzido duas vezes (relógio do B 7 ms à frente).
+   - Correção: depois de cada salvamento confirmado sem mudança nova pendente, `_fbVerificarDepoisDeSalvar` agenda a mesma sincronização adiada que já existia (`_fbAgendarSyncCompletoDeferido`). Ela espera janela fechada e ninguém digitando, e relê a cópia local.
+   - Conferido: com intervalo de 0, 300 e 1.500 ms, os dois computadores ficam iguais. Não há gravação nos 30 s seguintes. Com a janela aberta no A, nada recarrega no meio, e o A atualiza 2 s depois de fechar.
+2. **Primeiro salvamento da sessão regravava listas inteiras.** `_fbRegistrarBaseConfirmada` só guardava a base "já está na nuvem" registro a registro, em nós que são objetos. Listas (`metais` e as listas de excluídos) e valores simples (`viagemLimite`) iam inteiros no primeiro salvamento de cada computador. Se outro computador cadastrasse um material nesse instante, a lista regravada o tirava de `erp/metais`. Ele voltava sozinho pelo registro em `erp/estoque`, mas ficava fora da lista no banco até a próxima gravação. Agora listas e valores simples também entram na base e só são enviados quando mudam.
+
+Testes: `test/sync-concurrent-saves.test.js`, e testes de tela com dois navegadores (`browser/two-pcs.mjs`, `metais-race.mjs` e `modal-defer.mjs` no scratchpad).
+
 ## Permuta na baixa de Contas a Pagar (01/12/2026, v295)
 
 Pedido da cliente: pagar a compra T1990 (533 kg, R$ 18.655,00) descontando de uma carga que o fornecedor levou. A venda já tinha "Permuta" como forma da parcela, mas a compra não. Antes não havia jeito certo de registrar isso: a baixa em Contas a Pagar e o adiantamento exigem banco e criam saída no extrato, e um desconto do valor todo zeraria a compra nos relatórios.

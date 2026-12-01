@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-01-1400-v295-permuta-em-contas-a-pagar-e-aviso-de-falha';
+  const _APP_BUILD = '2026-12-01-1800-v296-sincronizacao-de-gravacoes-simultaneas';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
@@ -496,6 +496,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
   let _fbUltimoErroNotificadoEm=0;
   let _fbChangeVersion = 0;
   let _fbAtualizandoTimer = null;
+  let _fbVerificarDepoisDeSalvar=null;
   const _fbSaveReceipt = {
     requested:0, confirmed:0, pending:false, error:null
   };
@@ -663,7 +664,12 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
   function _fbRegistrarBaseConfirmada(d){
     if(!d||typeof d!=='object')return;
     Object.entries(d).forEach(function([no,registros]){
-      if(no.startsWith('_') || !registros || typeof registros!=='object' || Array.isArray(registros))return;
+      if(no.startsWith('_'))return;
+      if(Array.isArray(registros)||(registros!=null&&typeof registros!=='object')){
+        try{ _fbEnviadoOk[no]=JSON.stringify(registros); }catch(e){}
+        return;
+      }
+      if(!registros || typeof registros!=='object')return;
       Object.entries(registros).forEach(function([id,valor]){
         try{ _fbEnviadoOk[no+'/'+id]=JSON.stringify(valor); }catch(e){}
       });
@@ -1190,6 +1196,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
           _deletedArrConfirmarSnapshots(_valoresDelArrAtual);
           _fbPublicarRecibo({confirmed:Math.max(_fbSaveReceipt.confirmed,_versaoSalvar),pending:!_semMudancaNova,error:null});
           if(!_semMudancaNova){clearTimeout(_fbTimer);_fbTimer=setTimeout(_fbSalvarAgora,150);}
+          else if(typeof _fbVerificarDepoisDeSalvar==='function') _fbVerificarDepoisDeSalvar();
         })
         .catch(e=>{
           console.warn('Firebase write error:',e);
@@ -1834,6 +1841,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     });
 
     let _fbDeferredSyncTimer=null;
+    _fbVerificarDepoisDeSalvar=function(){ _fbAgendarSyncCompletoDeferido(); };
     const _FB_MENUS_ABERTOS='.erp-bank-more-popover, details.erp-actions-dropdown[open], details.erp-rec-more-actions[open]';
     function _fbAgendarSyncCompletoDeferido(){
       window.__ERP_DEFERRED_FULL_SYNC__=true;
