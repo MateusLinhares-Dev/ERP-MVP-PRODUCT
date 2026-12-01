@@ -19,6 +19,9 @@
 #app-screen #tab-vales .vales-toolbar button{height:38px;border-radius:8px;padding:8px 13px;font-size:.81rem;font-weight:700;cursor:pointer}
 #app-screen #tab-vales .btn-vales-print{background:#245b41;color:white;border:1px solid #245b41}
 #app-screen #tab-vales .btn-vales-clear{background:white;color:#315844;border:1px solid #cbd8ce}
+#app-screen #tab-vales .vale-sel-col{width:38px;text-align:center}
+#app-screen #tab-vales .vale-sel-col input{width:18px;height:18px;min-width:0;margin:0;cursor:pointer;accent-color:#245b41}
+#app-screen #tab-vales tr.vale-marcado td{background:#eef6f0}
 #app-screen #tab-vales .vales-toolbar-note{padding:0 18px 12px;color:#63776b;font-size:.78rem}
 #app-screen #tab-vales .vales-result-count{padding:0 18px 10px;color:#5f7566;font-size:.76rem}
 #app-screen #tab-vales #erp-list-pager-vales-search{margin:8px 18px 16px;width:min(420px,calc(100% - 36px));min-height:40px}

@@ -6456,7 +6456,10 @@ function _valeReciboHtml(v,compacto){
 
 function valeGerarTodosRecibosMes(){
   const filtros=_valeFiltrosAtuais();
-  const lista=_valeListaFiltrada().slice().sort(function(a,b){
+  const filtrada=_valeListaFiltrada();
+  const marcados=_valeSelecionadosNoFiltro(filtrada);
+  if(_VALES_SELECIONADOS.size&&!marcados.length){showToast('Nenhum vale marcado está no período filtrado. Ajuste o filtro ou clique em "Desmarcar todos".','error',7000);return;}
+  const lista=(marcados.length?marcados:filtrada).slice().sort(function(a,b){
     const na=String((FUNCIONARIOS.find(function(f){return f.mat===a.mat;})||{}).nome||a.mat||'');
     const nb=String((FUNCIONARIOS.find(function(f){return f.mat===b.mat;})||{}).nome||b.mat||'');
     return na.localeCompare(nb,'pt-BR');
@@ -6465,7 +6468,7 @@ function valeGerarTodosRecibosMes(){
   if(lista.length>300){showToast('Para imprimir mais de 300 recibos, selecione um período menor.','error',7000);return;}
   const win=window.open('','_blank','width=950,height=850');
   if(!win){ showToast('Permita pop-ups no navegador para gerar os recibos.','error',5000); return; }
-  const titulo=filtros.dia?filtros.dia.split('-').reverse().join('/'):filtros.mes||filtros.ano||'Todos os períodos';
+  const titulo=(filtros.dia?filtros.dia.split('-').reverse().join('/'):filtros.mes||filtros.ano||'Todos os períodos')+(marcados.length?' · vales marcados':'');
   let paginas='';
   for(let i=0;i<lista.length;i+=2){
     paginas+='<div class="folha-recibos">'+_valeReciboHtml(lista[i],true);
@@ -6986,7 +6989,8 @@ function renderVales(){
   if(count) count.textContent='Registros exibidos: '+listaFiltrada.length+' · Histórico geral preservado';
   if(listaFiltrada.length===0){
     _erpPaginarDados('vales',[],'tb-vales',renderVales);
-    tb.innerHTML='<tr><td colspan="9" style="color:var(--gray);text-align:center;padding:20px">Nenhum vale encontrado para o período selecionado</td></tr>';
+    tb.innerHTML='<tr><td colspan="10" style="color:var(--gray);text-align:center;padding:20px">Nenhum vale encontrado para o período selecionado</td></tr>';
+    _valeAtualizarSelecaoUI();
     return;
   }
   const sorted=listaFiltrada.slice().sort(function(a,b){
@@ -7005,7 +7009,9 @@ function renderVales(){
     const assBadge=v.assinatura
       ?'<span style="background:#e8f5e9;color:#2e7d32;border-radius:10px;padding:2px 8px;font-size:.72rem;font-weight:700">✅ Assinado</span>'
       :'<span style="background:#fff3cd;color:#856404;border-radius:10px;padding:2px 8px;font-size:.72rem;font-weight:700">⏳ Pendente</span>';
-    return '<tr>'+ 
+    const marcado=_VALES_SELECIONADOS.has(String(v.id||''));
+    return '<tr'+(marcado?' class="vale-marcado"':'')+'>'+ 
+      '<td class="vale-sel-col"><input type="checkbox" class="vale-sel" data-vale-id="'+vid+'"'+(marcado?' checked':'')+(v.id?'':' disabled')+' aria-label="Marcar vale para imprimir" onchange="valeAlternarSelecao(this)"></td>'+ 
       '<td>'+esc(v.mat||'—')+'</td>'+ 
       '<td>'+esc(_fmtDataBR(v.data)||'—')+'</td>'+ 
       '<td>'+esc(v.mes||'—')+'</td>'+ 
@@ -7021,6 +7027,42 @@ function renderVales(){
       '<td style="white-space:nowrap">'+(historico?'<span style="color:#66756e;font-size:.78rem">Somente leitura</span>':'<button class="btn-edit" onclick="editValePorId(\''+vid+'\')" title="Editar" style="margin-right:4px">✏️</button><button class="btn-edit-danger" onclick="excluirValePorId(\''+vid+'\')" title="Excluir">🗑️</button>')+'</td>'+ 
       '</tr>';
   }).join('');
+  _valeAtualizarSelecaoUI();
+}
+
+const _VALES_SELECIONADOS=new Set();
+function _valeSelecionadosNoFiltro(lista){
+  return (lista||_valeListaFiltrada()).filter(function(v){ return v&&_VALES_SELECIONADOS.has(String(v.id||'')); });
+}
+function _valeAtualizarSelecaoUI(){
+  const lista=_valeListaFiltrada();
+  const marcados=_valeSelecionadosNoFiltro(lista).length;
+  const todos=document.getElementById('vales-sel-todos');
+  if(todos){ todos.checked=lista.length>0&&marcados===lista.length; todos.indeterminate=marcados>0&&marcados<lista.length; }
+  const imprimir=document.getElementById('vales-print-lote');
+  if(imprimir) imprimir.textContent=marcados?'Imprimir '+marcados+(marcados>1?' marcados':' marcado'):'Imprimir recibos em lote';
+  const limpar=document.getElementById('vales-sel-limpar');
+  if(limpar) limpar.hidden=!_VALES_SELECIONADOS.size;
+}
+function valeAlternarSelecao(el){
+  const id=decodeURIComponent(String(el&&el.getAttribute('data-vale-id')||''));
+  if(!id) return;
+  if(el.checked) _VALES_SELECIONADOS.add(id); else _VALES_SELECIONADOS.delete(id);
+  const linha=el.closest&&el.closest('tr');
+  if(linha) linha.classList.toggle('vale-marcado',!!el.checked);
+  _valeAtualizarSelecaoUI();
+}
+function valeMarcarTodos(marcar){
+  _valeListaFiltrada().forEach(function(v){
+    const id=String(v&&v.id||'');
+    if(!id) return;
+    if(marcar) _VALES_SELECIONADOS.add(id); else _VALES_SELECIONADOS.delete(id);
+  });
+  renderVales();
+}
+function valeLimparSelecao(){
+  _VALES_SELECIONADOS.clear();
+  renderVales();
 }
 
 function valeIndicePorId(encoded){
