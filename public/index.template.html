@@ -1531,13 +1531,14 @@
           <label>Ano <input id="vales-filtro-ano" type="number" min="2000" max="2100" placeholder="Todos" onchange="renderVales()"></label>
           <label>Dia <input id="vales-filtro-dia" type="date" onchange="renderVales()"></label>
           <button type="button" class="btn-vales-clear" onclick="valeVerTodos()">Limpar período</button>
-          <button type="button" class="btn-vales-print" onclick="valeGerarTodosRecibosMes()">Imprimir recibos em lote</button>
+          <button type="button" class="btn-vales-clear" id="vales-sel-limpar" onclick="valeLimparSelecao()" hidden>Desmarcar todos</button>
+          <button type="button" class="btn-vales-print" id="vales-print-lote" onclick="valeGerarTodosRecibosMes()">Imprimir recibos em lote</button>
         </div>
-        <div class="vales-toolbar-note">Imprima todos os recibos ou filtre por mês, ano ou dia. Serão organizados dois por folha A4. O histórico permanece disponível após a inativação.</div>
+        <div class="vales-toolbar-note">Marque na primeira coluna os vales que quer imprimir. Sem nenhum marcado, imprime todos do filtro de mês, ano ou dia. Dois recibos por folha A4. O histórico permanece disponível após a inativação.</div>
         <div id="vales-filtro-count" class="vales-result-count" role="status"></div>
         <table>
-          <thead><tr><th>Matr.</th><th>Data</th><th>Mês Ref.</th><th>Nome</th><th>Valor R$</th><th>Forma</th><th>Obs.</th><th>Recibo</th><th>Ações</th></tr></thead>
-          <tbody id="tb-vales"><tr><td colspan="9" style="color:var(--gray);text-align:center;padding:20px">Nenhum vale lançado ainda</td></tr></tbody>
+          <thead><tr><th class="vale-sel-col"><input type="checkbox" id="vales-sel-todos" title="Marcar todos os vales do filtro" aria-label="Marcar todos os vales do filtro" onchange="valeMarcarTodos(this.checked)"></th><th>Matr.</th><th>Data</th><th>Mês Ref.</th><th>Nome</th><th>Valor R$</th><th>Forma</th><th>Obs.</th><th>Recibo</th><th>Ações</th></tr></thead>
+          <tbody id="tb-vales"><tr><td colspan="10" style="color:var(--gray);text-align:center;padding:20px">Nenhum vale lançado ainda</td></tr></tbody>
         </table>
       </div>
     </div>

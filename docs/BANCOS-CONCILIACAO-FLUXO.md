@@ -222,6 +222,20 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Vales: marcar quais recibos imprimir em lote (01/12/2026, v294)
+
+Pedido da cliente: imprimir em lote só alguns vales. Exemplo: o Reinaldo tem várias parcelas, e nem todas são impressas no mês.
+
+- A tabela de Vales ganhou uma primeira coluna com uma caixa de marcar em cada vale. A caixa do cabeçalho marca ou desmarca todos os vales do filtro (mês, ano ou dia e situação), inclusive os das outras páginas. A linha marcada fica destacada.
+- Com algum vale marcado, o botão vira "Imprimir N marcados" e imprime só os marcados que estão no filtro, dois por folha A4, ordenados por funcionário. Aparece também "Desmarcar todos".
+- Sem nenhum marcado, o botão continua "Imprimir recibos em lote" e imprime todos do filtro, como antes.
+- Se os marcados ficaram fora do filtro (por exemplo, marcou em novembro e filtrou outubro), o sistema avisa em vez de imprimir o mês inteiro.
+- A seleção fica só na tela aberta e não é gravada.
+
+Código: `_VALES_SELECIONADOS`, `valeAlternarSelecao`, `valeMarcarTodos`, `valeLimparSelecao` e `_valeAtualizarSelecaoUI` em `app-core.js`. `valeGerarTodosRecibosMes` usa os marcados.
+
+Testes: `test/vales-print-selection.test.js`, e teste de tela com a cópia dos dados (25 linhas na página, 2 marcados imprimem 2 recibos, "marcar todos" pega os 27 do filtro).
+
 ## Estoque igual para todos os usuários; venda de 20/11 contada duas vezes (30/11/2026, v293)
 
 A cliente estranhou: o Estoque mostrava 23.188,3 kg de COBRE MEL, e a venda de 19.600 kg lançada pela Elaine dizia "disponível 10.678,82 kg".
