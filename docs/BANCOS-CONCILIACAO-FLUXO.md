@@ -222,6 +222,24 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Cheque de recebimento usado de novo em venda; nome do cliente em Contas a Receber; parcela em permuta (02/12/2026, v300)
+
+**Cheque usado duas vezes.** Ao dar baixa numa conta a receber com cheque, o cheque entra na lista do cliente com `tipo: 'Recebimento'`, `contaReceberId` e situação "Pendente", porque ainda vai compensar. A venda oferecia como abatimento todo cheque "Pendente" do cliente, sem olhar o tipo. Assim, o mesmo cheque que já quitou a conta podia abater uma venda nova, e o cliente ganhava o valor duas vezes. No simulador, um cheque de R$ 500 quitou a conta e ainda abateu R$ 500 de uma venda. Agora `openClientCheque` deixa de fora os cheques de recebimento (`receiptCheque`): eles não aparecem na venda, e o servidor recusa se vierem no pedido. Cheques lançados como adiantamento continuam valendo como abatimento.
+
+**Nome do cliente em Contas a Receber.** A conta avulsa gravava o nome como foi digitado, e a baixa em cheque guardava os cheques em `erp/chequesCli/<nome da conta>`. Uma conta "evandro" mandava os cheques para uma lista que a venda de "EVANDRO" não lê. Agora:
+- criar e editar conta usa o nome do cadastro (`canonicalCustomerName`, a mesma regra da venda);
+- a baixa em cheque grava na lista do nome do cadastro;
+- o estorno procura os cheques primeiro no nome do cadastro e depois no nome escrito na conta, para achar baixas antigas;
+- conta recebida em cheque não troca de cliente sem estornar antes. Antes, os cheques ficavam presos no cliente antigo.
+
+**Parcela "Permuta" da venda ficando "não recebida" (V0024, BERTA).** Escolher "Permuta" na parcela marca "Recebido" e trava a caixinha. Mas três caminhos criavam a parcela sem marcar: gerar parcelas pela condição (copia a forma da 1ª parcela e grava todas como não recebidas), o "+ parcela" (copia a forma da última) e abrir de novo uma venda gravada (as parcelas pendentes vinham desmarcadas). Como a caixinha fica travada para Permuta, não dava para corrigir. A V0024 foi gravada com a permuta de R$ 18.655,00 pendente, e a BERTA aparecia devendo R$ 99.852,00. Agora:
+- gerar, "+ parcela" e abrir a venda marcam a parcela Permuta como recebida;
+- o servidor grava toda parcela Permuta como recebida, sem banco (`orderInput`). Para a V0024, basta abrir a venda e salvar.
+
+**Baixa em Contas a Receber de parcela em permuta.** O diálogo de baixa não tinha "Permuta" e começava em PIX. Dar baixa ali trocava a forma para PIX "em caixa". Agora há "Permuta": o banco fica travado em "não passa pelo banco", sem cheques, e o servidor grava forma Permuta, sem banco e sem extrato.
+
+Testes: `test/customer-name-variants.test.js` e `test/sale-barter-installments.test.js`.
+
 ## Cliente escrito de dois jeitos; adiantamento usado em parte; crédito em permuta (01/12/2026, v299)
 
 **Ficha da tela Clientes sem os adiantamentos (EVANDRO).** A venda V0015 foi gravada como "evandro" e os adiantamentos, pelo cadastro, como "EVANDRO". A ficha da tela Clientes achava as vendas sem diferenciar maiúscula e minúscula, mas buscava adiantamentos, cheques, lançamentos manuais e saldo anterior pelo nome exato. Ao abrir, ela escolhia "evandro" (vem antes na ordem alfabética), então mostrava a venda e "Total recebido R$ 0,00". A ficha de Vendas mostrava os dois adiantamentos e crédito de R$ 5.945,00. Agora:

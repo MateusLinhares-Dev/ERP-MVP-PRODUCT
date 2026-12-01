@@ -20,6 +20,7 @@ export const PAYMENT_METHODS = [
 
 const NO_BANK = new Set(['Permuta', 'A prazo', 'Dinheiro']);
 const PERMUTA = /permuta/i;
+const isBarterMethod = (method: unknown): boolean => text(method) === 'Permuta';
 
 export interface OrderItem {
   key: string;
@@ -118,7 +119,7 @@ function installmentOf(row: Raw, fallbackDate: string): OrderInstallment {
     amount: toFieldText(amount(row.valor)),
     method: text(row.forma).replace(/^[—-]$/, ''),
     bank: text(row.bancoCod) || text(row.banco).replace(/^[—-]$/, ''),
-    received: false,
+    received: isBarterMethod(row.forma),
     notes: text(row.obs),
   };
 }
@@ -353,7 +354,7 @@ export function generateInstallments(
       amount: toFieldText(fromCents(row.cents)),
       method: first?.method ?? '',
       bank: first?.bank ?? '',
-      received: false,
+      received: isBarterMethod(first?.method),
       notes: '',
     }),
   );
@@ -379,7 +380,7 @@ export function addInstallment(order: SaleOrder): { order: SaleOrder; error?: st
           amount: '',
           method: last.method,
           bank: last.bank,
-          received: false,
+          received: isBarterMethod(last.method),
           notes: '',
         },
       ],

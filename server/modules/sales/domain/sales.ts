@@ -204,8 +204,14 @@ function byClient(map: Record<string, Raw[]>, client: string): Raw[] {
 
 export const chequeBankKey = (value: unknown): string => foldAccents(text(value)).replace(/\s+/g, ' ').trim();
 
+export const receiptCheque = (row: Raw): boolean =>
+  text(row.tipo) === 'Recebimento' || Boolean(text(row.contaReceberId));
+
 export const openClientCheque = (row: Raw): boolean =>
-  !CLOSED_CHEQUE.has(text(row.status) || 'Pendente') && amount(row.valor) > 0 && Boolean(text(row.num));
+  !CLOSED_CHEQUE.has(text(row.status) || 'Pendente') &&
+  amount(row.valor) > 0 &&
+  Boolean(text(row.num)) &&
+  !receiptCheque(row);
 
 export function chequeRefs(rows: readonly Raw[]): string[] {
   const byNumber = new Map<string, number>();

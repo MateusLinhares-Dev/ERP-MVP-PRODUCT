@@ -48,7 +48,7 @@ export function orderInput(raw: unknown): { order: SaleOrder; problem?: InputPro
     amount: clip(row.amount, 24),
     method: clip(row.method, 40),
     bank: clip(row.bank, 120),
-    received: row.received === true,
+    received: row.received === true || clip(row.method, 40) === 'Permuta',
     notes: clip(row.notes, 200),
   }));
   const order: SaleOrder = {

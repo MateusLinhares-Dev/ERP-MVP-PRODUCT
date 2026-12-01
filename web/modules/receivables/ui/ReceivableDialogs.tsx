@@ -8,7 +8,7 @@ import { chequeDifference, formRequest, receiveRequest } from '../domain/receiva
 import type { ChequeForm, ReceivableRow } from '../domain/receivables.js';
 import type { ReceivablesPort } from './ports.js';
 
-const METHODS = ['PIX', 'Transferência', 'Depósito', 'Dinheiro', 'Boleto', 'Cartão'] as const;
+const METHODS = ['PIX', 'Transferência', 'Depósito', 'Dinheiro', 'Boleto', 'Cartão', 'Permuta'] as const;
 const money = (value: number): string => 'R$ ' + formatAmount(value);
 
 function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
@@ -193,6 +193,7 @@ export function ReceiveDialog({ row, port, onClose }: ReceiveProps) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { total, difference } = chequeDifference(cheques, row.amount);
+  const barter = !cheques.length && method === 'Permuta';
 
   useEffect(() => {
     if (!port.banksReady) port.loadBanks();
@@ -202,7 +203,7 @@ export function ReceiveDialog({ row, port, onClose }: ReceiveProps) {
     setCheques((list) => list.map((cheque) => (cheque.key === key ? { ...cheque, ...patch } : cheque)));
 
   const confirm = async () => {
-    const result = receiveRequest({ date, bank, method, notes, cheques }, row);
+    const result = receiveRequest({ date, bank: barter ? '' : bank, method, notes, cheques }, row);
     if (!result.ok) return setError(result.message);
     if (cheques.length && difference !== 0) {
       const message =
@@ -218,9 +219,11 @@ export function ReceiveDialog({ row, port, onClose }: ReceiveProps) {
       port.notify(
         cheques.length
           ? `Recebimento em ${cheques.length} cheque(s) registrado. Eles estão nos cheques do cliente.`
-          : bank
-            ? 'Recebimento baixado e lançado no banco.'
-            : 'Recebimento baixado.',
+          : barter
+            ? 'Recebimento em permuta baixado, sem banco.'
+            : bank
+              ? 'Recebimento baixado e lançado no banco.'
+              : 'Recebimento baixado.',
         'success',
       );
       onClose();
@@ -269,12 +272,16 @@ export function ReceiveDialog({ row, port, onClose }: ReceiveProps) {
         <Field label="Conta bancária" wide>
           <select
             id="erp-cr-receive-bank"
-            value={cheques.length ? '' : bank}
-            disabled={busy || cheques.length > 0}
+            value={cheques.length || barter ? '' : bank}
+            disabled={busy || cheques.length > 0 || barter}
             onChange={(event) => setBank(event.target.value)}
           >
             <option value="">
-              {port.banksReady ? '— Sem conta (dinheiro em caixa) —' : 'Carregando contas...'}
+              {barter
+                ? '— Permuta: não passa pelo banco —'
+                : port.banksReady
+                  ? '— Sem conta (dinheiro em caixa) —'
+                  : 'Carregando contas...'}
             </option>
             {port.banks.map((item) => (
               <option key={item.cod} value={item.cod}>
@@ -290,7 +297,7 @@ export function ReceiveDialog({ row, port, onClose }: ReceiveProps) {
           <button
             type="button"
             className="erp-cr-link"
-            disabled={busy}
+            disabled={busy || barter}
             onClick={() =>
               setCheques((list) => [
                 ...list,
