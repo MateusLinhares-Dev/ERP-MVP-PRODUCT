@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-01-2100-v297-permuta-na-parcela-e-cadastro-rapido-na-agenda';
+  const _APP_BUILD = '2026-12-01-2300-v298-agenda-nao-sobe-e-telas-conforme-permissao';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

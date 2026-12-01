@@ -99,6 +99,8 @@ function updatePartyShell(kind,mode){
   shell.dataset.mode=mode;
   shell.querySelectorAll('[data-party-target]').forEach(function(button){
     const target=button.dataset.partyTarget;
+    const targetKind=Object.keys(PARTY_TABS).find(function(key){return PARTY_TABS[key]===target;});
+    button.hidden=Boolean(targetKind)&&!partyAccess(targetKind);
     button.classList.toggle('active',target===PARTY_TABS[kind]);
     button.setAttribute('aria-current',target===PARTY_TABS[kind]?'page':'false');
   });

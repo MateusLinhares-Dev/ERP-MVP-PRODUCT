@@ -12709,6 +12709,7 @@ function _funcAtualizarSetas(){
 }
 
 function renderTbFuncionarios(){
+  try{ const btnEmpresas=document.getElementById('func-btn-empresas'); if(btnEmpresas) btnEmpresas.style.display=_usuarioAtualEhAdmin()?'':'none'; }catch(e){}
   setTimeout(()=>renderFolha(),50);
   atualizarKpisFuncionarios();
 
@@ -12902,6 +12903,8 @@ let _lcListenerOn=false;
 function lcInit(){
   try{
     if(_lcListenerOn || !window._fbDB) return;
+    const lcClaims=window.__ERP_RTD_CLAIMS__;
+    if(lcClaims&&typeof lcClaims==='object'&&lcClaims.canShoppingList!==true) return;
     _lcListenerOn=true;
     window._fbDB.ref('erp/listaCompras').on('value', function(snap){
       const v=snap.val();
@@ -14202,6 +14205,8 @@ function chqInit(){
   if(_chqInited) return;
   const db=_supGetDB();
   if(!db){ setTimeout(chqInit, 2000); return; }
+  const chqClaims=window.__ERP_RTD_CLAIMS__;
+  if(chqClaims&&typeof chqClaims==='object'&&chqClaims.canFinance!==true) return;
   _chqInited=true;
   _chqDelRef().on('value', function(s){ _chqDel=s.val()||{}; });
   _chqRef().on('value', function(s){
@@ -16102,10 +16107,55 @@ function _saldoFornEsperado(cod){
   return typeof atual==='object'?{valor:Number(atual.valor||0),ticket:String(atual.ticket||'')}:{valor:Number(atual||0),ticket:''};
 }
 function _ffEhDebito(tipo){ return tipo==='compra'||tipo==='saldo_anterior'||tipo==='saldo_devedor_pendente'||tipo==='conta_antiga'; }
+const _ffServidor={cod:'',chave:null,dados:null,erro:'',carregando:null};
+function _ffClaims(){ const c=typeof window!=='undefined'&&window.__ERP_RTD_CLAIMS__; return c&&typeof c==='object'?c:null; }
+function _ffPrecisaServidor(){ const c=_ffClaims(); return !!(c&&c.canPurchasing!==true); }
+function _ffPodePagar(){ const c=_ffClaims(); return !c||c.canPayables===true; }
+function _ffServidorPronto(cod){ return !_ffPrecisaServidor()||(_ffServidor.cod===cod&&!!_ffServidor.dados); }
+function _ffServidorAtualizar(cod,depois){
+  if(!_ffPrecisaServidor()) return null;
+  const chave=String(typeof window!=='undefined'&&window._fbUltimoTs||'');
+  if(_ffServidor.cod===cod&&_ffServidor.chave===chave&&(_ffServidor.dados||_ffServidor.erro)) return null;
+  if(_ffServidor.carregando&&_ffServidor.cod===cod) return _ffServidor.carregando;
+  const user=typeof firebase!=='undefined'&&firebase.auth?firebase.auth().currentUser:null;
+  if(!user) return null;
+  if(_ffServidor.cod!==cod){ _ffServidor.dados=null; _ffServidor.erro=''; }
+  _ffServidor.cod=cod;
+  _ffServidor.carregando=(async function(){
+    try{
+      const response=await fetch('/api/finance/supplier-ledger?cod='+encodeURIComponent(cod),{method:'GET',credentials:'same-origin',headers:{Authorization:'Bearer '+await user.getIdToken()}});
+      const result=await response.json().catch(function(){ return {}; });
+      if(!response.ok||!Array.isArray(result.tickets)) throw new Error(result.message||'O servidor não devolveu as compras deste fornecedor.');
+      _ffServidor.dados={tickets:result.tickets,saldoDevedor:result.saldoDevedor||null};
+      _ffServidor.erro='';
+    }catch(e){
+      _ffServidor.dados=null;
+      _ffServidor.erro=(e&&e.message)||'Sem conexão com o servidor.';
+    }finally{
+      _ffServidor.chave=chave;
+      _ffServidor.carregando=null;
+    }
+    if(typeof depois==='function') try{ depois(); }catch(e){}
+  })();
+  return _ffServidor.carregando;
+}
+function _ffTentarDeNovo(btn){ const cod=String(btn&&btn.getAttribute('data-cod')||''); _ffServidor.chave=null; _ffServidor.erro=''; if(cod) ffRenderFicha(cod,'',''); }
+function _ffComprasDoForn(cod,forn){
+  if(!_ffPrecisaServidor()) return _ticketsDeCompra().filter(function(tk){ return tk.fornecedorCod===cod||_ticketDoForn(tk,forn,forn.nome); });
+  return _ffServidor.cod===cod&&_ffServidor.dados?_ffServidor.dados.tickets:[];
+}
+function _ffCompraPorTicket(cod,ticket){
+  if(!_ffPrecisaServidor()) return TICKETS_DB[ticket]||null;
+  return (_ffServidor.cod===cod&&_ffServidor.dados?_ffServidor.dados.tickets:[]).find(function(t){ return t&&t.ticket===ticket; })||null;
+}
+function _ffSaldoDevedorDe(cod){
+  if(!_ffPrecisaServidor()) return SALDO_DEVEDOR_FORN[cod];
+  return _ffServidor.cod===cod&&_ffServidor.dados?_ffServidor.dados.saldoDevedor:null;
+}
 function _ffEntryAmount(entry){ return entry&&entry.amount!=null?Number(entry.amount):Number(entry&&entry.raw&&entry.raw.valor||0); }
-function _ffClosingAdvanceUses(){
+function _ffClosingAdvanceUses(lista){
   const uses={};
-  _ticketsDeCompra().forEach(function(ticket){
+  (Array.isArray(lista)?lista:_ticketsDeCompra()).forEach(function(ticket){
     const receipt=ticket&&ticket.reciboFinanceiro;
     const rows=Array.isArray(receipt&&receipt.adiantamentos)?receipt.adiantamentos:Object.values(receipt&&receipt.adiantamentos||{});
     rows.forEach(function(row){
@@ -18298,6 +18348,17 @@ function initDespesas(){
 
         var forn=FORNECEDORES.find(function(f){ return f.cod===cod; });
         if(!forn) return;
+        var _ffRedesenhar=function(){ if(_ffCodAtual===cod) ffRenderFicha(cod,filtDe,filtAte); };
+        if(!_ffServidorPronto(cod)){
+          _ffServidorAtualizar(cod,_ffRedesenhar);
+          var tbEspera=document.getElementById('ff-tbody');
+          if(tbEspera) tbEspera.innerHTML='<tr><td colspan="5" style="padding:16px;text-align:center;color:#666">'+(_ffServidor.erro&&_ffServidor.cod===cod
+            ?'Não foi possível carregar as compras deste fornecedor: '+esc(_ffServidor.erro)+' <button class="btn-edit" data-cod="'+esc(cod)+'" onclick="_ffTentarDeNovo(this)">Tentar de novo</button>'
+            :'Carregando as compras deste fornecedor…')+'</td></tr>';
+          var kEspera=document.getElementById('ff-kpis'); if(kEspera) kEspera.innerHTML='';
+          return;
+        }
+        _ffServidorAtualizar(cod,_ffRedesenhar);
 
 
         var infoDiv=document.getElementById('ff-forn-info');
@@ -18306,7 +18367,7 @@ function initDespesas(){
           var ffComp=document.getElementById('ff-compensar');
           var ffPlano=typeof window.erpSupplierAdvancePlan==='function'?window.erpSupplierAdvancePlan(cod):null;
           if(ffComp){
-            ffComp.style.display=ffPlano&&ffPlano.used>0.005?'':'none';
+            ffComp.style.display=ffPlano&&ffPlano.used>0.005&&_ffPodePagar()?'':'none';
             if(ffPlano) ffComp.textContent='Compensar adiantamentos (R$ '+fmt(ffPlano.used)+')';
           }
         }catch(e){}
@@ -18317,8 +18378,8 @@ function initDespesas(){
 
         var entries=[];
         
-        if(SALDO_DEVEDOR_FORN[cod]){
-          var sdEntry=SALDO_DEVEDOR_FORN[cod];
+        if(_ffSaldoDevedorDe(cod)){
+          var sdEntry=_ffSaldoDevedorDe(cod);
           var sdValor=typeof sdEntry==='object'?(sdEntry.valor||0):Number(sdEntry||0);
           var sdData=typeof sdEntry==='object'?(sdEntry.data||''):'';
           var sdTicket=typeof sdEntry==='object'?String(sdEntry.ticket||''):'';
@@ -18326,7 +18387,7 @@ function initDespesas(){
             entries.push({ data:sdData, tipo:sdTicket?'credito_fornecedor':'saldo_devedor_pendente', sinal:1, raw:{valor:sdValor, data:sdData, ticket:sdTicket} });
           }
         }
-        _ticketsDeCompra().filter(function(tk){ return tk.fornecedorCod===cod||_ticketDoForn(tk,forn,forn.nome); }).forEach(function(tk){
+        _ffComprasDoForn(cod,forn).forEach(function(tk){
           entries.push({ data:tk.data, tipo:'compra', sinal:-1, status:tk.status, raw:tk });
           if(Number(tk.saldoAnterior||0)>0){
             entries.push({ data:tk.data, tipo:'saldo_anterior', sinal:1, raw:{valor:tk.saldoAnterior, ticket:tk.ticket} });
@@ -18334,7 +18395,7 @@ function initDespesas(){
         });
         var ffAdts=(ADT_POR_FORN[cod]||[]).filter(function(a){ return a&&a.forma!=='Crédito'&&a.forma!=='Credito'; });
         var ffParteDe=function(a){ return (a.origem==='compensacao_cp'||a.origem==='devolucao')&&a.adiantamentoOrigem?ffAdts.find(function(x){ return x!==a&&x.cod===a.adiantamentoOrigem; })||null:null; };
-        var ffClosingUses=_ffClosingAdvanceUses();
+        var ffClosingUses=_ffClosingAdvanceUses(_ffPrecisaServidor()?_ffComprasDoForn(cod,forn):undefined);
         ffAdts.forEach(function(a){
           if(ffParteDe(a)) return;
           var partes=ffAdts.filter(function(x){ return ffParteDe(x)===a; });
@@ -18358,8 +18419,9 @@ function initDespesas(){
         CONTAS_PAGAR.filter(function(c){
           if(!c||!Array.isArray(c.pagamentos)||!c.pagamentos.length) return false;
           if(!c.ticket) return c.origem==='compra_antiga'&&c.fornCod===cod;
-          return TICKETS_DB[c.ticket] &&
-            (TICKETS_DB[c.ticket].fornecedorCod===cod || TICKETS_DB[c.ticket].fornecedor===forn.nome);
+          var tkPg=_ffCompraPorTicket(cod,c.ticket);
+          return tkPg &&
+            (tkPg.fornecedorCod===cod || tkPg.fornecedor===forn.nome);
         }).forEach(function(c){
           c.pagamentos.forEach(function(p,pIdx){
             const valorCash=Number(p&&p.valor||0);
@@ -18472,6 +18534,7 @@ function initDespesas(){
               ?'<button onclick="ffSaldoParaContas(this)" data-forn="'+cod+'" style="background:#8a6d0b;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem;margin-right:3px">Levar para Contas a Pagar</button>'
               :'';
           if(e.tipo==='devolucao_adt'||(e.tipo==='adiantamento'&&(Number(e.raw.valorDevolvido)>0||e.raw.origem==='devolucao'||e.raw.fechamento))){ editBtn=''; delKey=''; }
+          if((e.tipo==='compra'&&_ffPrecisaServidor())||(e.tipo==='pagamento_cp'&&!_ffPodePagar())){ editBtn=''; delKey=''; }
           var devBtn=e.tipo==='adiantamento'&&!e.orig&&String(e.raw.status||'')==='Pendente'&&Number(e.raw.valor||0)>0.005&&e.raw.forma!=='Crédito'
             ?'<button onclick="ffRegistrarDevolucao(this)" data-forn="'+cod+'" data-cod="'+esc(e.raw.cod||'')+'" title="O fornecedor devolveu o dinheiro deste adiantamento" style="background:#1565c0;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem;margin-right:4px">↩ Devolvido</button>'
             :e.tipo==='devolucao_adt'
