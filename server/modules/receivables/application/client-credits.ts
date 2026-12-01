@@ -7,6 +7,7 @@ import { customerLockPath, withLocks } from '../../../shared/firebase/locks.js';
 import { openingBalanceTombstoneCleared } from '../../customers/domain/customer-references.js';
 import { customerEntries } from '../../customers/domain/customer-rules.js';
 import {
+  BARTER_FORM,
   MAX_CHEQUES,
   SALE_USED,
   advanceUsed,
@@ -92,7 +93,8 @@ async function createAdvance(context: Context, body: Row) {
   if (problem) fail(422, problem.code, problem.message);
   return lock(context, client, async () => {
     const list = listOf(await read(context.db, 'erp/adtCli/' + client));
-    const bankCode = text((body.advance as Row | undefined)?.bancoCod, 60);
+    const bankCode =
+      fields.forma === BARTER_FORM ? '' : text((body.advance as Row | undefined)?.bancoCod, 60);
     let bancoNome = '';
     if (bankCode) {
       const banks = listOf(await read(context.db, 'erp/bancos'));

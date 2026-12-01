@@ -58,7 +58,11 @@ function consolidatedWeighings(tickets: [string, Row][]): Set<string> {
   return merged;
 }
 
-export function stockMovements(ticketsRaw: unknown, salesRaw: unknown, deliveriesRaw: unknown): StockMovements {
+export function stockMovements(
+  ticketsRaw: unknown,
+  salesRaw: unknown,
+  deliveriesRaw: unknown,
+): StockMovements {
   const tickets = records(ticketsRaw);
   const merged = consolidatedWeighings(tickets);
   const entries: StockMovement[] = [];

@@ -3,10 +3,11 @@ import type { Database } from 'firebase-admin/database';
 import { actorKey, type Identity } from '../../../shared/auth/identity.js';
 import { businessTodayISO } from '../../../shared/domain/business-date.js';
 import { toBRDate } from '../../../shared/domain/dates.js';
-import { nameKey } from '../../../shared/domain/person.js';
+import { nameKey, tombstoneIds } from '../../../shared/domain/person.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { customerLockPath, withLocks as lockAll } from '../../../shared/firebase/locks.js';
 import { runTransaction } from '../../../shared/firebase/rtdb-transaction.js';
+import { customerEntries, registeredCustomerName } from '../../customers/domain/customer-rules.js';
 import { applyCredits, listOf, restoreCredits } from '../domain/sale-credits.js';
 import { orderInput, validId } from '../domain/sale-input.js';
 import { buildCommit, methodNeedsBank, orderFromSale, validateOrder } from '../domain/sale-order.js';
@@ -120,11 +121,17 @@ async function existingSale(db: Database, id: string): Promise<Raw> {
   return { ...(sale as Raw), id };
 }
 
+async function registeredName(db: Database, client: string): Promise<string> {
+  const [raw, deleted] = await Promise.all([read(db, 'erp/clientes'), read(db, 'erp/clientesDeleted')]);
+  return registeredCustomerName(customerEntries(raw, tombstoneIds(deleted)), client);
+}
+
 async function saveSale(context: Context, body: Raw) {
   const { db, identity, now, uuid } = context;
-  const { order: input, problem } = orderInput(body.order);
+  const { order: typed, problem } = orderInput(body.order);
   if (problem) fail(422, problem.code, problem.message);
-  if (!input.client) fail(422, 'SALE_INVALID', 'Informe o cliente.');
+  if (!typed.client) fail(422, 'SALE_INVALID', 'Informe o cliente.');
+  const input = { ...typed, client: await registeredName(db, typed.client) };
   const first = input.saleId ? await existingSale(db, input.saleId) : null;
   const locks = [clientLock(input.client)];
   if (first) locks.push(saleLock(input.saleId), clientLock(first.cliente));

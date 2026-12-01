@@ -21,7 +21,8 @@ const amount = (value: unknown): number => {
   return Number.isFinite(number) ? number : 0;
 };
 const nameKey = (value: unknown): string => text(value).replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR');
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : isRow(value) ? Object.values(value) : []);
+const list = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : isRow(value) ? Object.values(value) : [];
 const HELD = new Set(['Aguard. Preço', 'Aguard. Saída', 'Consolidado']);
 
 function merged(tickets: [string, Row][]): Set<string> {
@@ -40,14 +41,16 @@ function merged(tickets: [string, Row][]): Set<string> {
   return out;
 }
 
-export function supplierLedgerPurchases(ticketsRaw: unknown, supplier: Row | null, code: string): LedgerPurchase[] {
-  const tickets = Object.entries(isRow(ticketsRaw) ? ticketsRaw : {}).filter((entry): entry is [string, Row] =>
-    isRow(entry[1]),
+export function supplierLedgerPurchases(
+  ticketsRaw: unknown,
+  supplier: Row | null,
+  code: string,
+): LedgerPurchase[] {
+  const tickets = Object.entries(isRow(ticketsRaw) ? ticketsRaw : {}).filter(
+    (entry): entry is [string, Row] => isRow(entry[1]),
   );
   const joined = merged(tickets);
-  const names = new Set(
-    [supplier?.nome, ...list(supplier?.nomesAnteriores)].map(nameKey).filter(Boolean),
-  );
+  const names = new Set([supplier?.nome, ...list(supplier?.nomesAnteriores)].map(nameKey).filter(Boolean));
   const belongs = (ticket: Row): boolean => {
     const owner = text(ticket.fornecedorCod || ticket.fornCod);
     if (owner) return owner === code;
