@@ -31,11 +31,14 @@ export function advanceOptions(context: PaymentContext, amount: number) {
   };
 }
 
+export type PaymentMethod = 'banco' | 'permuta';
+
 export interface PaymentForm {
   total: string;
   advance: string;
   date: string;
   bank: string;
+  method: PaymentMethod;
   notes: string;
 }
 
@@ -73,8 +76,10 @@ export function paymentRequest(
   )
     return { ok: false, message: 'Confira o valor e a compensação informados.' };
   if (!isISODate(form.date)) return { ok: false, message: 'Informe uma data válida.' };
-  const bankCode = amount > 0 ? form.bank : '';
-  if (amount > 0 && !bankCode) return { ok: false, message: 'Selecione a conta bancária autorizada.' };
+  const barter = form.method === 'permuta' && amount > 0;
+  const bankCode = amount > 0 && !barter ? form.bank : '';
+  if (amount > 0 && !barter && !bankCode)
+    return { ok: false, message: 'Selecione a conta bancária autorizada.' };
   return {
     ok: true,
     cash: amount,
@@ -87,6 +92,7 @@ export function paymentRequest(
       bankCode,
       amount,
       advanceAmount,
+      ...(barter ? { method: 'permuta' } : {}),
       fornCod: options.fornCod,
       obs: form.notes.trim(),
     },

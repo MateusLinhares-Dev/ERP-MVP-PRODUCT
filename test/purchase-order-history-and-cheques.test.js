@@ -198,7 +198,7 @@ test('edição: compensação feita depois do fechamento aparece com Desfazer, q
   const code=extract(purchase,'function purchaseLaterPayments(key){','function laterPaymentKind(payment){');
   const ctx={CONTAS_PAGAR:[{id:'CPPO_T1',ticket:'T1',pagamentos:[{data:'2026-11-19',valor:0,adt:9915.84},null,{data:'2026-11-20',valor:50,adt:0,banco:'Sicredi'}]},{id:'X',ticket:'T2',pagamentos:[{valor:10}]}],tickets:()=>({T1:{ticket:'T1'}})};
   const rows=runInNewContext(`${code}\npurchaseLaterPayments('T1')`,ctx);
-  assert.deepEqual(JSON.parse(JSON.stringify(rows)),[{payableId:'CPPO_T1',index:0,date:'2026-11-19',cash:0,advance:9915.84,uses:[],bank:''},{payableId:'CPPO_T1',index:2,date:'2026-11-20',cash:50,advance:0,uses:[],bank:'Sicredi'}]);
+  assert.deepEqual(JSON.parse(JSON.stringify(rows)),[{payableId:'CPPO_T1',index:0,date:'2026-11-19',cash:0,advance:9915.84,uses:[],bank:'',barter:false},{payableId:'CPPO_T1',index:2,date:'2026-11-20',cash:50,advance:0,uses:[],bank:'Sicredi',barter:false}]);
   const undo=extract(purchase,'global.phase4PurchaseUndoPayment=async function(payableId,index){','async function offerAdvanceAgain(key,info){');
   assert.match(undo,/global\.erpPayablesReverse\(payment\.payableId,payment\.index\)/);
   assert.match(undo,/Object\.assign\(again,keep\)/);

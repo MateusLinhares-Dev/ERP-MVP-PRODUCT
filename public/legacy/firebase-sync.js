@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-01-1000-v294-vales-marcar-para-imprimir';
+  const _APP_BUILD = '2026-12-01-1400-v295-permuta-em-contas-a-pagar-e-aviso-de-falha';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
@@ -500,7 +500,12 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     requested:0, confirmed:0, pending:false, error:null
   };
   window.__ERP_CLOUD_SAVE_STATE__ = _fbSaveReceipt;
-  try{ if(localStorage.getItem('mm_fb_pendente')==='1'){_fbSaveReceipt.pending=true;_fbSaveReceipt.error='Alterações locais ainda não confirmadas na nuvem.';} }catch(_e){}
+  const _FB_PENDENTE_ANTERIOR='Alterações locais ainda não confirmadas na nuvem.';
+  try{ if(localStorage.getItem('mm_fb_pendente')==='1'){_fbSaveReceipt.pending=true;_fbSaveReceipt.error=_FB_PENDENTE_ANTERIOR;} }catch(_e){}
+  function _fbDescartarPendenteAnterior(){
+    try{ localStorage.setItem('mm_fb_pendente','0'); }catch(e){}
+    if(_fbSaveReceipt.error===_FB_PENDENTE_ANTERIOR&&!_fbSaveReceipt.requested) _fbPublicarRecibo({pending:false,error:null});
+  }
   function _fbPublicarRecibo(patch){
     Object.assign(_fbSaveReceipt,patch);
     try{ document.dispatchEvent(new CustomEvent('erp:cloud-save-state',{
@@ -1256,7 +1261,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
                      Object.keys(ADT_POR_FORN||{}).length>0 || (CLIENTES||[]).length>0 ||
                      (typeof TANQUE_DB!=='undefined' && (TANQUE_DB||[]).length>0);
         }catch(e){}
-        if(!temLocal){ try{ localStorage.setItem('mm_fb_pendente','0'); }catch(e){} _fbCarregarDaNuvem(callback); return; }
+        if(!temLocal){ _fbDescartarPendenteAnterior(); _fbCarregarDaNuvem(callback); return; }
         clearTimeout(_fbTimer);
         _fbTimer=null;
         _fbCarregarDaNuvem(callback,true);
