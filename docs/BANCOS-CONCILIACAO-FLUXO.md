@@ -222,6 +222,39 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Notinha mostra a permuta; cadastro rápido de cliente na agenda (01/12/2026, v297)
+
+**Notinha com permuta.** A cliente usou o desconto porque o fornecedor precisa ver na notinha que o valor foi abatido. Com a permuta na parcela, a notinha já mostrava o abatimento, mas com rótulos genéricos ("Pagamentos e abatimentos posteriores", "Pagamento · Permuta"). Agora `printPaymentSnapshot` separa a permuta (`barter`):
+- "Situação financeira do pedido" ganha a linha **"Abatido em permuta (troca por mercadoria)"**, e "Pagamentos e abatimentos posteriores" fica só com o resto;
+- a lista passa a se chamar "Pagamentos e permutas registrados", com a operação "Permuta: abatido com mercadoria";
+- nas parcelas, a linha da permuta sai como "Permuta · Paga".
+
+Na T1735 corrigida: R$ 22.398,95 de total, R$ 13.612,50 abatidos em permuta e R$ 8.786,45 de saldo a pagar.
+
+**Cadastro rápido de cliente na Agenda de entregas.** Para thais, carlos e marlene (agenda sim, permissão "Clientes" não), o cadastro rápido sempre dava "Cliente não cadastrado: Seu perfil não pode alterar o cadastro de clientes", às vezes duas vezes. E pior: a regra de `erp/clientes` exige `canCustomers`, então a lista de clientes da agenda vinha vazia para eles ("Falha ao atualizar do Firebase"). Decisão do usuário: liberar só o cadastro rápido.
+- `GET /api/master-data/customers` (`listAgendaCustomers`) entrega código, nome, telefone, WhatsApp e situação dos clientes não apagados, para quem tem "Clientes" ou usa a agenda (`canDeliveryAgenda`/`canCoordination`). Não entrega CPF/CNPJ, limite nem outros dados.
+- `changeCustomer` aceita `action:'create', source:'agenda'` de quem usa a agenda sem "Clientes", só com nome, telefone, WhatsApp, CPF, CNPJ, e-mail e cidade. Editar, excluir, juntar e criar fora da agenda continuam exigindo "Clientes". Nome repetido continua recusado.
+- A agenda usa essa lista quando o usuário não tem "Clientes". O botão "Salvar e selecionar" não envia duas vezes e confere também a lista do servidor antes de criar.
+
+Testes: `test/agenda-quick-customer.test.js`, a rota no contrato de `test/api-endpoints-contract.test.js` (junto com `inventory/movements`, que faltava) e teste de tela como a thais: lista com 23 clientes, cliente criado uma vez com dois cliques e já selecionado, sem aviso de erro.
+
+## Permuta na parcela da compra, igual à venda (01/12/2026, v297)
+
+Na v295 a permuta da compra ficou só na baixa de Contas a Pagar. O uso real mostrou que isso confundia: na venda, a permuta é escolhida na forma da parcela; na compra, a cliente não achou a opção e lançou a permuta como **desconto**. A T1735 do LUCAS PEREIRA ficou com R$ 22.398,95 de produtos, R$ 13.612,50 de desconto e total de R$ 8.786,45. O valor a pagar estava certo, mas a compra ficava registrada menor do que foi, e a notinha mostrava um desconto que não existiu.
+
+Agora a compra funciona como a venda:
+- "Permuta" entrou nas formas da parcela da tela de compra (`INSTALLMENT_FORMS`) e do servidor (`PAYMENT_FORMS` em `installments.ts`).
+- O resumo das parcelas avisa: "R$ X em permuta: já ficam quitados ao salvar, sem banco".
+- **Ao salvar** (`createPurchaseOrder`), cada conta de parcela em permuta já nasce paga. `settleBarterPayable` grava o pagamento `{valor, banco:'Permuta', forma:'Permuta', permuta:true}` com a data da parcela, sem extrato. O saldo da compra desconta a permuta, e a situação fica "Pago" ou "Parcial".
+- **Na edição** (`editPurchaseOrder`), a parcela em permuta que for recriada ou ajustada sem pagamento também é quitada. Parcela já paga continua exigindo estorno antes de mudar.
+- Desfazer a permuta (Excluir no histórico de pagamentos) deixa a parcela em aberto, com a forma prevista "Permuta". A baixa em permuta em Contas a Pagar (v295) continua existindo para compras já salvas.
+
+Exemplo do Lucas, do jeito certo: compra de R$ 22.398,95, sem desconto, com a parcela 1 de R$ 13.612,50 em Permuta (já paga) e a parcela 2 de R$ 8.786,45 em PIX (a pagar).
+
+Defeito achado ao simular a correção da T1735 com os dados reais. Às 10h04 a Elaine excluiu o pagamento pelo banco da T1735; a conta voltou a "Pendente", mas ficou com o banco do pagamento anotado (`bancoCod` BC-003, itau manuela). A regra `untouchedPayable` (`purchase-edit.ts`) tratava `bancoCod` como sinal de pagamento, e a edição recusava mudar as parcelas com "Já existe parcela paga desta compra". `bancoCod` saiu da regra. Pagamentos, valor pago, compensação, data de pagamento e lançamento no extrato continuam sendo conferidos. Com isso, a T1735 aceita a correção sem mexer no dado: total de R$ 22.398,95, parcela 1 em permuta paga, parcela 2 em PIX aberta, situação "Parcial" (simulado com a cópia da produção).
+
+Testes: `test/purchase-barter-installment.test.js` (fechamento parcial e total, edição, desfazer, pagamento do resto pelo banco, tela) e teste de tela salvando a compra pelo botão com o servidor real (conta e compra ficam "Pago", sem extrato).
+
 ## Varredura geral do Firebase e da sincronização; gravações simultâneas (01/12/2026, v296)
 
 Produção (leitura autorizada), sem defeito:

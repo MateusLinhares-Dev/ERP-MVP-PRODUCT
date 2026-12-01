@@ -10,6 +10,7 @@ import {
   installmentPayableIds,
   installmentSignature,
   normalizeInstallments,
+  settleBarterPayable,
   type Installment,
 } from '../domain/installments.js';
 import {
@@ -377,6 +378,17 @@ export async function editPurchaseOrder(
       patchSinglePayable(updates, value(4), ticketNo, single, planChanged, now());
     } else if (!replanned && Number(result.ticket.saldoPagar) <= 0 && !multi) {
       delete result.ticket.parcelas;
+    }
+    const barterCents = Object.entries(updates)
+      .filter(
+        ([path, row]) =>
+          path.startsWith('contasPagar/') && row && String((row as PayableRow).ticket || '') === ticketNo,
+      )
+      .reduce((sum, [, row]) => sum + settleBarterPayable(row as PayableRow), 0);
+    if (barterCents > 0) {
+      const left = Math.max(0, cash(Number(result.ticket.saldoPagar || 0)) - barterCents);
+      result.ticket.saldoPagar = round(left);
+      result.ticket.status = left === 0 ? 'Pago' : 'Parcial';
     }
     updates._ts = now();
     const firstPayable =

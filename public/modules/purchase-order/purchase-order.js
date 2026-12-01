@@ -778,7 +778,7 @@ function paymentHtml(state){
   if(!adts&&!cheques&&!credit&&!issues)return '<div class="phase4-po-empty-pay">Nenhum adiantamento, cheque ou crédito pendente para este fornecedor.</div>';
   return issues+adts+cheques+credit;
 }
-const INSTALLMENT_FORMS=['PIX','TED','Boleto','Dinheiro','Cheque','Depósito','Transferência'];
+const INSTALLMENT_FORMS=['PIX','TED','Boleto','Dinheiro','Cheque','Depósito','Transferência','Permuta'];
 const MAX_INSTALLMENTS=36;
 function toCents(value){
   const amount=Number(value||0);
@@ -935,9 +935,11 @@ function updateInstallmentSummary(state){
   const overflow=rows.length>1&&toCents(rows[rows.length-1].value)<=0;
   summary.className=overflow?'phase4-po-installments-alert':'';
   summary.setAttribute('role',overflow?'alert':'status');
+  const barter=rows.reduce(function(total,row){return total+(row.form==='Permuta'?toCents(row.value):0);},0);
   summary.textContent=overflow
     ?'A soma das parcelas passa do saldo a pagar. Ajuste os valores.'
-    :rows.length+(rows.length===1?' parcela':' parcelas')+' · total R$ '+money(sum/100)+(rows.length>1?' · a última é calculada automaticamente':'');
+    :rows.length+(rows.length===1?' parcela':' parcelas')+' · total R$ '+money(sum/100)+(rows.length>1?' · a última é calculada automaticamente':'')+
+      (barter>0?' · R$ '+money(barter/100)+' em permuta: já ficam quitados ao salvar, sem banco':'');
 }
 global.phase4PurchaseCondition=function(value){
   const tuple=getState(),body=tuple[0],state=tuple[1];
@@ -2661,12 +2663,19 @@ function printPaymentSnapshot(key,ticket,total){
     });
   }catch(e){}
   const payments=[];
+  let barter=0;
   for(const account of linked){
     if(!Array.isArray(account.pagamentos))continue;
     for(const payment of account.pagamentos){
       if(!payment)continue;
       const cash=safe(payment.valor),applied=safe(payment.adt);
       if(cash+applied<=0)continue;
+      if(payment.permuta===true&&cash>0){
+        barter+=cash;
+        payments.push({date:String(payment.data||''),amount:cash,description:'Permuta: abatido com mercadoria',details:String(payment.obs||'').trim()===`Parcela em permuta, quitada no lançamento da compra`?'':String(payment.obs||'').trim()});
+        if(applied>0)payments.push({date:String(payment.data||''),amount:applied,description:'Compensação de adiantamento',details:''});
+        continue;
+      }
       if(printAdvanceUsesDetailed(payment)){
         if(cash>0)payments.push({date:String(payment.data||''),amount:cash,description:'Pagamento',
           details:String(payment.formaPagamento||payment.forma||payment.metodoPagamento||'').trim()});
@@ -2687,7 +2696,8 @@ function printPaymentSnapshot(key,ticket,total){
     :recordedBalance;
   const balance=Math.max(0,Math.min(amountDue,outstanding));
   const settled=Math.max(0,Math.min(amountDue,amountDue-balance));
-  return {priorDebt,amountDue,advance,balance,settled,
+  barter=Math.round(barter*100)/100;
+  return {priorDebt,amountDue,advance,balance,settled,barter,
     sincePurchase:Math.max(0,settled-advance),payments};
 }
 function supplierUnappliedAdvance(ticket){
@@ -2786,7 +2796,8 @@ function printHtml(key,ticket){
     (knownAdvances.length?'<tr class="advance-original"><th>'+originalLabel+'</th><td>R$ '+money(advanceOriginal)+'</td></tr>':'')+
     (usedBefore>0.005?'<tr><th>Já usado em compras anteriores</th><td>R$ '+money(usedBefore)+'</td></tr>':'')+
     '<tr><th>Adiantamentos / abatimentos no fechamento</th><td>R$ '+money(advance)+'</td></tr>'+
-    '<tr><th>Pagamentos e abatimentos posteriores</th><td>R$ '+money(finance.sincePurchase)+'</td></tr>'+
+    (finance.barter>0?'<tr class="barter"><th>Abatido em permuta (troca por mercadoria)</th><td>R$ '+money(finance.barter)+'</td></tr>':'')+
+    '<tr><th>Pagamentos e abatimentos posteriores</th><td>R$ '+money(Math.max(0,finance.sincePurchase-finance.barter))+'</td></tr>'+
     '<tr class="paid"><th>Total pago / abatido</th><td>R$ '+money(finance.settled)+'</td></tr>'+
     '<tr class="due"><th>Saldo a pagar</th><td>R$ '+money(balance)+'</td></tr>'+ 
     (supplierCredit>0?'<tr class="supplier-credit"><th>Saldo devedor do fornecedor (adiantamento não utilizado, disponível para próximas compras)</th><td>R$ '+money(supplierCredit)+'</td></tr>':'')+
@@ -2806,7 +2817,7 @@ function printHtml(key,ticket){
         :'<tr class="advance-total"><th colspan="4">Total abatido no fechamento</th><td class="numeric">R$ '+money(advance)+'</td></tr>')+
       '</tbody></table></section>':'';
   const laterPayments=finance.payments.length
-    ?'<section class="print-section payment-history"><h2>Pagamentos registrados após o pedido</h2><table class="installments"><colgroup><col class="col-date"><col class="col-operation"><col class="col-money"></colgroup>'+
+    ?'<section class="print-section payment-history"><h2>'+(finance.barter>0?'Pagamentos e permutas registrados':'Pagamentos registrados após o pedido')+'</h2><table class="installments"><colgroup><col class="col-date"><col class="col-operation"><col class="col-money"></colgroup>'+
       '<thead><tr><th>Data</th><th>Operação</th><th>Valor</th></tr></thead><tbody>'+
       finance.payments.map(function(p){return '<tr><td>'+esc(dateBR(p.date))+'</td><td>'+esc(p.description)+
         (p.details?' · '+esc(p.details):'')+'</td><td class="numeric">R$ '+money(p.amount)+'</td></tr>';}).join('')+
