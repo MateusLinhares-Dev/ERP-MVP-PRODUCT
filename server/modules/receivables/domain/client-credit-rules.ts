@@ -12,6 +12,7 @@ export interface Problem {
 
 export const CHEQUE_CYCLE = ['Pendente', 'Compensado', 'Devolvido', 'Pago (após devolução)'] as const;
 export const SALE_USED = 'Quitado';
+export const BARTER_FORM = 'Permuta';
 export const MAX_CHEQUES = 100;
 const CHEQUE_TYPES = ['Adiantamento', 'Pagamento'];
 const RETURNED = new Set(['Devolvido', 'Pago (após devolução)']);
@@ -75,7 +76,7 @@ export function cleanAdvance(input: unknown): { fields: Row; problem: Problem | 
     if (cleaned.problem) return { fields: {}, problem: cleaned.problem };
     fields[field] = cleaned.value;
   }
-  fields.forma = fields.forma || 'PIX';
+  fields.forma = foldAccents(fields.forma) === foldAccents(BARTER_FORM) ? BARTER_FORM : fields.forma || 'PIX';
   return { fields, problem: null };
 }
 

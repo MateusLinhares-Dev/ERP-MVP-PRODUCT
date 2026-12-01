@@ -11,7 +11,10 @@ async function database(db?: Database): Promise<Database> {
   return db ?? (await import('../../../shared/firebase/firebase-admin.js')).getFirebaseAdmin().db;
 }
 
-export async function readStockMovements(identity: Identity, { db }: InventoryDeps = {}): Promise<StockMovements> {
+export async function readStockMovements(
+  identity: Identity,
+  { db }: InventoryDeps = {},
+): Promise<StockMovements> {
   if (identity.erpAccess !== true || identity.canInventory !== true)
     fail(403, 'INVENTORY_REQUIRED', 'Seu perfil não pode consultar o estoque.');
   const instance = await database(db);

@@ -3808,9 +3808,10 @@ const FORMS={
     <div class="fg"><label>Cliente</label><select id="adtcli-cli"><option value="">— Selecione o cliente —</option></select></div>
     <div class="fg"><label>Data</label><input id="adtcli-data" type="date" value="${_hojeISO()}"></div>
     <div class="fg"><label>Valor R$</label><input id="adtcli-valor" type="number" min="0" step="0.01" placeholder="0,00"></div>
-    <div class="fg"><label>Forma de Recebimento</label><select id="adtcli-forma"><option>PIX</option><option>TED</option><option>Dinheiro</option><option>Cheque</option><option>Depósito</option></select></div>
-    <div class="fg"><label>Banco de Entrada</label><select id="adtcli-banco"><option value="">— Selecione o banco —</option></select></div>
-    <div class="fg"><label>Vinculado à Venda/NF</label><input id="adtcli-vinculo" placeholder="Ex: NF001 ou deixe em branco"></div>
+    <div class="fg"><label>Forma de Recebimento</label><select id="adtcli-forma" onchange="_adtCliFormaMudou()"><option>PIX</option><option>TED</option><option>Dinheiro</option><option>Cheque</option><option>Depósito</option><option value="Permuta">Permuta (material que o cliente entregou)</option></select></div>
+    <div id="adtcli-permuta-dica" style="display:none;margin:-4px 0 10px;padding:8px 10px;border-radius:6px;background:#ede7f6;color:#4527a0;font-size:.8rem">O valor fica como crédito do cliente para abater numa venda. Não entra em banco, extrato nem caixa. Escreva abaixo a compra do material.</div>
+    <div class="fg" id="adtcli-banco-fg"><label>Banco de Entrada</label><select id="adtcli-banco"><option value="">— Selecione o banco —</option></select></div>
+    <div class="fg"><label id="adtcli-vinculo-label">Vinculado à Venda/NF</label><input id="adtcli-vinculo" placeholder="Ex: NF001 ou deixe em branco"></div>
     <div class="fg"><label>Obs.</label><input id="adtcli-obs" placeholder="Observação opcional"></div>
     <div class="modal-ft"><button class="btn-cancel" onclick="cm()">Cancelar</button><button class="btn-save" onclick="salvarAdiantamentoCli()">💾 Salvar</button></div>`,
   cheque_cli:`<h3 style="margin-bottom:12px">📋 Lançar Cheques de Cliente</h3>
@@ -7393,8 +7394,10 @@ function _fcMoneyFmt(v){ return 'R$ '+_numFinito(v,0).toLocaleString('pt-BR',{mi
 function _fcNomeKey(v){ return String(v||'').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' '); }
 function _fcMesmoNome(a,b){ return _fcNomeKey(a)===_fcNomeKey(b); }
 function _fcData2Ord(d){ if(!d) return '00000000'; if(d.indexOf('/')>=0){ const p=d.split('/'); return (p[2]||'0000')+(p[1]||'00')+(p[0]||'00'); } return d.replace(/-/g,''); }
+function _fcAdtValor(a){ const original=Number(a&&a.valorOriginal); return original>0?original:Number(a&&a.valor||0); }
 function _fcClientesAtivos(){
-  return [...new Set((CLIENTES||[]).map(c=>c&&c.nome).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const vistos=new Set();
+  return (CLIENTES||[]).map(c=>c&&c.nome).filter(n=>{ const k=_fcNomeKey(n); if(!n||!k||vistos.has(k)) return false; vistos.add(k); return true; }).sort((a,b)=>a.localeCompare(b,'pt-BR'));
 }
 function _fcClientesHistoricosSemCadastro(){
   const ativos=new Set(_fcClientesAtivos());
@@ -7404,7 +7407,8 @@ function _fcClientesHistoricosSemCadastro(){
   Object.keys(CHEQUES_CLI||{}).forEach(n=>{if(n)nomes.add(n);});
   (typeof CONTAS_RECEBER!=='undefined'?CONTAS_RECEBER:[]).forEach(c=>{if(c&&c.cli)nomes.add(c.cli);});
   try{Object.values(CHQ_CTRL||{}).forEach(c=>{if(c&&c.clienteNome)nomes.add(c.clienteNome);});}catch(e){}
-  return [...nomes].filter(n=>!ativos.has(n)).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const vistos=new Set([...ativos].map(_fcNomeKey));
+  return [...nomes].filter(n=>{ const k=_fcNomeKey(n); if(!k||vistos.has(k)) return false; vistos.add(k); return true; }).sort((a,b)=>a.localeCompare(b,'pt-BR'));
 }
 function _fcListaClientes(){return _fcClientesAtivos().concat(_fcClientesHistoricosSemCadastro());}
 function _fcMovimentos(cli){
@@ -7415,7 +7419,7 @@ function _fcMovimentos(cli){
     mov.push({ord:_fcData2Ord(v.data), data:v.data||'—', tipo:'venda', desc:'Venda'+(v.nf?' NF '+v.nf:'')+(v.itens&&v.itens[0]?' — '+esc(v.itens[0].mat||''):''), kg:kg, deb:Number(v.total||0), cred:0});
   });
   Object.keys(ADT_CLI||{}).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){ (ADT_CLI[k]||[]).forEach(function(a){
-    mov.push({ord:_fcData2Ord(a.data), data:a.data||'—', tipo:'adt', desc:'Adiantamento'+(a.forma?' ('+esc(a.forma)+')':'')+(a.vinculo?' — '+esc(a.vinculo):''), kg:0, deb:0, cred:Number(a.valor||0)});
+    mov.push({ord:_fcData2Ord(a.data), data:a.data||'—', tipo:'adt', desc:'Adiantamento'+(a.forma?' ('+esc(a.forma)+')':'')+(a.vinculo?' — '+esc(a.vinculo):''), kg:0, deb:0, cred:_fcAdtValor(a)});
   }); });
   Object.keys(CHEQUES_CLI||{}).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){ (CHEQUES_CLI[k]||[]).forEach(function(c){
     mov.push({ord:_fcData2Ord(c.bomPara||c.data), data:(c.bomPara||c.data||'—'), tipo:'cheq', desc:'Cheque nº '+esc(c.num||'—')+(c.banco?' — '+esc(c.banco):'')+(c.status==='Devolvido'?' (devolvido, não conta)':''), kg:0, deb:0, cred:(c.status==='Devolvido'?0:Number(c.valor||0))});
@@ -7593,22 +7597,33 @@ function _popularClientesSel(){
   ['adtcli-cli','cheqcli-cli'].forEach(id=>{ const s=document.getElementById(id); if(s) s.innerHTML=opts; });
 }
 
+function _adtCliFormaMudou(){
+  const permuta=document.getElementById('adtcli-forma')?.value==='Permuta';
+  const banco=document.getElementById('adtcli-banco');
+  if(banco&&permuta) banco.value='';
+  const caixa=document.getElementById('adtcli-banco-fg'); if(caixa) caixa.style.display=permuta?'none':'';
+  const dica=document.getElementById('adtcli-permuta-dica'); if(dica) dica.style.display=permuta?'':'none';
+  const rotulo=document.getElementById('adtcli-vinculo-label'); if(rotulo) rotulo.textContent=permuta?'Compra do material (notinha)':'Vinculado à Venda/NF';
+  const vinculo=document.getElementById('adtcli-vinculo'); if(vinculo) vinculo.placeholder=permuta?'Ex: compra T1570':'Ex: NF001 ou deixe em branco';
+}
+
 async function salvarAdiantamentoCli(){
   const cliNome=document.getElementById('adtcli-cli')?.value||'';
   const valor=parseFloat(document.getElementById('adtcli-valor')?.value)||0;
   const data=document.getElementById('adtcli-data')?.value||'';
+  const forma=document.getElementById('adtcli-forma')?.value||'PIX';
   if(!cliNome||valor<=0||!data){showToast('⚠️ Preencha cliente, valor e data!','error');return;}
   try{
     await _cliCreditoApi({action:'create-advance',cliente:cliNome,advance:{
       valor,data,
-      forma:document.getElementById('adtcli-forma')?.value||'PIX',
-      bancoCod:document.getElementById('adtcli-banco')?.value||'',
+      forma,
+      bancoCod:forma==='Permuta'?'':(document.getElementById('adtcli-banco')?.value||''),
       vinculo:document.getElementById('adtcli-vinculo')?.value.trim()||'',
       obs:document.getElementById('adtcli-obs')?.value.trim()||''
     }});
   }catch(error){ showToast('Adiantamento não registrado: '+error.message,'error',9000); return; }
   cm();
-  showToast('✅ Adiantamento de '+cliNome+' registrado! R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2}),'success');
+  showToast((forma==='Permuta'?'✅ Crédito em permuta de ':'✅ Adiantamento de ')+cliNome+' registrado! R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2}),'success');
 }
 
 function renderAdtCli(){
@@ -17747,12 +17762,13 @@ function initDespesas(){
 
       function _fcTodosNomesCli(){
         var s={};
-        (CLIENTES||[]).forEach(function(c){ if(c&&c.nome) s[c.nome.trim()]=1; });
-        (typeof VENDAS_DB!=='undefined'?VENDAS_DB:[]).forEach(function(v){ if(v&&v.cliente) s[String(v.cliente).trim()]=1; });
-        (typeof CONTAS_RECEBER!=='undefined'?CONTAS_RECEBER:[]).forEach(function(c){ if(c&&c.cli) s[String(c.cli).trim()]=1; });
-        try{ Object.keys(ADT_CLI||{}).forEach(function(k){ if(k) s[k.trim()]=1; }); }catch(e){}
-        try{ Object.keys(CHEQUES_CLI||{}).forEach(function(k){ if(k) s[k.trim()]=1; }); }catch(e){}
-        return Object.keys(s).filter(Boolean).sort(function(a,b){ return a.localeCompare(b,'pt-BR'); });
+        var add=function(nome){ nome=String(nome||'').trim(); var k=_fcNomeKey(nome); if(nome&&k&&!s[k]) s[k]=nome; };
+        (CLIENTES||[]).forEach(function(c){ if(c&&c.nome) add(c.nome); });
+        (typeof VENDAS_DB!=='undefined'?VENDAS_DB:[]).forEach(function(v){ if(v&&v.cliente) add(v.cliente); });
+        (typeof CONTAS_RECEBER!=='undefined'?CONTAS_RECEBER:[]).forEach(function(c){ if(c&&c.cli) add(c.cli); });
+        try{ Object.keys(ADT_CLI||{}).forEach(add); }catch(e){}
+        try{ Object.keys(CHEQUES_CLI||{}).forEach(add); }catch(e){}
+        return Object.keys(s).map(function(k){ return s[k]; }).sort(function(a,b){ return a.localeCompare(b,'pt-BR'); });
       }
       function _fcPreencherDatalist(){
         var dl = document.getElementById('fc-cli-list');
@@ -17773,11 +17789,10 @@ function initDespesas(){
         if(!nome||nome.trim().length<1) return;
         var nl = nome.toLowerCase().trim();
         var nomes = _fcTodosNomesCli();
-        
-        var alvo = nomes.find(function(n){ return n.toLowerCase()===nl; })
+        var alvo = nomes.find(function(n){ return _fcNomeKey(n)===_fcNomeKey(nome); })
           || nomes.find(function(n){ return n.toLowerCase().startsWith(nl); })
           || (nl.length>=2?nomes.find(function(n){ return n.toLowerCase().indexOf(nl)>=0; }):null)
-          || nome.trim(); 
+          || nome.trim();
         _fcCliAtual = alvo;
         var cli = (CLIENTES||[]).find(function(c){ return (c.nome||'').toLowerCase()===alvo.toLowerCase(); });
         var info = document.getElementById('fc-cli-info');
@@ -17794,9 +17809,12 @@ function initDespesas(){
         fcRenderFicha(_fcCliAtual, de, ate);
       }
       
-      function _fcEditarChequeFicha(numEnc){
+      function _fcAttr(el,nome){ return el&&el.getAttribute?String(el.getAttribute(nome)||''):''; }
+      function _fcChaveDe(el){ return _fcAttr(el,'data-cli')||_fcCliAtual; }
+      function _fcChequeArgs(el){ var i=_fcAttr(el,'data-idx'); return [_fcChaveDe(el),_fcAttr(el,'data-num'),_fcAttr(el,'data-banco'),i===''?undefined:Number(i)]; }
+      function _fcEditarChequeFicha(el){
         try{ document.getElementById('modal-ficha-cli').style.display='none'; }catch(e){}
-        try{ editarChequeCli(_fcCliAtual, decodeURIComponent(numEnc)); }catch(e){ try{ showToast('Não consegui abrir o cheque.','error'); }catch(_){} }
+        try{ editarChequeCli.apply(null,_fcChequeArgs(el)); }catch(e){ try{ showToast('Não consegui abrir o cheque.','error'); }catch(_){} }
       }
       window._fcEditarChequeFicha=_fcEditarChequeFicha;
       
@@ -17805,8 +17823,12 @@ function initDespesas(){
       
       function _fcExcluirVendaFicha(idx){ Promise.resolve(excluirVenda(idx)).catch(function(){}).then(function(){ _fcRefreshFicha(); }); }
       function _fcExcluirRecebFicha(idx){ Promise.resolve(excluirContaReceber(idx)).catch(function(){}).then(function(){ _fcRefreshFicha(); }); }
-      function _fcExcluirAdtFicha(codEnc){ try{ excluirAdtCli(_fcCliAtual, decodeURIComponent(codEnc)); }catch(e){} _fcRefreshFicha(); }
-      function _fcExcluirChequeFicha(numEnc){ try{ excluirChequeCli(_fcCliAtual, decodeURIComponent(numEnc)); }catch(e){} _fcRefreshFicha(); }
+      function _fcExcluirAdtFicha(el){ Promise.resolve().then(function(){ return excluirAdtCli(_fcChaveDe(el), _fcAttr(el,'data-cod')); }).catch(function(){}).then(_fcRefreshFicha); }
+      function _fcExcluirChequeFicha(el){ Promise.resolve().then(function(){ return excluirChequeCli.apply(null,_fcChequeArgs(el)); }).catch(function(){}).then(_fcRefreshFicha); }
+      function _fcEditarLancFicha(el){ fcEditarLanc(_fcAttr(el,'data-id'), _fcChaveDe(el)); }
+      function _fcExcluirLancFicha(el){ fcExcluirLanc(_fcAttr(el,'data-id'), _fcChaveDe(el)); }
+      window._fcEditarLancFicha=_fcEditarLancFicha;
+      window._fcExcluirLancFicha=_fcExcluirLancFicha;
       window._fcExcluirVendaFicha=_fcExcluirVendaFicha;
       window._fcExcluirRecebFicha=_fcExcluirRecebFicha;
       window._fcExcluirAdtFicha=_fcExcluirAdtFicha;
@@ -17866,24 +17888,32 @@ function initDespesas(){
           entries.push({ data: c.dataReceb||c.data||'', ord:1, kind:'deposito_receb', raw:c });
         });
         
-        (((typeof ADT_CLI!=='undefined'&&ADT_CLI[nomeCliente])||[])).forEach(function(a){
-          entries.push({ data: a.data||'', ord:1, kind:'deposito_adt', raw:a });
-        });
-        
-        (((typeof CHEQUES_CLI!=='undefined'&&CHEQUES_CLI[nomeCliente])||[])).forEach(function(ch){
+        var _chavesDe = function(mapa){
+          return Object.keys(mapa&&typeof mapa==='object'?mapa:{}).filter(function(k){ return _casaNome(k); })
+            .sort(function(a,b){ return (a===nomeCliente?0:1)-(b===nomeCliente?0:1); });
+        };
+        var _listaDe = function(v){ return Array.isArray(v)?v:[]; };
+
+        if(typeof ADT_CLI!=='undefined') _chavesDe(ADT_CLI).forEach(function(k){ _listaDe(ADT_CLI[k]).forEach(function(a){
+          if(a) entries.push({ data: a.data||'', ord:1, kind:'deposito_adt', raw:a, chave:k });
+        }); });
+
+        if(typeof CHEQUES_CLI!=='undefined') _chavesDe(CHEQUES_CLI).forEach(function(k){ _listaDe(CHEQUES_CLI[k]).forEach(function(ch,i){
+          if(!ch) return;
           var st = ch.status||'Pendente';
           var dt = ch.data||ch.bomPara||'';
           if(st==='Devolvido'){
-            entries.push({ data: dt, ord:2, kind:'cheque_devol', raw:ch }); 
+            entries.push({ data: dt, ord:2, kind:'cheque_devol', raw:ch, chave:k, idx:i });
           } else {
-            entries.push({ data: dt, ord:1, kind:'cheque_dep', raw:ch, pago:(st==='Pago (após devolução)') });
+            entries.push({ data: dt, ord:1, kind:'cheque_dep', raw:ch, chave:k, idx:i, pago:(st==='Pago (após devolução)') });
           }
-        });
-        
-        (((typeof FC_LANC!=='undefined'&&FC_LANC[nomeCliente])||[])).forEach(function(l){
+        }); });
+
+        if(typeof FC_LANC!=='undefined') _chavesDe(FC_LANC).forEach(function(k){ _listaDe(FC_LANC[k]).forEach(function(l){
+          if(!l) return;
           var ordm = l.tipo==='entrega'?0:(l.tipo==='ch_devol'?2:1);
-          entries.push({ data: l.data||'', ord:ordm, kind:'manual', raw:l });
-        });
+          entries.push({ data: l.data||'', ord:ordm, kind:'manual', raw:l, chave:k });
+        }); });
 
         entries.sort(function(a,b){
           var c = toIso(a.data).localeCompare(toIso(b.data));
@@ -17897,8 +17927,10 @@ function initDespesas(){
           return !(filtDe&&iso<filtDe) && !(filtAte&&iso>filtAte);
         };
 
-        var _si = (typeof FC_SALDO_INI!=='undefined' && FC_SALDO_INI[nomeCliente]) ? FC_SALDO_INI[nomeCliente] : null;
-        var saldoIni = _si ? r2(_si.valor||0) : 0;
+        var _siChaves = (typeof FC_SALDO_INI!=='undefined') ? _chavesDe(FC_SALDO_INI).filter(function(k){ return FC_SALDO_INI[k]; }) : [];
+        var _si = _siChaves.length ? FC_SALDO_INI[_siChaves[0]] : null;
+        var saldoIni = r2(_siChaves.reduce(function(s,k){ return s+Number(FC_SALDO_INI[k].valor||0); },0));
+        window._fcSaldoIniChave = _siChaves[0]||'';
         var saldo = saldoIni, totDeb=0, totCred=0, totPeso=0, totEntrega=0, totDevol=0;
         var saldoAntesPeriodo = saldoIni, saldoFimPeriodo = saldoIni, jaAbriuPeriodo = false;
 
@@ -17923,6 +17955,7 @@ function initDespesas(){
           if(e.kind==='entrega') return s('#fdecea','#c0392b','Entrega');
           if(e.kind==='cheque_devol') return s('#fff8e1','#856404','⚠️ Devolvido');
           if(e.kind==='cheque_dep') return s('#e8f5e9','#1a5e2a', e.pago?'Reembolso':'Cheque');
+          if(e.kind==='deposito_adt'&&e.raw&&e.raw.forma==='Permuta') return s('#ede7f6','#4527a0','Permuta');
           if(e.kind==='deposito_adt'||e.kind==='deposito_receb') return s('#e8f5e9','#1a5e2a','Recebido');
           if(e.kind==='manual'){
             var t=e.raw&&e.raw.tipo;
@@ -17951,9 +17984,9 @@ function initDespesas(){
             if(_vidx>=0) acoes=' <span style="cursor:pointer;font-size:.9rem" title="Editar venda" onclick="document.getElementById(\'modal-ficha-cli\').style.display=\'none\';editVenda('+_vidx+')">✏️</span>'
                               + ' <span style="cursor:pointer;font-size:.9rem" title="Excluir venda" onclick="_fcExcluirVendaFicha('+_vidx+')">🗑️</span>';
           } else if(e.kind==='deposito_adt'){
-            var a=e.raw; credito=Number(a.valor||0);
-            hist='DEP.'+(a.forma?String(a.forma).toUpperCase():'ADIANTAMENTO')+(a.obs?' - '+esc(a.obs):'');
-            acoes=' <span style="cursor:pointer;font-size:.9rem" title="Excluir adiantamento" onclick="_fcExcluirAdtFicha(\''+encodeURIComponent(a.cod||'')+'\')">🗑️</span>';
+            var a=e.raw; credito=_fcAdtValor(a);
+            hist=(a.forma==='Permuta'?'PERMUTA':'DEP.'+(a.forma?esc(String(a.forma).toUpperCase()):'ADIANTAMENTO'))+(a.vinculo?' - '+esc(a.vinculo):'')+(a.obs?' - '+esc(a.obs):'');
+            acoes=' <span style="cursor:pointer;font-size:.9rem" title="Excluir adiantamento" data-cli="'+esc(e.chave)+'" data-cod="'+esc(a.cod||'')+'" onclick="_fcExcluirAdtFicha(this)">🗑️</span>';
           } else if(e.kind==='deposito_receb'){
             var c=e.raw; credito=Number(c.valor||0);
             hist='DEP.'+((c.obs||c.nf)?esc(String(c.obs||('NF '+c.nf))):'PAGAMENTO')+(c.forma?' - '+esc(c.forma):'');
@@ -17962,14 +17995,14 @@ function initDespesas(){
           } else if(e.kind==='cheque_dep'){
             var chd=e.raw; credito=Number(chd.valor||0);
             hist='DEP.CH '+(chd.num||'')+(chd.emitente?' - '+esc(chd.emitente):'')+(e.pago?' (REEMBOLSO CHEQUE DEVOLVIDO)':'');
-            acoes=' <span style="cursor:pointer;font-size:.9rem" title="Editar cheque" onclick="_fcEditarChequeFicha(\''+encodeURIComponent(chd.num||'')+'\')">✏️</span>'
-                 + ' <span style="cursor:pointer;font-size:.9rem" title="Excluir cheque" onclick="_fcExcluirChequeFicha(\''+encodeURIComponent(chd.num||'')+'\')">🗑️</span>';
+            acoes=' <span style="cursor:pointer;font-size:.9rem" title="Editar cheque" data-cli="'+esc(e.chave)+'" data-num="'+esc(chd.num||'')+'" data-banco="'+esc(chd.banco||'')+'" data-idx="'+e.idx+'" onclick="_fcEditarChequeFicha(this)">✏️</span>'
+                 + ' <span style="cursor:pointer;font-size:.9rem" title="Excluir cheque" data-cli="'+esc(e.chave)+'" data-num="'+esc(chd.num||'')+'" data-banco="'+esc(chd.banco||'')+'" data-idx="'+e.idx+'" onclick="_fcExcluirChequeFicha(this)">🗑️</span>';
           } else if(e.kind==='cheque_devol'){
             var chv=e.raw; credStruck=Number(chv.valor||0); debito=0; credito=0;
             hist='CH DEVOL.'+(chv.num||'')+(chv.emitente?' - '+esc(chv.emitente):'')+(chv.motivoDevolucao?' (motivo: '+esc(chv.motivoDevolucao)+')':'')+' ⚠️ não pago';
             rowBg='background:#fff8e1;'; barra='border-left:3px solid #f1c40f;';
-            acoes=' <span style="cursor:pointer;font-size:.9rem" title="Editar cheque" onclick="_fcEditarChequeFicha(\''+encodeURIComponent(chv.num||'')+'\')">✏️</span>'
-                 + ' <span style="cursor:pointer;font-size:.9rem" title="Excluir cheque" onclick="_fcExcluirChequeFicha(\''+encodeURIComponent(chv.num||'')+'\')">🗑️</span>';
+            acoes=' <span style="cursor:pointer;font-size:.9rem" title="Editar cheque" data-cli="'+esc(e.chave)+'" data-num="'+esc(chv.num||'')+'" data-banco="'+esc(chv.banco||'')+'" data-idx="'+e.idx+'" onclick="_fcEditarChequeFicha(this)">✏️</span>'
+                 + ' <span style="cursor:pointer;font-size:.9rem" title="Excluir cheque" data-cli="'+esc(e.chave)+'" data-num="'+esc(chv.num||'')+'" data-banco="'+esc(chv.banco||'')+'" data-idx="'+e.idx+'" onclick="_fcExcluirChequeFicha(this)">🗑️</span>';
           } else if(e.kind==='manual'){
             var l=e.raw;
             if(l.tipo==='pendente'){
@@ -17985,8 +18018,8 @@ function initDespesas(){
               else if(l.tipo==='ch_devol'){ rowBg='background:#fff8e1;'; barra='border-left:3px solid #f1c40f;'; }
               else if(l.tipo==='reembolso'){ rowBg='background:#f2f9f4;'; }
             }
-            acoes = ' <span style="cursor:pointer;font-size:.85rem" title="Editar" onclick="fcEditarLanc(\''+l.id+'\')">✏️</span>'
-                  + ' <span style="cursor:pointer;font-size:.85rem" title="Excluir" onclick="fcExcluirLanc(\''+l.id+'\')">🗑️</span>';
+            acoes = ' <span style="cursor:pointer;font-size:.85rem" title="Editar" data-cli="'+esc(e.chave)+'" data-id="'+esc(l.id)+'" onclick="_fcEditarLancFicha(this)">✏️</span>'
+                  + ' <span style="cursor:pointer;font-size:.85rem" title="Excluir" data-cli="'+esc(e.chave)+'" data-id="'+esc(l.id)+'" onclick="_fcExcluirLancFicha(this)">🗑️</span>';
           }
 
           debito = r2(debito); credito = r2(credito); credStruck = r2(credStruck);
@@ -18073,6 +18106,7 @@ function initDespesas(){
         if(!_fcCliAtual){ showToast('Selecione um cliente primeiro.','info'); return; }
         document.getElementById('fcl-titulo').textContent='➕ Novo lançamento — '+_fcCliAtual;
         document.getElementById('fcl-id').value='';
+        window._fcLancChave='';
         document.getElementById('fcl-data').value='';
         document.getElementById('fcl-tipo').value='entrega';
         ['fcl-peso','fcl-valorkg','fcl-material','fcl-num','fcl-emitente','fcl-destino','fcl-valor','fcl-hist'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
@@ -18110,10 +18144,12 @@ function initDespesas(){
         var v=parseFloat(document.getElementById('fcl-valorkg').value)||0;
         if(p>0&&v>0){ document.getElementById('fcl-valor').value=(p*v).toFixed(2); }
       }
-      function fcEditarLanc(id){
+      function fcEditarLanc(id, chave){
         if(!_fcCliAtual) return;
-        var l=(FC_LANC[_fcCliAtual]||[]).find(function(x){ return String(x.id)===String(id); });
+        var cliente=chave||_fcCliAtual;
+        var l=(FC_LANC[cliente]||[]).find(function(x){ return x&&String(x.id)===String(id); });
         if(!l) return;
+        window._fcLancChave=cliente;
         document.getElementById('fcl-titulo').textContent='✏️ Editar lançamento — '+_fcCliAtual;
         document.getElementById('fcl-id').value=l.id;
         document.getElementById('fcl-data').value=(l.data&&l.data.indexOf('/')>=0)?l.data.split('/').reverse().join('-'):(l.data||'');
@@ -18132,7 +18168,7 @@ function initDespesas(){
       }
       async function fcSalvarLanc(){
         if(!_fcCliAtual) return;
-        var cliente=_fcCliAtual;
+        var cliente=(document.getElementById('fcl-id').value&&window._fcLancChave)||_fcCliAtual;
         var tipo=document.getElementById('fcl-tipo').value;
         var dataIso=document.getElementById('fcl-data').value;
         var data=dataIso?dataIso.split('-').reverse().join('/'):'';
@@ -18169,10 +18205,10 @@ function initDespesas(){
         fcReRender();
         showToast('Lançamento salvo!'+(tipo==='entrega'&&material&&Number(peso)>0?' Descontado do estoque.':''),'sucesso');
       }
-      async function fcExcluirLanc(id){
+      async function fcExcluirLanc(id, chave){
         if(!_fcCliAtual) return;
         if(!confirm('Excluir este lançamento da ficha?')) return;
-        try{ await _cliCreditoApi({action:'delete-entry',cliente:_fcCliAtual,id:String(id)}); }
+        try{ await _cliCreditoApi({action:'delete-entry',cliente:chave||_fcCliAtual,id:String(id)}); }
         catch(error){ showToast('Lançamento não excluído: '+error.message,'error',9000); return; }
         try{ renderEstoque(); }catch(e){}
         fcReRender();
@@ -18230,7 +18266,7 @@ function initDespesas(){
       }
       function fcSaldoAnteriorModal(){
         if(!_fcCliAtual){ showToast('Selecione um cliente primeiro.','info'); return; }
-        var si=FC_SALDO_INI[_fcCliAtual]||{};
+        var si=FC_SALDO_INI[window._fcSaldoIniChave||_fcCliAtual]||{};
         var v=Number(si.valor||0);
         document.getElementById('fcs-valor').value=v?Math.abs(v):'';
         document.getElementById('fcs-data').value=(si.data&&si.data.indexOf('/')>=0)?si.data.split('/').reverse().join('-'):(si.data||'');
@@ -18244,7 +18280,7 @@ function initDespesas(){
         var dataIso=document.getElementById('fcs-data').value;
         var data=dataIso?dataIso.split('-').reverse().join('/'):'';
         var val = Math.round((quem==='voce' ? Math.abs(v) : -Math.abs(v))*100)/100;
-        try{ await _cliCreditoApi({action:'set-opening-balance',cliente:_fcCliAtual,balance:{valor:val,data:data}}); }
+        try{ await _cliCreditoApi({action:'set-opening-balance',cliente:window._fcSaldoIniChave||_fcCliAtual,balance:{valor:val,data:data}}); }
         catch(error){ showToast('Saldo anterior não salvo: '+error.message,'error',9000); return; }
         document.getElementById('modal-fc-saldoini').style.display='none';
         fcReRender();

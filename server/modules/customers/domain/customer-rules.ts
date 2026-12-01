@@ -117,6 +117,14 @@ export function customerEntries(raw: unknown, deleted: ReadonlySet<string> = new
     .filter(({ key, record }) => !deleted.has(key) && !deleted.has(String(record.id ?? '')));
 }
 
+export function registeredCustomerName(entries: readonly StoredCustomer[], name: string): string {
+  const wanted = nameKey(name);
+  if (!wanted) return name;
+  const found = entries.find(({ record }) => nameKey(record.nome) === wanted);
+  const registered = String(found?.record.nome ?? '').trim();
+  return registered && !/[.#$/[\]]/.test(registered) ? registered : name;
+}
+
 export function findCustomer(entries: readonly StoredCustomer[], id: string): StoredCustomer | undefined {
   return (
     entries.find(({ key }) => key === id) ?? entries.find(({ record }) => String(record.id ?? '') === id)

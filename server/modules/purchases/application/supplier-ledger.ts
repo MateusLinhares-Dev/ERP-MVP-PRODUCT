@@ -28,7 +28,12 @@ export async function readSupplierLedger(identity: Identity, code: unknown, { db
   ]);
   const raw: unknown = suppliers.val();
   const rows = raw && typeof raw === 'object' ? Object.values(raw as Row) : [];
-  const supplier = (rows.find((row) => row && typeof row === 'object' && String((row as Row).cod ?? '') === cod) ??
-    null) as Row | null;
-  return { cod, tickets: supplierLedgerPurchases(tickets.val(), supplier, cod), saldoDevedor: balance.val() ?? null };
+  const supplier = (rows.find(
+    (row) => row && typeof row === 'object' && String((row as Row).cod ?? '') === cod,
+  ) ?? null) as Row | null;
+  return {
+    cod,
+    tickets: supplierLedgerPurchases(tickets.val(), supplier, cod),
+    saldoDevedor: balance.val() ?? null,
+  };
 }

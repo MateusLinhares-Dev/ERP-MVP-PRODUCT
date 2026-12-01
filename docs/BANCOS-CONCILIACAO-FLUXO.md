@@ -222,6 +222,27 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Cliente escrito de dois jeitos; adiantamento usado em parte; crédito em permuta (01/12/2026, v299)
+
+**Ficha da tela Clientes sem os adiantamentos (EVANDRO).** A venda V0015 foi gravada como "evandro" e os adiantamentos, pelo cadastro, como "EVANDRO". A ficha da tela Clientes achava as vendas sem diferenciar maiúscula e minúscula, mas buscava adiantamentos, cheques, lançamentos manuais e saldo anterior pelo nome exato. Ao abrir, ela escolhia "evandro" (vem antes na ordem alfabética), então mostrava a venda e "Total recebido R$ 0,00". A ficha de Vendas mostrava os dois adiantamentos e crédito de R$ 5.945,00. Agora:
+- `fcBuscaChange` abre pelo nome do cadastro, e a lista de nomes não repete o mesmo cliente escrito de outro jeito;
+- `fcRenderFicha` junta adiantamentos, cheques, lançamentos e saldo anterior de todas as grafias;
+- excluir e editar mandam o nome em que o dado está gravado (`data-cli`) e, no cheque, também o banco e a posição. Antes, excluir pela ficha um cheque com banco preenchido não achava o cheque.
+
+**Ficha de Vendas.** O mesmo cliente aparecia duas vezes ("EVANDRO" e "⚠️ Histórico: evandro"). No "Histórico / Resumo", os dois somavam as mesmas vendas e créditos, e o total geral saía em dobro. Agora cada cliente aparece uma vez.
+
+**Venda gravava o nome digitado.** O servidor guardava o cliente da venda do jeito que foi digitado e procurava os créditos em `erp/adtCli/<nome exato>`. Uma venda digitada como "evandro" não achava os adiantamentos de "EVANDRO" e recusava o abatimento. Agora `saveSale` troca o nome pelo do cadastro (`registeredCustomerName`) quando a diferença é só de maiúsculas, acentos ou espaços. Cliente sem cadastro continua com o nome digitado.
+
+**Adiantamento usado em parte.** Quando a venda usa só parte de um adiantamento de cliente, o servidor guarda o que sobrou em `valor` e o total em `valorOriginal`. As duas fichas somavam `valor`, e o cliente aparecia devendo a parte usada. Exemplo: crédito de R$ 18.655,00 e venda de R$ 11.385,00 mostravam o cliente devendo R$ 4.115,00, quando ele tem R$ 7.270,00 de crédito. Agora as fichas somam `valorOriginal` (`_fcAdtValor`).
+
+**Adiantamento de Cliente com "Forma de Recebimento" vazia.** `cleanOperationalClients` (`phase1-commercial.js`) tira das listas de cliente os nomes inativos, mas o seletor `select[id*="cli"]` também pegava `adtcli-forma`, `adtcli-banco` e `cheqcli-tipo`, e apagava as formas, os bancos e o tipo do cheque. Por isso todo adiantamento de cliente era gravado como PIX (o padrão quando a forma vem vazia) e sem banco. Agora a limpeza só mexe em `select[id$="-cli"]`, `select[id$="-cli-sel"]` e nas listas com "cliente" no nome.
+
+**Crédito em permuta para o cliente.** Pedido da cliente: material comprado de quem também é cliente (BERTA, compra T1570), para abater numa venda futura. No **Adiantamento de Cliente**, a forma **"Permuta (material que o cliente entregou)"** esconde o banco, e o campo de vínculo vira "Compra do material (notinha)". O servidor grava a forma "Permuta" sem banco, mesmo que a tela mande um. Na venda, o crédito aparece entre os abatimentos como os outros adiantamentos, agora com o vínculo no texto ("26/11/2026 · Permuta · Compra T1570"). Usar o crédito não cria entrada no banco. As fichas mostram "Permuta" e a compra.
+
+Continua para combinar com a cliente: o recebimento por abatimento entra em "Vendas de Metais" no fluxo de caixa. Isso vale para qualquer adiantamento usado, e também para a permuta (veja "Pontos para combinar com a cliente", item 2).
+
+Teste: `test/customer-name-variants.test.js`.
+
 ## Agenda não sobe sozinha; varredura de telas sem permissão (01/12/2026, v298)
 
 **Agenda "subindo sozinha".** `agdTimelineRender` terminava sempre com `el.scrollTop=primeiro*26-40`, ou seja, rolava a linha do tempo até o primeiro agendamento do dia. A agenda se redesenha a cada gravação de qualquer computador e, desde a v296, também depois do próprio salvamento. Quem estava olhando a tarde era jogado de volta para a manhã. Agora a linha do tempo guarda o dia desenhado (`dataset.dia`): no mesmo dia, mantém a rolagem; ao trocar de dia, vai para o primeiro agendamento, como antes. A rolagem da página não era afetada. No simulador: rolado até 402, outro computador salva, continua em 402.
@@ -1218,7 +1239,7 @@ A aba Contas Bancárias é React (`web/modules/banking/`) e grava pela mesma API
    - a entrada só aparece no banco quando o adiantamento é usado numa venda "Pago", na data da venda;
    - o mais correto seria lançar no dia em que o dinheiro entrou;
    - mudar isso exige tratar os adiantamentos antigos, para não contar em dobro. É o mesmo caso do cheque de cliente em `docs/REGRAS-CHEQUES-E-VENDAS.md`.
-2. **Venda em permuta:** entra em "Vendas de Metais" no fluxo como dinheiro recebido. Se o fluxo for só de dinheiro, a permuta deveria ficar fora.
+2. **Venda em permuta:** entra em "Vendas de Metais" no fluxo como dinheiro recebido, tanto a parcela "Permuta" quanto o crédito em permuta do Adiantamento de Cliente (v299). Na compra, a permuta já fica fora do fluxo (v295). Se o fluxo for só de dinheiro, a permuta da venda também deveria ficar fora.
 3. **Lançamentos manuais no banco não entram no fluxo:**
    - por exemplo, tarifas e lançamentos criados pela conciliação;
    - o fluxo é montado com contas a pagar, contas a receber, adiantamentos e repasses;

@@ -259,7 +259,9 @@ export function clientCredits(data: SalesData, client: string): ClientCredit[] {
       ref: text(row.cod),
       date: text(row.data),
       amount: amount(row.valor),
-      detail: [text(row.data), text(row.forma), text(row.bancoNome)].filter(Boolean).join(' · '),
+      detail: [text(row.data), text(row.forma), text(row.bancoNome), text(row.vinculo)]
+        .filter(Boolean)
+        .join(' · '),
       bank: text(row.bancoNome),
     }));
   return [...cheques, ...advances];
