@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-01-1800-v296-sincronizacao-de-gravacoes-simultaneas';
+  const _APP_BUILD = '2026-12-01-2100-v297-permuta-na-parcela-e-cadastro-rapido-na-agenda';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

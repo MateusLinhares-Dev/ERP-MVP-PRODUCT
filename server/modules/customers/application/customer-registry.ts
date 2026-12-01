@@ -54,6 +54,36 @@ function requireCustomers(identity: Identity): void {
     fail(403, 'CUSTOMERS_REQUIRED', 'Seu perfil não pode alterar o cadastro de clientes.');
 }
 
+const usesAgenda = (identity: Identity): boolean =>
+  identity.erpAccess === true && (identity.canDeliveryAgenda === true || identity.canCoordination === true);
+
+const QUICK_FIELDS = ['nome', 'tel', 'wpp', 'cpf', 'cnpj', 'email', 'cidade'] as const;
+
+function quickFields(input: unknown): Row {
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? (input as Row) : {};
+  const picked: Row = { status: 'Ativo' };
+  for (const field of QUICK_FIELDS) if (field in source) picked[field] = source[field];
+  return picked;
+}
+
+export async function listAgendaCustomers(identity: Identity, { db }: CustomerDeps = {}) {
+  if (identity.erpAccess !== true || (identity.canCustomers !== true && !usesAgenda(identity)))
+    fail(403, 'CUSTOMERS_LIST_REQUIRED', 'Seu perfil não pode consultar os clientes.');
+  const { entries } = await loadBook(await database(db));
+  return {
+    customers: entries
+      .map(({ key, record }) => ({
+        cod: text(record.cod ?? key, 40),
+        nome: text(record.nome, 160),
+        tel: text(record.tel, 40),
+        wpp: text(record.wpp, 40),
+        status: text(record.status, 20),
+        ativo: record.ativo !== false && record.inativo !== true,
+      }))
+      .filter((row) => row.nome),
+  };
+}
+
 async function loadBook(db: Database): Promise<{ entries: StoredCustomer[]; deleted: Set<string> }> {
   const [customersSnap, deletedSnap] = await Promise.all([
     db.ref('erp/clientes').get(),
@@ -291,12 +321,16 @@ export async function changeCustomer(
   input: unknown,
   { db, now = () => Date.now() }: CustomerDeps = {},
 ) {
-  requireCustomers(identity);
-  if (!input || typeof input !== 'object' || Array.isArray(input))
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    requireCustomers(identity);
     fail(400, 'INVALID_INPUT', 'Solicitação inválida.');
+  }
   const body = input as Row;
-  const instance = await database(db);
   const action = text(body.action, 20);
+  const quick =
+    action === 'create' && body.source === 'agenda' && identity.canCustomers !== true && usesAgenda(identity);
+  if (!quick) requireCustomers(identity);
+  const instance = await database(db);
   const operationId = text(body.operationId, 40);
   const opRef = /^[a-f0-9-]{36}$/i.test(operationId)
     ? instance.ref('erp/customerOperations/' + actorKey(identity) + '_' + operationId)
@@ -306,7 +340,8 @@ export async function changeCustomer(
     if (stored?.result) return { ...stored.result, alreadyCommitted: true };
   }
   let result: Row;
-  if (action === 'create') result = await createOne(instance, identity, body.customer, now);
+  if (action === 'create')
+    result = await createOne(instance, identity, quick ? quickFields(body.customer) : body.customer, now);
   else if (action === 'update') result = await updateOne(instance, identity, body, now);
   else if (action === 'delete') result = await deleteMany(instance, body, now);
   else if (action === 'merge') result = await mergeInto(instance, identity, body, now);

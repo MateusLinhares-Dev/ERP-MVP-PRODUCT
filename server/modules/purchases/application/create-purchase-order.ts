@@ -3,7 +3,12 @@ import type { Database } from 'firebase-admin/database';
 import type { Identity } from '../../../shared/auth/identity.js';
 import { AppError, fail } from '../../../shared/errors/app-error.js';
 import { acquireLease, releaseLeases, type LeaseEntry } from '../../../shared/firebase/rtdb-transaction.js';
-import { installmentPayableIds, installmentPayables, normalizeInstallments } from '../domain/installments.js';
+import {
+  installmentPayableIds,
+  installmentPayables,
+  normalizeInstallments,
+  settleBarterPayable,
+} from '../domain/installments.js';
 import type { PurchaseTicket, Row } from '../domain/purchase-records.js';
 
 export interface CreatePurchaseInput {
@@ -468,6 +473,12 @@ export async function createPurchaseOrder(
       purchaseDate: String(incoming.dataCompra),
       installments,
     });
+    const barterCents = payables.reduce((sum, row) => sum + settleBarterPayable(row), 0);
+    if (barterCents > 0) {
+      const left = remaining - barterCents;
+      incoming.saldoPagar = money(left);
+      incoming.status = left === 0 ? 'Pago' : 'Parcial';
+    }
     for (const row of payables) updates['erp/contasPagar/' + row.id] = row;
     const receipt = {
       ticket: incoming,

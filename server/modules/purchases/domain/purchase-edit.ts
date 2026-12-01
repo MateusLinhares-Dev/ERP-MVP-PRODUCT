@@ -407,7 +407,7 @@ export function untouchedPayable(row: PayableRow): boolean {
   if (String(row.status || '') !== 'Pendente') return false;
   if (cash(Number(row.valorPago || 0)) > 0 || cash(Number(row.adtCompensado || 0)) > 0) return false;
   if (Array.isArray(row.pagamentos) && row.pagamentos.length > 0) return false;
-  return !row.dataPgto && !row.movBancoIdCP && !row.bancoCod;
+  return !row.dataPgto && !row.movBancoIdCP;
 }
 
 export function currentPlan(ticket: PurchaseTicket): unknown[] {

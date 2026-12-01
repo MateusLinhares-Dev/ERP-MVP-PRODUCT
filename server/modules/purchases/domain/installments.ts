@@ -11,7 +11,10 @@ export const PAYMENT_FORMS = Object.freeze([
   'Cheque',
   'Depósito',
   'Transferência',
+  'Permuta',
 ]);
+
+export const BARTER_FORM = 'Permuta';
 
 export interface Installment {
   numero: number;
@@ -159,14 +162,16 @@ export interface InstallmentPayable {
   lancto: string;
   venc: string;
   valor: number;
-  status: 'Pendente';
-  dataPgto: '';
+  status: 'Pendente' | 'Pago';
+  dataPgto: string;
   bancoCod: '';
   bancoNome: '';
   obs: string;
   formaPrevista?: string;
   parcela?: number;
   parcelas?: number;
+  valorPago?: number;
+  pagamentos?: BarterPayment[];
 }
 
 export interface InstallmentPayableInput {
@@ -207,4 +212,47 @@ export function installmentPayables(input: InstallmentPayableInput): Installment
     }
     return payable;
   });
+}
+
+interface BarterPayment {
+  data: string;
+  valor: number;
+  adt: number;
+  banco: string;
+  forma: string;
+  permuta: true;
+  obs: string;
+}
+
+export interface BarterPayable {
+  status?: unknown;
+  formaPrevista?: unknown;
+  valor?: unknown;
+  valorPago?: unknown;
+  venc?: unknown;
+  lancto?: unknown;
+  pagamentos?: unknown;
+  dataPgto?: unknown;
+}
+
+export function settleBarterPayable(row: BarterPayable): number {
+  if (row.status !== 'Pendente' || row.formaPrevista !== BARTER_FORM) return 0;
+  if (Array.isArray(row.pagamentos) && row.pagamentos.length) return 0;
+  const cents = Math.round(Number(row.valor) * 100);
+  if (!Number.isFinite(cents) || cents <= 0) return 0;
+  const date = String(row.venc || row.lancto || '');
+  const payment: BarterPayment = {
+    data: date,
+    valor: toMoney(cents),
+    adt: 0,
+    banco: BARTER_FORM,
+    forma: BARTER_FORM,
+    permuta: true,
+    obs: 'Parcela em permuta, quitada no lançamento da compra',
+  };
+  row.pagamentos = [payment];
+  row.status = 'Pago';
+  row.valorPago = toMoney(Math.round(Number(row.valorPago || 0) * 100) + cents);
+  row.dataPgto = date;
+  return cents;
 }

@@ -33,16 +33,25 @@ function agendaRenderPartyOptions(type,chosen){
   const info=document.getElementById('phase1-agenda-party-status');
   if(info)info.textContent=list.length+' cadastro(s) disponíveis para busca';
 }
+function agendaReadsCustomersDirectly(){const claims=global.__ERP_RTD_CLAIMS__;return !claims||claims.canCustomers===true;}
+async function agendaCustomersFromServer(){
+  const user=global.firebase?.auth?.().currentUser;if(!user)throw new Error('Sessão expirada. Entre novamente.');
+  const response=await fetch('/api/master-data/customers',{method:'GET',credentials:'same-origin',headers:{Authorization:'Bearer '+await user.getIdToken()}});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!Array.isArray(result.customers))throw new Error(result.message||'Lista de clientes indisponível.');
+  return result.customers;
+}
 async function agendaRefreshParties(type){
   const select=document.getElementById('agd-novo-nome'),kind=type||document.getElementById('agd-novo-tipo')?.value||'Fornecedor';
   if(!select)return;
   agendaRenderPartyOptions(kind);
+  const viaServer=kind==='Cliente'&&!agendaReadsCustomersDirectly();
   const repository=global.__businessRepository;
-  if(!repository?.read)return;
+  if(!viaServer&&!repository?.read)return;
   const request=++agendaPartiesRequestId;
   const collection=kind==='Cliente'?'clientes':'fornecedores';
   try{
-    const data=await repository.read(collection);
+    const data=viaServer?await agendaCustomersFromServer():await repository.read(collection);
     if(request!==agendaPartiesRequestId)return;
     agendaRemoteParties[kind]=Array.isArray(data)?data:Object.values(data||{});
     if(document.getElementById('agd-novo-nome')!==select||document.getElementById('agd-novo-tipo')?.value!==kind)return;
@@ -210,13 +219,21 @@ global.agendaWhats=function(id){
 global.phase1AgendaQuickClient=function(){
   document.getElementById('phase1-agenda-client-ov')?.remove();const ov=document.createElement('div');ov.id='phase1-agenda-client-ov';ov.className='phase1-agenda-client-ov';ov.innerHTML=`<div class="phase1-agenda-client-card"><h3>👤 Cadastro rápido de cliente</h3><label>Nome / Razão Social *<input id="phase1-agenda-cli-name"></label><label>WhatsApp / Telefone<input id="phase1-agenda-cli-phone" inputmode="tel"></label><details><summary>Mais campos</summary><div class="phase1-agenda-more"><label>CPF<input id="phase1-agenda-cli-cpf"></label><label>CNPJ<input id="phase1-agenda-cli-cnpj"></label><label>E-mail<input id="phase1-agenda-cli-email"></label><label>Cidade / UF<input id="phase1-agenda-cli-city"></label></div></details><div class="phase1-agenda-client-actions"><button onclick="document.getElementById('phase1-agenda-client-ov').remove()">Cancelar</button><button class="save" onclick="phase1AgendaSaveQuickClient()">Salvar e selecionar</button></div></div>`;document.body.appendChild(ov);ov.onclick=e=>{if(e.target===ov)ov.remove();};setTimeout(()=>document.getElementById('phase1-agenda-cli-name')?.focus(),20);
 };
+let agendaQuickSaving=false;
 global.phase1AgendaSaveQuickClient=async function(){
+  if(agendaQuickSaving)return;
   const name=String(document.getElementById('phase1-agenda-cli-name')?.value||'').trim();if(!name){try{showToast('Informe o nome do cliente.','error');}catch(e){}return;}
-  const exists=(CLIENTES||[]).some(c=>String(c?.nome||'').trim().toUpperCase()===name.toUpperCase());
+  const exists=[...(CLIENTES||[]),...agendaRemoteParties.Cliente].some(c=>String(c?.nome||'').trim().toUpperCase()===name.toUpperCase());
   if(!exists){
     const field=id=>String(document.getElementById(id)?.value||'').trim();
-    try{await global.erpCustomerRequest({action:'create',customer:{nome:name,tel:field('phase1-agenda-cli-phone'),cpf:field('phase1-agenda-cli-cpf'),cnpj:field('phase1-agenda-cli-cnpj'),email:field('phase1-agenda-cli-email'),cidade:field('phase1-agenda-cli-city'),status:'Ativo'}});}
+    const button=document.querySelector('#phase1-agenda-client-ov button[onclick*="phase1AgendaSaveQuickClient"]');
+    agendaQuickSaving=true;if(button)button.disabled=true;
+    try{
+      const result=await global.erpCustomerRequest({action:'create',source:'agenda',customer:{nome:name,tel:field('phase1-agenda-cli-phone'),cpf:field('phase1-agenda-cli-cpf'),cnpj:field('phase1-agenda-cli-cnpj'),email:field('phase1-agenda-cli-email'),cidade:field('phase1-agenda-cli-city'),status:'Ativo'}});
+      if(result?.customer)agendaRemoteParties.Cliente.push(result.customer);
+    }
     catch(error){try{showToast('Cliente não cadastrado: '+error.message,'error',8000);}catch(e){}return;}
+    finally{agendaQuickSaving=false;if(button)button.disabled=false;}
   }
   const type=document.getElementById('agd-novo-tipo');if(type)type.value='Cliente';try{if(typeof _agdNovoAtualizaNomes==='function')_agdNovoAtualizaNomes();}catch(e){}document.dispatchEvent(new CustomEvent('erp:catalog-updated',{detail:{type:'clientes'}}));const select=document.getElementById('agd-novo-nome');if(select)select.value=name.toUpperCase();global.ERPRefreshSearchableSelect?.('agd-novo-nome');document.getElementById('phase1-agenda-client-ov')?.remove();
 };
