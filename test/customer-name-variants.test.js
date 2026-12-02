@@ -259,3 +259,12 @@ test('conta de venda aceita o mesmo cliente escrito de outro jeito sem trocar o 
   assert.equal((await read('erp/contasReceber/CRS')).cli, 'evandro');
   await assert.rejects(receivable({ action: 'update', id: 'CRS', receivable: { cli: 'TUPY' } }), { code: 'RECEIVABLE_FROM_SALE' });
 });
+
+test('conta recebida em cheque gravada em minúsculo: regravar com o nome do cadastro não perde os cheques no estorno', async () => {
+  srv.seed('erp/contasReceber/CRZ', { id: 'CRZ', cli: 'evandro', valor: 70, status: 'Recebido', forma: 'Cheque', chequesRecebimento: ['77'], venc: '10/11/2026' });
+  srv.seed('erp/chequesCli/evandro', [{ num: '77', banco: 'Itaú', valor: 70, tipo: 'Recebimento', status: 'Pendente', contaReceberId: 'CRZ' }]);
+  const saved = await receivable({ action: 'update', id: 'CRZ', receivable: { cli: 'EVANDRO', obs: 'nota' } });
+  assert.equal(saved.receivable.cli, 'evandro');
+  await receivable({ action: 'reopen', id: 'CRZ' });
+  assert.deepEqual(list(await read('erp/chequesCli/evandro')), []);
+});

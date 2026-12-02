@@ -7443,7 +7443,7 @@ function _fcMovimentos(cli){
   });
   try{
     const fcLanc=typeof FC_LANC==='object'&&FC_LANC?FC_LANC:{};
-    const nomesLanc={entrega:'Entrega de metal',deposito:'Depósito',ch_devol:'Cheque devolvido',reembolso:'Reembolso'};
+    const nomesLanc={entrega:'Entrega de metal',deposito:'Depósito',ch_devol:'Cheque devolvido',reembolso:'Reembolso',debito:'Saldo anterior / débito'};
     Object.keys(fcLanc).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){ (fcLanc[k]||[]).forEach(function(l){
       if(!l||l.tipo==='pendente') return;
       const deb=Math.max(0,Number(l.debito||0)), cred=Math.max(0,Number(l.credito||0));
@@ -17963,6 +17963,7 @@ function initDespesas(){
             if(t==='ch_devol') return s('#fff8e1','#856404','⚠️ Devolvido');
             if(t==='reembolso') return s('#e8f5e9','#1a5e2a','Reembolso');
             if(t==='pendente') return s('#fff59d','#8a6d00','🟡 Não pago');
+            if(t==='debito') return s('#fdecea','#c0392b','Débito');
             return s('#e8f5e9','#1a5e2a','Depósito');
           }
           return '';
@@ -18013,7 +18014,7 @@ function initDespesas(){
             } else {
               debito=Number(l.debito||0); credito=Number(l.credito||0);
               peso=Number(l.peso||0); mat=l.material||'—'; valkg=Number(l.valorkg||0);
-              hist = esc(l.hist|| ({entrega:'Entrega de metal',deposito:'Depósito',ch_devol:'CH DEVOL',reembolso:'Reembolso'}[l.tipo]||'Lançamento'));
+              hist = esc(l.hist|| ({entrega:'Entrega de metal',deposito:'Depósito',ch_devol:'CH DEVOL',reembolso:'Reembolso',debito:'Saldo anterior / débito'}[l.tipo]||'Lançamento'));
               if(l.tipo==='entrega'){ rowBg='background:#f7f7f5;'; barra='border-left:3px solid #cfc9be;'; ehEntrega=true; }
               else if(l.tipo==='ch_devol'){ rowBg='background:#fff8e1;'; barra='border-left:3px solid #f1c40f;'; }
               else if(l.tipo==='reembolso'){ rowBg='background:#f2f9f4;'; }
@@ -18188,6 +18189,7 @@ function initDespesas(){
           else if(tipo==='deposito') hist='DEP.'+(emit||'PAGAMENTO')+(num?' CH '+num:'')+(destino?' → '+destino:'');
           else if(tipo==='ch_devol') hist='CH DEVOL.'+(num||'')+(emit?' - '+emit:'');
           else if(tipo==='reembolso') hist='DEP.'+(emit||'')+' - REEMBOLSO CHEQUE DEVOLVIDO'+(destino?' → '+destino:'');
+          else if(tipo==='debito') hist='Saldo anterior / débito';
         }
         var id=document.getElementById('fcl-id').value;
         var anterior=id?(FC_LANC[cliente]||[]).find(function(x){ return String(x.id)===String(id); }):null;
@@ -22879,22 +22881,26 @@ function alxRenderMovRecentes(){
     }).join('');
 }
 
-function alxExcluirMov(i){
+async function alxExcluirMov(i){
   const m=ALX_MOV[i];
   if(!m){ showToast('Movimentação não encontrada.','error'); return; }
   const rotulo=(m.tipo==='entrada'?'ENTRADA':'SAÍDA')+' de '+Number(m.qtd||0)+' × '+(m.item||'?');
   if(!confirm('Excluir a movimentação:\n'+rotulo+'?\n\nO estoque do item volta ao que era antes dela.')) return;
-  const it=ALX_ITENS.find(function(x){ return x && x.nome===m.item; });
+  const it=_alxItemDoMov(m);
   if(it){
-    const q=parseFloat(it.qtd||0), mq=parseFloat(m.qtd||0);
-    it.qtd = m.tipo==='entrada' ? Math.max(0,q-mq) : q+mq;
+    const mq=parseFloat(m.qtd||0), delta=m.tipo==='entrada'?-mq:mq;
+    let nuvem=null;
+    try{ nuvem=await _alxQtdNaNuvem(it, delta, {limitarEmZero:true}); }catch(e){ nuvem=null; }
+    if(!nuvem) it.qtd=Math.max(0,parseFloat(it.qtd||0)+delta);
   }
-  try{ _syncAlxMov.remover(i); }catch(e){ ALX_MOV.splice(i,1); }
+  const j=ALX_MOV.indexOf(m);
+  if(j>=0){ try{ _syncAlxMov.remover(j); }catch(e){ ALX_MOV.splice(j,1); } }
   saveAlmoxa();
   try{ alxRenderItens(); }catch(e){}
   try{ alxRenderMovRecentes(); }catch(e){}
   try{ alxRenderFaltas(); }catch(e){}
-  showToast('Movimentação excluída — estoque corrigido.','success');
+  if(it) showToast('Movimentação excluída — estoque corrigido.','success');
+  else showToast('Movimentação excluída. Há mais de um "'+(m.item||'item')+'" (tamanhos diferentes) e esta movimentação antiga não diz qual: confira o estoque e ajuste no item certo.','warn',10000);
 }
 window['alxExcluirMov']=alxExcluirMov;
 window['alxRenderMovRecentes']=alxRenderMovRecentes;
@@ -23128,6 +23134,7 @@ function alxAbrirModalItem(idx){
     if(el) el.value='';
   });
   document.getElementById('alx-edit-qtd').value='0';
+  delete document.getElementById('alx-edit-qtd').dataset.inicial;
   document.getElementById('alx-edit-min').value='1';
   { const pe=document.getElementById('alx-edit-preco'); if(pe) pe.value='0'; }
 
@@ -23140,6 +23147,7 @@ function alxAbrirModalItem(idx){
     document.getElementById('alx-edit-un').value=it.un||'';
     { const te=document.getElementById('alx-edit-tam'); if(te) te.value=it.tam||''; }
     document.getElementById('alx-edit-qtd').value=it.qtd||0;
+    document.getElementById('alx-edit-qtd').dataset.inicial=String(Number(it.qtd||0));
     document.getElementById('alx-edit-min').value=it.min||1;
     { const pe=document.getElementById('alx-edit-preco'); if(pe) pe.value=it.preco||0; }
     document.getElementById('alx-edit-obs').value=it.obs||'';
@@ -24187,7 +24195,7 @@ function coordFuncSalvarObs(mat){
   coordFuncRender();
 }
 
-function alxSalvarItem(){
+async function alxSalvarItem(){
   const nome=(document.getElementById('alx-edit-nome')?.value||'').trim().toUpperCase();
   if(!nome){ showToast('Informe o nome do item!','error'); return; }
   const cat=(document.getElementById('alx-edit-cat')?.value||'').trim();
@@ -24200,8 +24208,19 @@ function alxSalvarItem(){
 
   const idxVal=document.getElementById('alx-edit-id')?.value;
   if(idxVal!=='' && idxVal!==undefined && idxVal!==null && ALX_ITENS[+idxVal]){
-    const idx=+idxVal;
-    ALX_ITENS[idx]={...ALX_ITENS[idx], nome, cat, un, tam, qtd, min, preco, obs};
+    const atual=ALX_ITENS[+idxVal];
+    const qEl=document.getElementById('alx-edit-qtd');
+    let qtdFinal=qtd;
+    if(qEl&&qEl.dataset.inicial!==undefined&&Number(qEl.dataset.inicial)===qtd&&atual.id&&window._fbDB){
+      try{
+        if(typeof window.__erpSalvarAgora==='function') await window.__erpSalvarAgora();
+        const snap=await window._fbDB.ref('erp/almoxa/'+atual.id+'/qtd').once('value');
+        if(snap.exists()) qtdFinal=Number(snap.val())||0;
+      }catch(e){}
+    }
+    const idx=ALX_ITENS.indexOf(atual);
+    if(idx<0){ showToast('O item mudou em outro computador. Abra de novo e salve.','error',8000); return; }
+    ALX_ITENS[idx]={...atual, nome, cat, un, tam, qtd:qtdFinal, min, preco, obs};
     showToast('✅ Item atualizado!','success');
   } else {
 
@@ -24223,11 +24242,49 @@ function alxSalvarItem(){
   _alxPopMovSel();
 }
 
-function alxSalvarMov(){
+function _alxItemDoMov(m){
+  if(!m) return null;
+  if(m.itemId){ const porId=ALX_ITENS.find(function(x){ return x&&x.id===m.itemId; }); if(porId) return porId; }
+  const mesmos=ALX_ITENS.filter(function(x){ return x&&x.nome===m.item; });
+  return mesmos.length===1?mesmos[0]:null;
+}
+window._alxItemDoMov=_alxItemDoMov;
+
+async function _alxQtdNaNuvem(item, delta, opcoes){
+  const run=typeof window!=='undefined'?window.__erpRunTransaction:null;
+  if(!item||!item.id||!window._fbDB||typeof run!=='function') return null;
+  try{ if(typeof window.__erpSalvarAgora==='function') await window.__erpSalvarAgora(); }catch(e){}
+  let antes=null, faltou=false;
+  const res=await run(window._fbDB.ref('erp/almoxa/'+item.id+'/qtd'), function(atual){
+    if(atual===null||atual===undefined) return;
+    antes=Number(atual)||0;
+    const novo=Math.round((antes+delta)*1000)/1000;
+    faltou=novo<0&&!(opcoes&&opcoes.limitarEmZero);
+    if(faltou) return;
+    return Math.max(0,novo);
+  });
+  if(faltou&&antes!==null){
+    item.qtd=antes;
+    try{ if(typeof window.__erpConfirmarNaNuvem==='function') window.__erpConfirmarNaNuvem('almoxa/'+item.id, item); }catch(e){}
+    return {insuficiente:true, antes:antes};
+  }
+  if(!res||!res.committed||antes===null) return null;
+  const depois=Number(res.snapshot&&res.snapshot.val());
+  if(!Number.isFinite(depois)) return null;
+  item.qtd=depois;
+  try{ if(typeof window.__erpConfirmarNaNuvem==='function') window.__erpConfirmarNaNuvem('almoxa/'+item.id, item); }catch(e){}
+  return {antes:antes, depois:depois};
+}
+window._alxQtdNaNuvem=_alxQtdNaNuvem;
+
+let _alxMovSalvando=false;
+async function alxSalvarMov(){
+  if(_alxMovSalvando) return;
   const idxVal=document.getElementById('alx-mov-item')?.value;
   if(idxVal===''||idxVal===undefined||idxVal===null){ showToast('Selecione o item!','error'); return; }
   const idx=+idxVal;
   if(!ALX_ITENS[idx]){ showToast('Item não encontrado!','error'); return; }
+  const item=ALX_ITENS[idx];
 
   const tipo=document.getElementById('alx-mov-tipo')?.value||'entrada';
   const qtd=parseFloat(document.getElementById('alx-mov-qtd')?.value)||0;
@@ -24238,21 +24295,32 @@ function alxSalvarMov(){
   const resp=mat?((typeof FUNCIONARIOS!=='undefined'?FUNCIONARIOS:[]).find(f=>f.mat===mat)?.nome||mat):'';
   const obs=(document.getElementById('alx-mov-obs')?.value||'').trim();
 
-  const before=parseFloat(ALX_ITENS[idx].qtd||0);
-  if(tipo==='entrada') ALX_ITENS[idx].qtd=before+qtd;
-  else ALX_ITENS[idx].qtd=Math.max(0,before-qtd);
-  const after=parseFloat(ALX_ITENS[idx].qtd);
+  let before=parseFloat(item.qtd||0), after;
+  let nuvem=null;
+  _alxMovSalvando=true;
+  try{ nuvem=await _alxQtdNaNuvem(item, tipo==='entrada'?qtd:-qtd); }catch(e){ nuvem=null; }
+  finally{ _alxMovSalvando=false; }
+  if(nuvem&&nuvem.insuficiente){
+    try{ alxRenderItens(); }catch(e){}
+    showToast('Estoque insuficiente. Disponível agora: '+nuvem.antes+' '+(item.un||'un')+'. Outra pessoa pode ter dado saída deste item.','error',8000);
+    return;
+  }
+  if(nuvem){ before=nuvem.antes; after=nuvem.depois; }
+  else{
+    item.qtd=tipo==='entrada'?before+qtd:Math.max(0,before-qtd);
+    after=parseFloat(item.qtd);
+  }
 
   ALX_MOV.unshift({
-    item:ALX_ITENS[idx].nome, tipo, qtd, data, mat, resp, obs,
+    item:item.nome, itemId:item.id||'', tipo, qtd, data, mat, resp, obs,
     before, after, ts:new Date().toISOString()
   });
 
   let _epiAuto=false;
   try{
     if(tipo!=='entrada' && mat && typeof EPI_DB!=='undefined'){
-      const _nomeIt=String(ALX_ITENS[idx].nome||'');
-      const _catIt=String(ALX_ITENS[idx].cat||'');
+      const _nomeIt=String(item.nome||'');
+      const _catIt=String(item.cat||'');
       const _norm=function(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); };
       let _ce=null;
       (typeof _EPI_CATALOGO!=='undefined'?_EPI_CATALOGO:[]).forEach(function(c){

@@ -222,6 +222,41 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Compra com meio centavo não salvava; permuta da compra na venda; débito avulso na ficha do cliente (02/12/2026, v303)
+
+**"Valor financeiro inválido" ao editar compra (T2214 GILBERTO ZIMMER, T1954 GAUCHO).** A tela gravava o total de cada item sem arredondar (`total: quantidade*preço`): 2.242,5 kg × R$ 17,15 = R$ 38.458,875. Ao criar, o servidor arredondava só o total da compra e guardava os itens como vieram. Depois, a edição conferia os itens já gravados com a regra de no máximo duas casas (`cash`) e recusava qualquer alteração na compra. Agora:
+- a criação grava o total de cada item arredondado em centavos;
+- a edição lê valores já gravados com arredondamento (`storedCents`), então as compras antigas voltam a aceitar edição;
+- a tela arredonda cada item e soma os itens arredondados, igual ao servidor. Antes, com vários itens de meio centavo, a soma da tela podia passar 1 centavo da do servidor e dar "não corresponde aos materiais".
+
+**Permuta da compra aparece na venda (EVANDRO, compra T2166).** O escritório quitou a compra T2166 em permuta esperando que a venda para o EVANDRO mostrasse o valor para abater, e não mostrava. Agora a venda soma as parcelas "Permuta" das compras do fornecedor com o mesmo nome do cliente (`purchaseBarterAvailable`) e desconta:
+- as parcelas "Permuta" que o cliente já tem em vendas, inclusive pendentes (ex.: V0024 da BERTA abateu a T1570, por isso a BERTA não aparece);
+- o crédito em permuta lançado à mão no Adiantamento de Cliente.
+
+Se sobra valor, aparece "EVANDRO tem R$ 2.620,00 de permuta da compra T2166 para abater nesta venda" com o botão "Usar R$ X em permuta". O botão lança uma parcela "Permuta" recebida com a observação "Permuta da compra T2166" e deixa o resto em outra parcela, descontando de trás para frente se houver várias (`addBarterInstallment`). Nada novo é gravado fora da venda: usar a permuta é a própria parcela, e excluir a venda devolve a permuta. O nome precisa ser o mesmo nos dois cadastros (comparação sem maiúscula, acento e espaços).
+
+**Ficha da tela Clientes, "Novo lançamento".** Só havia débito como "Entrega de metal" (pede material e baixa estoque) ou "Cheque devolvido". Para registrar dívida antiga do EVANDRO, a Elaine usou "Cheque devolvido" (R$ 5.945,00 e R$ 11.385,00), e a ficha mostra "CH DEVOL.". Novo tipo **"Saldo anterior / débito avulso (débito)"**: sem campos de cheque, sem estoque, com histórico padrão "Saldo anterior / débito". Os lançamentos já feitos podem ser editados e trocados de tipo.
+
+Não são defeito, e a explicação foi para a cliente: a compra não "puxa" o saldo anterior do fornecedor (FABIO/ANDRESSA, SERJÃO) nem a venda "puxa" a dívida anterior do cliente. O total fica na ficha e em Contas a Pagar / a Receber, e a ficha imprime e manda por WhatsApp o extrato com tudo.
+
+Testes: `test/purchase-subcent-totals.test.js` e `test/sale-purchase-barter.test.js`.
+
+## Almoxarifado: saída perdida quando dois lançamentos se cruzam (02/12/2026, v302)
+
+**O que acontecia (produção, SPRAY PRETO, 23/11):** às 10:52 foi lançada uma saída de 4 (49 → 45). Às 10:57 a saída seguinte partiu de 49 de novo. O movimento de 4 ficou registrado, mas o estoque não baixou: o sistema mostra 39, e pelas saídas deveria ter 35. A tela lia a quantidade da memória, subtraía e gravava o item inteiro. Quem estava com o cursor num campo (o formulário de saída fica dentro da própria aba) ou com uma janela aberta não recebia a atualização, porque a sincronização espera a pessoa terminar de digitar. Ao salvar, a quantidade velha sobrescrevia a nova. No simulador, com dois computadores, a saída de 4 sumia do mesmo jeito.
+
+**Agora:**
+- saída, entrada, entrega de EPI, edição de retirada, edição de entrega de EPI e exclusão de movimento mudam a quantidade por transação em `erp/almoxa/<id>/qtd` (`_alxQtdNaNuvem`). O Firebase soma em cima do valor atual da nuvem, e o movimento grava o antes e o depois verdadeiros;
+- antes, a tela envia o que estiver pendente (`__erpSalvarAgora`). Depois, marca o item como já enviado (`__erpConfirmarNaNuvem`), para a sincronização não regravar a quantidade velha;
+- se outra pessoa já tirou o estoque, a saída é recusada com "Estoque insuficiente. Disponível agora: X". Excluir uma entrada pode zerar o estoque, como antes;
+- editar um item sem mexer no campo de estoque mantém a quantidade da nuvem. Uma contagem digitada continua valendo;
+- o movimento passa a guardar o código do item (`itemId`). Excluir ou editar um movimento achava o item pelo nome, e o SAPATAO tem 7 itens com o mesmo nome (um por tamanho): o estoque devolvido ia para o primeiro tamanho da lista. Agora o item é achado pelo código. Movimento antigo sem código, de item com vários tamanhos, é excluído com um aviso para ajustar o tamanho certo à mão;
+- sem conexão com a nuvem, ou com item ainda não enviado, continua o cálculo antigo.
+
+Simulador com dois computadores: saídas com 5 s de intervalo e quase juntas, telas acompanhando, exclusão no tamanho certo, entrega de EPI e edição do item com a quantidade mudando no meio. Teste: `test/almoxarifado-stock-atomic.test.js`.
+
+Dados para a cliente conferir: SPRAY PRETO (sistema 39, pelas saídas 35) e duas entregas de SAPATAO 36 para o Wellington em 20/11, com 17 s de diferença (provável registro repetido).
+
 ## Relatório de cheques lançados: vencimento no lugar da data de lançamento, sem empresa (02/12/2026, v301)
 
 Pedido da cliente: a relação de cheques que vai para o fornecedor mostrava em DATA a data de lançamento, que é sempre o dia em que ela lança. Além disso, DATA não era a mesma coisa nas duas origens: no cheque do controle de cheques era a data de lançamento (`d`), e no cheque cadastrado no fornecedor era o "bom para". A coluna EMPRESA não interessa ao fornecedor. Agora, na tela, no CSV e na impressão:

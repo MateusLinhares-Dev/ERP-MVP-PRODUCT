@@ -72,7 +72,7 @@ test('venda antiga com permuta pendente abre marcada e fica recebida ao salvar',
   const order = orderFromSale(data, data.sales[0], '2026-12-02');
   assert.deepEqual(order.installments.map((row) => [row.method, row.received]).sort(), [['Cheque', false], ['Permuta', true]]);
   await changeSale(identity, { operationId: randomUUID(), action: 'save', expectedUpdate: 5, order: { ...order, saleId: 'VD-24' } }, { db, now: () => NOW });
-  assert.deepEqual([(await read('erp/contasReceber/CRP')).status, (await read('erp/contasReceber/CRC')).status], ['Recebido', 'Pendente']);
+  assert.deepEqual([(await read('erp/contasReceber/CRP')).status, (await read('erp/contasReceber/CRP')).dataReceb, (await read('erp/contasReceber/CRC')).status], ['Recebido', '01/12/2026', 'Pendente']);
   assert.equal(await read('erp/lancBanco'), null);
 });
 

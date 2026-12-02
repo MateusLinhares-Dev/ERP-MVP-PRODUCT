@@ -4,6 +4,7 @@ import { formatAmount, formatQuantity, fromCents, toCents } from '../../../share
 import { nameKey } from '../../../shared/domain/text.js';
 import {
   PAYMENT_METHODS,
+  addBarterInstallment,
   addInstallment,
   addWeighing,
   blankItem,
@@ -23,7 +24,7 @@ import type {
   OrderItem,
   SaleOrder,
 } from '../../../../server/modules/sales/domain/sale-order.js';
-import { pendingWeighings } from '../../../../server/modules/sales/domain/sales.js';
+import { pendingWeighings, purchaseBarterAvailable } from '../../../../server/modules/sales/domain/sales.js';
 import type { ClientCredit, SalesData } from '../../../../server/modules/sales/domain/sales.js';
 import type { SalesPort } from './ports.js';
 
@@ -136,6 +137,19 @@ export function SaleOrderForm({
         ? current.credits.filter((item) => item !== key)
         : [...current.credits, key],
     }));
+
+  const barter = useMemo(
+    () => purchaseBarterAvailable(data, order.client, order.saleId),
+    [data, order.client, order.saleId],
+  );
+  const barterInOrder = order.installments
+    .filter((row) => row.method === 'Permuta')
+    .reduce((sum, row) => sum + toCents(numberOf(row.amount)), 0);
+  const barterLeft = Math.max(0, barter.cents - barterInOrder);
+  const useBarter = () =>
+    update((current) =>
+      addBarterInstallment(current, credits, barterLeft, 'Permuta da compra ' + barter.tickets.join(', ')),
+    );
 
   const generate = () => {
     const result = generateInstallments(order, credits);
@@ -530,6 +544,17 @@ export function SaleOrderForm({
             </div>
           )}
         </div>
+        {barterLeft > 0 && balance.balanceCents > 0 ? (
+          <div className="erp-sale-barter" id="erp-sale-barter">
+            <span>
+              <b>{order.client.trim()}</b> tem <b>{money(fromCents(barterLeft))}</b> de permuta da compra{' '}
+              {barter.tickets.join(', ')} para abater nesta venda.
+            </span>
+            <button type="button" className="phase4-po-outline" disabled={!canEdit} onClick={useBarter}>
+              Usar {money(fromCents(Math.min(barterLeft, balance.balanceCents)))} em permuta
+            </button>
+          </div>
+        ) : null}
         {balance.creditError ? (
           <div className="phase4-po-empty-pay phase4-po-installments-alert" role="alert">
             {balance.creditError}

@@ -181,6 +181,10 @@ function normalizeTicket(
   next.ticket = ticketNo;
   next.numeroPedido = ticketNo;
   next.fornecedorCod = code;
+  next.itens = (next.itens as Row[]).map((item) => {
+    const lineCents = Math.round(Number(item.pesoLiq ?? item.quantidade) * Number(item.preco) * 100);
+    return { ...item, subtotal: money(lineCents), total: money(lineCents) };
+  });
   next.totalProdutos = money(products);
   next.totalGeral = money(total);
   next.dataCompra = date(next.dataCompra || next.data);

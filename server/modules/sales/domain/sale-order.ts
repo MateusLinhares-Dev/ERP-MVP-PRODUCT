@@ -329,6 +329,55 @@ export function balanceInstallments(order: SaleOrder, available: readonly Client
   return { ...order, installments: [...rows.slice(0, -1), { ...last, amount: lastAmount }] };
 }
 
+export function addBarterInstallment(
+  order: SaleOrder,
+  available: readonly ClientCredit[],
+  cents: number,
+  note: string,
+): SaleOrder {
+  const { balanceCents } = orderBalance(order, available);
+  const use = Math.min(Math.max(0, Math.round(cents)), balanceCents);
+  if (use <= 0) return order;
+  const barter: OrderInstallment = {
+    key: nextKey('parcela'),
+    receivableId: '',
+    dueDate: order.date,
+    amount: toFieldText(fromCents(use)),
+    method: 'Permuta',
+    bank: '',
+    received: true,
+    notes: note.slice(0, 200),
+  };
+  if (use >= balanceCents) return { ...order, installments: [barter] };
+  const base = order.installments.length
+    ? order.installments
+    : balanceInstallments(order, available).installments;
+  const rows = base.map((row) => ({ ...row, cents: toCents(numberOf(row.amount)) }));
+  let excess = rows.reduce((sum, row) => sum + row.cents, 0) + use - balanceCents;
+  for (let index = rows.length - 1; index >= 0 && excess > 0; index--) {
+    const row = rows[index];
+    if (!row || row.received) continue;
+    const cut = Math.min(row.cents, excess);
+    row.cents -= cut;
+    excess -= cut;
+  }
+  const rest: OrderInstallment[] = rows
+    .filter((row) => row.cents > 0)
+    .map(({ cents: value, ...row }) => ({ ...row, amount: toFieldText(fromCents(value)) }));
+  if (!rest.some((row) => !row.received))
+    rest.push({
+      key: nextKey('parcela'),
+      receivableId: '',
+      dueDate: order.date,
+      amount: '',
+      method: '',
+      bank: '',
+      received: false,
+      notes: '',
+    });
+  return balanceInstallments({ ...order, installments: [barter, ...rest] }, available);
+}
+
 export function generateInstallments(
   order: SaleOrder,
   available: readonly ClientCredit[],
@@ -568,7 +617,7 @@ export function buildCommit(order: SaleOrder, context: CommitContext): SaleCommi
       bancoCod: bank,
       venc: toBRDate(row.dueDate),
       status: row.received ? RECEIVED : 'Pendente',
-      dataReceb: row.received ? toBRDate(receiptDate) : '',
+      dataReceb: row.received ? toBRDate(isBarterMethod(row.method) ? order.date : receiptDate) : '',
       obs: row.notes.trim() || 'Venda' + (number ? ' – ' + number : ''),
       vendaId: id,
     };

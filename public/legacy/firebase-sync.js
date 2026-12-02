@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-02-1100-v301-relatorio-de-cheques-com-vencimento';
+  const _APP_BUILD = '2026-12-02-1900-v303-compra-com-meio-centavo-e-permuta-na-venda';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
@@ -646,6 +646,8 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     if(pulados>0&&window.__ERP_DEBUG_SYNC__===true)console.info('fbSalvar: '+pulados+' itens inalterados pulados (já estão na nuvem).');
     return filtrado;
   }
+  window.__erpSalvarAgora=function(){ return _fbSalvarAgora(); };
+  window.__erpConfirmarNaNuvem=function(caminho,valor){ try{ _fbEnviadoOk[caminho]=valor==null?'null':JSON.stringify(valor); }catch(e){} };
   function _fbMarcarEnviado(objLote){
     Object.keys(objLote).forEach(function(k){
       if(k==='_ts'||k==='_user') return;
