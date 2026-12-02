@@ -92,8 +92,8 @@ test('filtros cliente, emissor, mês, ano, período e total mantêm centavos',as
 });
 
 test('CSV inclui linhas e total no formato brasileiro e bloqueia fórmulas',()=>{
-  const output=report.csv([{empresa:'=1+1',cliente:'CICLO',numero:'001',data:'05/11/2026',vencimento:'',valor:3000.5,situacao:'A compensar',adiantamento:'ADT001'}]);
-  assert.match(output,/"EMPRESA";"CLIENTE"/);
+  const output=report.csv([{empresa:'X',cliente:'=1+1',numero:'001',data:'05/11/2026',vencimento:'',valor:3000.5,situacao:'A compensar',adiantamento:'ADT001'}]);
+  assert.match(output,/"CHEQUE";"CLIENTE";"NÚMERO";"VENCIMENTO";"VALOR"/);
   assert.match(output,/"'=1\+1"/);
   assert.match(output,/"R\$ 3\.000,50"/);
   assert.match(output,/"TOTAL"/);
