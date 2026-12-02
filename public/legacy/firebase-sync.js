@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-02-1900-v303-compra-com-meio-centavo-e-permuta-na-venda';
+  const _APP_BUILD = '2026-12-03-0900-v304-permuta-desfeita-nao-aparece-na-venda';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
