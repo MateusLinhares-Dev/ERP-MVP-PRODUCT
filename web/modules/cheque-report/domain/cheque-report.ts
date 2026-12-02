@@ -45,6 +45,12 @@ export function formatAmount(value: unknown): string {
   return Number(value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+export function dueDate(row: Pick<ChequeRow, 'data' | 'vencimento'>): string {
+  const raw = String(row.vencimento || row.data || '').trim();
+  const iso = isoDate(raw);
+  return iso ? iso.split('-').reverse().join('/') : raw;
+}
+
 export function chequeNumber(row: Pick<ChequeRow, 'numero'>): string {
   return String(row.numero ?? '').trim() || 'não informado';
 }
@@ -81,8 +87,8 @@ export function filterCheques(items: readonly ChequeRow[], criteria: ChequeCrite
     })
     .sort(
       (a, b) =>
-        isoDate(b.data).localeCompare(isoDate(a.data)) ||
-        String(b.numero).localeCompare(String(a.numero), 'pt-BR', { numeric: true }),
+        isoDate(dueDate(a)).localeCompare(isoDate(dueDate(b))) ||
+        String(a.numero).localeCompare(String(b.numero), 'pt-BR', { numeric: true }),
     );
 }
 
@@ -103,18 +109,11 @@ function csvCell(value: unknown): string {
 }
 
 export function chequesCsv(items: readonly ChequeRow[]): string {
-  const lines = [['CHEQUE', 'EMPRESA', 'CLIENTE', 'NÚMERO', 'DATA', 'VALOR']];
+  const lines = [['CHEQUE', 'CLIENTE', 'NÚMERO', 'VENCIMENTO', 'VALOR']];
   for (const item of items) {
-    lines.push([
-      'CHEQUE',
-      item.empresa,
-      item.cliente,
-      chequeNumber(item),
-      item.data,
-      'R$ ' + formatAmount(item.valor),
-    ]);
+    lines.push(['CHEQUE', item.cliente, chequeNumber(item), dueDate(item), 'R$ ' + formatAmount(item.valor)]);
   }
-  lines.push(['TOTAL', '', '', '', '', 'R$ ' + formatAmount(chequesSummary(items).total)]);
+  lines.push(['TOTAL', '', '', '', 'R$ ' + formatAmount(chequesSummary(items).total)]);
   return '﻿' + lines.map((cells) => cells.map(csvCell).join(';')).join('\r\n');
 }
 
@@ -136,22 +135,20 @@ export function chequesPrintHtml(items: readonly ChequeRow[]): string {
     .map(
       (c) =>
         '<tr><td>CHEQUE</td><td>' +
-        escapeHtml(c.empresa || '—') +
-        '</td><td>' +
         escapeHtml(c.cliente) +
         '</td><td>' +
         escapeHtml(chequeNumber(c)) +
         '</td><td>' +
-        escapeHtml(c.data) +
+        escapeHtml(dueDate(c)) +
         '</td><td>R$ ' +
         formatAmount(c.valor) +
         '</td></tr>',
     )
     .join('');
   const table =
-    '<table><thead><tr><th>CHEQUE</th><th>EMPRESA</th><th>CLIENTE</th><th>NÚMERO</th><th>DATA</th><th>VALOR</th></tr></thead><tbody>' +
+    '<table><thead><tr><th>CHEQUE</th><th>CLIENTE</th><th>NÚMERO</th><th>VENCIMENTO</th><th>VALOR</th></tr></thead><tbody>' +
     rows +
-    '</tbody><tfoot><tr><td><b>TOTAL</b></td><td></td><td></td><td></td><td></td><td><b>R$ ' +
+    '</tbody><tfoot><tr><td><b>TOTAL</b></td><td></td><td></td><td></td><td><b>R$ ' +
     formatAmount(chequesSummary(items).total) +
     '</b></td></tr></tfoot></table>';
   const script =

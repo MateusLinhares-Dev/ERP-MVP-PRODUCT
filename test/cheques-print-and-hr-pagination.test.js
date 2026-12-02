@@ -12,31 +12,44 @@ const html=readFileSync(new URL('../public/index.template.html',import.meta.url)
 const css=readFileSync(new URL('../public/modules/phase1/phase1-usability.css',import.meta.url),'utf8');
 
 const entries=[
-  {empresa:'ALUMIL ESQUADRIAS',cliente:'CICLO',numero:'3126',data:'05/11/2026',valor:3000},
-  {empresa:'MOACIR MARANGONI',cliente:'CICLO',numero:'850220',data:'06/11/2026',valor:4000.55}
+  {empresa:'ALUMIL ESQUADRIAS',cliente:'CICLO',numero:'3126',data:'05/11/2026',vencimento:'20/12/2026',valor:3000},
+  {empresa:'MOACIR MARANGONI',cliente:'CICLO',numero:'850220',data:'06/11/2026',vencimento:'2026-12-10',valor:4000.55}
 ];
 
-test('CSV tem somente seis colunas como a planilha da cliente',()=>{
+test('CSV sai sem a empresa e com o vencimento no lugar da data de lançamento',()=>{
   const csv=report.csv(entries).replace(/^\uFEFF/,'');
   const lines=csv.split('\r\n');
   assert.equal(lines.length,4);
-  assert.equal(lines[0],'"CHEQUE";"EMPRESA";"CLIENTE";"NÚMERO";"DATA";"VALOR"');
-  for(const line of lines)assert.equal(line.split(';').length,6);
-  assert.match(lines[1],/"R\$ 3\.000,00"$/);
-  assert.match(lines[3],/^"TOTAL";"";"";"";"";"R\$ 7\.000,55"$/);
-  assert.doesNotMatch(csv,/SITUAÇÃO|ADIANTAMENTO|ORIGEM|VENCIMENTO/);
+  assert.equal(lines[0],'"CHEQUE";"CLIENTE";"NÚMERO";"VENCIMENTO";"VALOR"');
+  for(const line of lines)assert.equal(line.split(';').length,5);
+  assert.equal(lines[1],'"CHEQUE";"CICLO";"3126";"20/12/2026";"R$ 3.000,00"');
+  assert.equal(lines[2],'"CHEQUE";"CICLO";"850220";"10/12/2026";"R$ 4.000,55"');
+  assert.match(lines[3],/^"TOTAL";"";"";"";"R\$ 7\.000,55"$/);
+  assert.doesNotMatch(csv,/EMPRESA|ALUMIL|MOACIR|05\/11\/2026|SITUAÇÃO|ADIANTAMENTO|ORIGEM/);
 });
 
-test('impressão usa documento independente e inclui total de todas as linhas',()=>{
+test('cheque sem vencimento mostra a data que tem; lista vai do vencimento mais próximo; período continua pelo lançamento',()=>{
+  assert.equal(chequeReport.dueDate({data:'02/12/2026',vencimento:''}),'02/12/2026');
+  const rows=[
+    {empresa:'A',cliente:'ALAN CACHIMBO',numero:'7',data:'02/12/2026',vencimento:'15/01/2027',valor:2375},
+    {empresa:'A',cliente:'ALAN CACHIMBO',numero:'852518',data:'02/12/2026',vencimento:'05/12/2026',valor:1000},
+    {empresa:'A',cliente:'ALAN CACHIMBO',numero:'13',data:'01/12/2026',vencimento:'10/12/2026',valor:1800},
+  ];
+  assert.deepEqual(report.filter(rows,{cliente:'alan'}).map((r)=>r.numero),['852518','13','7']);
+  assert.deepEqual(report.filter(rows,{from:'2026-12-02',to:'2026-12-02'}).map((r)=>r.numero),['852518','7']);
+});
+
+test('impressão usa documento independente, sem empresa, e inclui total de todas as linhas',()=>{
   const source=report.printHtml(entries);
   assert.match(source,/<!doctype html>/i);
-  assert.match(source,/ALUMIL ESQUADRIAS/);
-  assert.match(source,/MOACIR MARANGONI/);
+  assert.doesNotMatch(source,/ALUMIL ESQUADRIAS|MOACIR MARANGONI|EMPRESA/);
+  assert.match(source,/<th>VENCIMENTO<\/th>/);
+  assert.match(source,/20\/12\/2026/);
   assert.match(source,/R\$ 7\.000,55/);
   assert.match(source,/window\.print\(\)/);
-  assert.equal((source.match(/<th>/g)||[]).length,6);
+  assert.equal((source.match(/<th>/g)||[]).length,5);
   assert.equal((source.match(/<tr>/g)||[]).length,4);
-  const escaped=report.printHtml([{...entries[0],empresa:'<img src=x onerror=alert(1)>'}]);
+  const escaped=report.printHtml([{...entries[0],cliente:'<img src=x onerror=alert(1)>'}]);
   assert.doesNotMatch(escaped,/<img src=x onerror/);
   assert.match(escaped,/&lt;img/);
 });

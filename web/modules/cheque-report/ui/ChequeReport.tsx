@@ -6,6 +6,7 @@ import {
   MONTHS,
   availableYears,
   chequeNumber,
+  dueDate,
   chequesCsv,
   chequesPrintHtml,
   chequesSummary,
@@ -163,7 +164,7 @@ export function ChequeReport({ load, onClose }: ChequeReportProps) {
           />
         </label>
         <label>
-          Ano
+          Ano do lançamento
           <select id="adt-report-year" value={criteria.year ?? ''} onChange={change('year')}>
             <option value="">Todos</option>
             {years.map((year) => (
@@ -174,7 +175,7 @@ export function ChequeReport({ load, onClose }: ChequeReportProps) {
           </select>
         </label>
         <label>
-          Mês
+          Mês do lançamento
           <select id="adt-report-month" value={criteria.month ?? ''} onChange={change('month')}>
             <option value="">Todos</option>
             {MONTHS.map((month) => (
@@ -185,11 +186,11 @@ export function ChequeReport({ load, onClose }: ChequeReportProps) {
           </select>
         </label>
         <label>
-          De
+          Lançados de
           <input type="date" id="adt-report-from" value={criteria.from ?? ''} onChange={change('from')} />
         </label>
         <label>
-          Até
+          Lançados até
           <input type="date" id="adt-report-to" value={criteria.to ?? ''} onChange={change('to')} />
         </label>
         <label>
@@ -218,10 +219,9 @@ export function ChequeReport({ load, onClose }: ChequeReportProps) {
           <thead>
             <tr>
               <th>CHEQUE</th>
-              <th>EMPRESA</th>
               <th>CLIENTE</th>
               <th>NÚMERO</th>
-              <th>DATA</th>
+              <th>VENCIMENTO</th>
               <th>VALOR</th>
             </tr>
           </thead>
@@ -230,16 +230,15 @@ export function ChequeReport({ load, onClose }: ChequeReportProps) {
               pageRows.map((row, index) => (
                 <tr key={`${row.id ?? ''}|${row.numero}|${index}`}>
                   <td>CHEQUE</td>
-                  <td>{row.empresa || '—'}</td>
                   <td>{row.cliente}</td>
                   <td>{chequeNumber(row)}</td>
-                  <td>{row.data}</td>
+                  <td>{dueDate(row)}</td>
                   <td className="adt-report-amount">R$ {formatAmount(row.valor)}</td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan={6} className="adt-report-empty">
+                <td colSpan={5} className="adt-report-empty">
                   Nenhum cheque corresponde aos filtros.
                 </td>
               </tr>

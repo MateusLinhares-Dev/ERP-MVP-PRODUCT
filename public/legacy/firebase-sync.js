@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-02-0300-v300-cheque-de-recebimento-nao-abate-venda';
+  const _APP_BUILD = '2026-12-02-1100-v301-relatorio-de-cheques-com-vencimento';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

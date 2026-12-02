@@ -250,3 +250,12 @@ test('conta recebida em cheque não troca de cliente sem estornar', async () => 
   const same = await receivable({ action: 'update', id: 'CRX', receivable: { cli: 'evandro', obs: 'ok' } });
   assert.equal(same.receivable.cli, 'EVANDRO');
 });
+
+test('conta de venda aceita o mesmo cliente escrito de outro jeito sem trocar o nome; outro cliente continua recusado', async () => {
+  srv.seed('erp/clientes/C2', { id: 'C2', nome: 'TUPY' });
+  srv.seed('erp/contasReceber/CRS', { id: 'CRS', cli: 'evandro', valor: 11385, status: 'Pendente', venc: '30/11/2026', vendaId: 'VD-1' });
+  const kept = await receivable({ action: 'update', id: 'CRS', receivable: { cli: 'EVANDRO', venc: '2026-12-10' } });
+  assert.equal(kept.receivable.cli, 'evandro');
+  assert.equal((await read('erp/contasReceber/CRS')).cli, 'evandro');
+  await assert.rejects(receivable({ action: 'update', id: 'CRS', receivable: { cli: 'TUPY' } }), { code: 'RECEIVABLE_FROM_SALE' });
+});

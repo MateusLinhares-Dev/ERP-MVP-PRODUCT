@@ -222,6 +222,16 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Relatório de cheques lançados: vencimento no lugar da data de lançamento, sem empresa (02/12/2026, v301)
+
+Pedido da cliente: a relação de cheques que vai para o fornecedor mostrava em DATA a data de lançamento, que é sempre o dia em que ela lança. Além disso, DATA não era a mesma coisa nas duas origens: no cheque do controle de cheques era a data de lançamento (`d`), e no cheque cadastrado no fornecedor era o "bom para". A coluna EMPRESA não interessa ao fornecedor. Agora, na tela, no CSV e na impressão:
+- colunas CHEQUE, CLIENTE, NÚMERO, **VENCIMENTO** e VALOR;
+- o vencimento é o "bom para" do cheque (`dueDate`). Se o cheque não tiver vencimento, aparece a data que ele tiver;
+- a lista vai do vencimento mais próximo ao mais distante;
+- os filtros de período continuam pela data de lançamento ("Ano do lançamento", "Lançados de/até"), para separar os cheques lançados no dia. O filtro "Empresa / emitente" continua na tela.
+
+Testes: `test/cheques-print-and-hr-pagination.test.js` e `test/advance-cheque-report-rhid-october.test.js`.
+
 ## Cheque de recebimento usado de novo em venda; nome do cliente em Contas a Receber; parcela em permuta (02/12/2026, v300)
 
 **Cheque usado duas vezes.** Ao dar baixa numa conta a receber com cheque, o cheque entra na lista do cliente com `tipo: 'Recebimento'`, `contaReceberId` e situação "Pendente", porque ainda vai compensar. A venda oferecia como abatimento todo cheque "Pendente" do cliente, sem olhar o tipo. Assim, o mesmo cheque que já quitou a conta podia abater uma venda nova, e o cliente ganhava o valor duas vezes. No simulador, um cheque de R$ 500 quitou a conta e ainda abateu R$ 500 de uma venda. Agora `openClientCheque` deixa de fora os cheques de recebimento (`receiptCheque`): eles não aparecem na venda, e o servidor recusa se vierem no pedido. Cheques lançados como adiantamento continuam valendo como abatimento.
@@ -230,7 +240,8 @@ A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras an
 - criar e editar conta usa o nome do cadastro (`canonicalCustomerName`, a mesma regra da venda);
 - a baixa em cheque grava na lista do nome do cadastro;
 - o estorno procura os cheques primeiro no nome do cadastro e depois no nome escrito na conta, para achar baixas antigas;
-- conta recebida em cheque não troca de cliente sem estornar antes. Antes, os cheques ficavam presos no cliente antigo.
+- conta recebida em cheque não troca de cliente sem estornar antes. Antes, os cheques ficavam presos no cliente antigo;
+- conta de venda aceita o mesmo cliente escrito de outro jeito sem trocar o nome gravado, para continuar igual ao da venda. Outro cliente continua recusado ("muda pela venda").
 
 **Parcela "Permuta" da venda ficando "não recebida" (V0024, BERTA).** Escolher "Permuta" na parcela marca "Recebido" e trava a caixinha. Mas três caminhos criavam a parcela sem marcar: gerar parcelas pela condição (copia a forma da 1ª parcela e grava todas como não recebidas), o "+ parcela" (copia a forma da última) e abrir de novo uma venda gravada (as parcelas pendentes vinham desmarcadas). Como a caixinha fica travada para Permuta, não dava para corrigir. A V0024 foi gravada com a permuta de R$ 18.655,00 pendente, e a BERTA aparecia devendo R$ 99.852,00. Agora:
 - gerar, "+ parcela" e abrir a venda marcam a parcela Permuta como recebida;
