@@ -258,9 +258,11 @@ export function purchaseBarterAvailable(data: SalesData, client: string, saleId 
     if (!isRaw(ticket) || text(ticket.tipo) === 'venda') continue;
     if (nameKey(text(ticket.fornecedor) || text(ticket.fornecedorNome)) !== wanted) continue;
     const parcels = Array.isArray(ticket.parcelas) ? ticket.parcelas.filter(isRaw) : [];
-    const cents = parcels
+    const barterCents = parcels
       .filter((row) => text(row.forma) === BARTER)
       .reduce((sum, row) => sum + toCents(amount(row.valor)), 0);
+    const settledCents = Math.max(0, toCents(amount(ticket.totalGeral)) - toCents(amount(ticket.saldoPagar)));
+    const cents = Math.min(barterCents, settledCents);
     if (cents > 0) {
       bought += cents;
       tickets.push(text(ticket.ticket));

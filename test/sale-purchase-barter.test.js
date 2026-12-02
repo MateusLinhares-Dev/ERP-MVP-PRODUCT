@@ -5,7 +5,8 @@ import { purchaseBarterAvailable } from '../server/modules/sales/domain/sales.ts
 import { addBarterInstallment, blankOrder, orderBalance, validateOrder } from '../server/modules/sales/domain/sale-order.ts';
 import { cleanEntry } from '../server/modules/receivables/domain/client-credit-rules.ts';
 
-const purchase = (ticket, fornecedor, parcelas) => ({ ticket, fornecedor, fornecedorNome: fornecedor, status: 'Pago', parcelas });
+const purchase = (ticket, fornecedor, parcelas, saldoPagar = 0) => ({ ticket, fornecedor, fornecedorNome: fornecedor, status: saldoPagar ? 'Pendente' : 'Pago', parcelas,
+  totalGeral: parcelas.reduce((sum, row) => sum + row.valor, 0), saldoPagar });
 const data = (extra = {}) => ({
   sales: [],
   receivables: [],
@@ -13,7 +14,7 @@ const data = (extra = {}) => ({
   clientCheques: {},
   tickets: {
     T2166: purchase('T2166', 'EVANDRO', [{ forma: 'Permuta', valor: 2620 }]),
-    T2248: purchase('T2248', 'EVANDRO', [{ forma: '', valor: 11854.75 }]),
+    T2248: purchase('T2248', 'EVANDRO', [{ forma: '', valor: 11854.75 }], 11854.75),
     T1570: purchase('T1570', 'BERTA', [{ forma: 'Permuta', valor: 18655 }]),
     P1: { ticket: 'P1', tipo: 'venda', cliente: 'EVANDRO', fornecedor: 'EVANDRO', parcelas: [{ forma: 'Permuta', valor: 999 }] },
   },
@@ -71,4 +72,13 @@ test('ficha do cliente aceita "Saldo anterior / débito avulso" como débito, se
   const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
   assert.match(core, /else if\(tipo==='debito'\) hist='Saldo anterior \/ débito';/);
   assert.match(core, /if\(t==='debito'\) return s\('#fdecea','#c0392b','Débito'\);/);
+});
+
+test('permuta desfeita em Contas a Pagar não aparece na venda', () => {
+  const undone = data();
+  undone.tickets.T2166 = { ...undone.tickets.T2166, status: 'Pendente', saldoPagar: 2620 };
+  assert.equal(purchaseBarterAvailable(undone, 'EVANDRO').cents, 0);
+  const mixed = data();
+  mixed.tickets.T9 = purchase('T9', 'EVANDRO', [{ forma: 'Permuta', valor: 1000 }, { forma: 'PIX', valor: 1000 }], 1000);
+  assert.equal(purchaseBarterAvailable(mixed, 'EVANDRO').cents, 362000, 'parcela em PIX em aberto não tira a permuta já quitada');
 });
