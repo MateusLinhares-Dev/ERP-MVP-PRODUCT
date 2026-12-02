@@ -97,6 +97,13 @@ export function cash(value: unknown): number {
   return Math.round(amount * 100);
 }
 
+export function storedCents(value: unknown): number {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || Math.abs(amount) > 1000000000)
+    reject(422, 'INVALID_AMOUNT', 'Valor financeiro inválido.');
+  return Math.round(amount * 100);
+}
+
 export const round = (value: number): number => Math.round(value) / 100;
 
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;

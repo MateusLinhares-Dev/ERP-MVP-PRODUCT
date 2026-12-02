@@ -1161,8 +1161,8 @@ global.phase4PurchaseRecalc=function(){
   state.dueDate=document.getElementById('cs-lanc-venc')?.value||state.dueDate||today();
 
   const productTotal=(state.items||[]).reduce(function(sum,item){
-    return sum+Number(item.quantidade||0)*Number(item.preco||0);
-  },0);
+    return sum+Math.round(Number(item.quantidade||0)*Number(item.preco||0)*100);
+  },0)/100;
   const total=Math.max(0,Math.round((productTotal-state.discount+state.freight+Number(state.legacyExtra||0))*100)/100);
   let advances=0;
   (state.adts||[]).forEach(function(_,index){
@@ -1407,8 +1407,8 @@ function patchCreatedTicket(key,state,legacyItems,totals){
       pesoBruto:Number(source.pesoBruto||amount),
       pesoLiq:amount,
       preco:price,
-      subtotal:amount*price,
-      total:amount*price
+      subtotal:Math.round(amount*price*100)/100,
+      total:Math.round(amount*price*100)/100
     });
   });
   ticket.numeroPedido=String(ticket.ticket||key);
@@ -2205,7 +2205,7 @@ function saveEditedTicket(state,totals){
       ident:String(item.ident||original.ident||''),
       descricaoDetalhada:String(item.descricao||'').trim(),obs:String(item.descricao||'').trim(),
       unidade:'kg',quantidade:quantity,pesoBruto:Number(item.pesoBruto||quantity),pesoLiq:quantity,
-      preco:price,subtotal:quantity*price,total:quantity*price
+      preco:price,subtotal:Math.round(quantity*price*100)/100,total:Math.round(quantity*price*100)/100
     });
   });
   ticket.totalProdutos=totals.productTotal;

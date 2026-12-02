@@ -6,6 +6,7 @@ import {
   readRows,
   reject,
   round,
+  storedCents,
   rowEntries,
   type AdvanceReceiptRow,
   type FinancialReceipt,
@@ -117,14 +118,17 @@ export function assemble(original: PurchaseTicket, input: EditInput): AssembledT
   const previousProducts = (original.itens ?? []).reduce(
     (sum, row) =>
       sum +
-      cash(Number(row?.total ?? Number(row?.pesoLiq || row?.quantidade || 0) * Number(row?.preco || 0))),
+      storedCents(
+        Number(row?.total ?? Number(row?.pesoLiq || row?.quantidade || 0) * Number(row?.preco || 0)),
+      ),
     0,
   );
-  const oldDiscount = cash(Number(original.descontoCompra ?? original.pedidoCompra?.desconto ?? 0));
-  const oldFreight = cash(Number(original.freteCompra ?? original.pedidoCompra?.frete ?? 0));
-  const legacyExtra = cash(Number(original.totalGeral || 0)) - previousProducts + oldDiscount - oldFreight;
+  const oldDiscount = storedCents(Number(original.descontoCompra ?? original.pedidoCompra?.desconto ?? 0));
+  const oldFreight = storedCents(Number(original.freteCompra ?? original.pedidoCompra?.frete ?? 0));
+  const legacyExtra =
+    storedCents(Number(original.totalGeral || 0)) - previousProducts + oldDiscount - oldFreight;
   const total = totalProducts - discount + freight + legacyExtra;
-  if (total < 0 || total > 1e11 || Math.abs(total - cash(Number(incoming.totalGeral))) > 1) {
+  if (total < 0 || total > 1e11 || Math.abs(total - storedCents(Number(incoming.totalGeral))) > 1) {
     reject(422, 'TOTAL_MISMATCH', 'Total da compra divergente dos itens.');
   }
   const order = String(incoming.ordemCompra || '')
@@ -136,8 +140,8 @@ export function assemble(original: PurchaseTicket, input: EditInput): AssembledT
   const notes = String(incoming.observacoesPedido || '')
     .trim()
     .slice(0, 5000);
-  const oldTotal = cash(Number(original.totalGeral || 0));
-  const oldBalance = cash(Number(original.saldoPagar || 0));
+  const oldTotal = storedCents(Number(original.totalGeral || 0));
+  const oldBalance = storedCents(Number(original.saldoPagar || 0));
   const balance = oldBalance + total - oldTotal;
   const next: PurchaseTicket = {
     ...clone(original),
@@ -174,9 +178,9 @@ function trustedLegacyReceipt(
   raw: unknown,
   ticketNo: string,
 ): FinancialReceipt | null {
-  const oldTotal = cash(Number(original.totalGeral || 0));
-  const originalAdvance = cash(Number(original.adiantamento || 0));
-  const originalCredit = -cash(Number(original.saldoPagar || 0));
+  const oldTotal = storedCents(Number(original.totalGeral || 0));
+  const originalAdvance = storedCents(Number(original.adiantamento || 0));
+  const originalCredit = -storedCents(Number(original.saldoPagar || 0));
   if (oldTotal <= 0 || originalCredit <= 0 || originalAdvance !== oldTotal + originalCredit) return null;
   const candidates = rowEntries<LedgerRecord>(readRows(raw)).filter(([, row]) => {
     if (
@@ -188,8 +192,8 @@ function trustedLegacyReceipt(
     )
       return false;
     if (row.ticket && String(row.ticket) !== ticketNo) return false;
-    const remaining = cash(Number(row.valor || 0));
-    const already = cash(Number(row.valorCompensado || 0));
+    const remaining = storedCents(Number(row.valor || 0));
+    const already = storedCents(Number(row.valorCompensado || 0));
     const originalValue = cash(Number(row.valorOriginal ?? (remaining + already) / 100));
     return remaining === originalCredit && already === oldTotal && originalValue === originalAdvance;
   });

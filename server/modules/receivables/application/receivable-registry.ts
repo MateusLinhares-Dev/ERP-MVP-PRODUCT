@@ -219,7 +219,12 @@ async function updateOne(context: Context, body: Row) {
       Number(row.atualizadoEm) !== Number(body.expectedUpdate)
     )
       fail(409, 'RECEIVABLE_CHANGED', 'Esta conta foi alterada em outra tela. Feche e abra de novo.');
-    if (text(row.vendaId) && fields.cli && nameKey(fields.cli) === nameKey(row.cli)) delete fields.cli;
+    if (
+      fields.cli &&
+      nameKey(fields.cli) === nameKey(row.cli) &&
+      (text(row.vendaId) || (Array.isArray(row.chequesRecebimento) && row.chequesRecebimento.length))
+    )
+      delete fields.cli;
     if (text(row.vendaId) && ((fields.valor != null && fields.valor !== Number(row.valor)) || fields.cli))
       fail(
         422,

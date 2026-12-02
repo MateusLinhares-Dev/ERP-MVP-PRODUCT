@@ -1,6 +1,6 @@
 import { daysBetween, toISODate } from '../../../shared/domain/dates.js';
 import { fromCents, toCents } from '../../../shared/domain/money.js';
-import { foldAccents } from '../../../shared/domain/fold.js';
+import { foldAccents, nameKey } from '../../../shared/domain/fold.js';
 
 export type Raw = Record<string, unknown>;
 
@@ -240,6 +240,48 @@ export function findChequeByRef(rows: readonly Raw[], ref: string, open: boolean
       (open ? openClientCheque(row) : text(row.status) === 'Quitado'),
   );
   return matches[bank === null ? 0 : nth];
+}
+
+export interface PurchaseBarter {
+  cents: number;
+  tickets: string[];
+}
+
+const BARTER = 'Permuta';
+
+export function purchaseBarterAvailable(data: SalesData, client: string, saleId = ''): PurchaseBarter {
+  const wanted = nameKey(client);
+  if (!wanted) return { cents: 0, tickets: [] };
+  let bought = 0;
+  const tickets: string[] = [];
+  for (const ticket of Object.values(data.tickets ?? {})) {
+    if (!isRaw(ticket) || text(ticket.tipo) === 'venda') continue;
+    if (nameKey(text(ticket.fornecedor) || text(ticket.fornecedorNome)) !== wanted) continue;
+    const parcels = Array.isArray(ticket.parcelas) ? ticket.parcelas.filter(isRaw) : [];
+    const cents = parcels
+      .filter((row) => text(row.forma) === BARTER)
+      .reduce((sum, row) => sum + toCents(amount(row.valor)), 0);
+    if (cents > 0) {
+      bought += cents;
+      tickets.push(text(ticket.ticket));
+    }
+  }
+  if (!bought) return { cents: 0, tickets: [] };
+  const usedInSales = data.receivables
+    .filter(
+      (row) =>
+        isRaw(row) &&
+        nameKey(row.cli) === wanted &&
+        text(row.forma) === BARTER &&
+        !(saleId && text(row.vendaId) === saleId),
+    )
+    .reduce((sum, row) => sum + toCents(amount(row.valor)), 0);
+  const asCredit = Object.entries(data.clientAdvances ?? {})
+    .filter(([name]) => nameKey(name) === wanted)
+    .flatMap(([, rows]) => (Array.isArray(rows) ? rows.filter(isRaw) : []))
+    .filter((row) => text(row.forma) === BARTER)
+    .reduce((sum, row) => sum + toCents(amount(row.valorOriginal ?? row.valor)), 0);
+  return { cents: Math.max(0, bought - usedInSales - asCredit), tickets: tickets.sort() };
 }
 
 export function clientCredits(data: SalesData, client: string): ClientCredit[] {

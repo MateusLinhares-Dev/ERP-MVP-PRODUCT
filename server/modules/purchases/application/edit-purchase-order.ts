@@ -32,9 +32,9 @@ import {
   type Replan,
 } from '../domain/purchase-edit.js';
 import {
-  cash,
   reject,
   round,
+  storedCents,
   rowEntries,
   type PayableRow,
   type PurchaseTicket,
@@ -249,7 +249,7 @@ export async function editPurchaseOrder(
     }
     let advanceRefund: Row | null = null;
     let replanned: Replan | null = null;
-    const oldBalance = cash(Number(previous.saldoPagar || 0));
+    const oldBalance = storedCents(Number(previous.saldoPagar || 0));
     const previousPlan = Array.isArray(previous.parcelas) ? (previous.parcelas as unknown[]) : [];
     let openShift: OpenInstallmentShift | null = null;
     if (
@@ -386,7 +386,7 @@ export async function editPurchaseOrder(
       )
       .reduce((sum, [, row]) => sum + settleBarterPayable(row as PayableRow), 0);
     if (barterCents > 0) {
-      const left = Math.max(0, cash(Number(result.ticket.saldoPagar || 0)) - barterCents);
+      const left = Math.max(0, storedCents(Number(result.ticket.saldoPagar || 0)) - barterCents);
       result.ticket.saldoPagar = round(left);
       result.ticket.status = left === 0 ? 'Pago' : 'Parcial';
     }

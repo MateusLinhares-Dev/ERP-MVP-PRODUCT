@@ -164,6 +164,7 @@ export const ENTRY_SIDES: Readonly<Record<string, 'debito' | 'credito'>> = {
   deposito: 'credito',
   ch_devol: 'debito',
   reembolso: 'credito',
+  debito: 'debito',
 };
 
 function measure(value: unknown, digits: number): number | null {

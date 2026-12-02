@@ -327,6 +327,21 @@
   justify-self: start;
 }
 
+.erp-sale-barter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #c9b8f0;
+  border-radius: 8px;
+  background: #f4effd;
+  color: #3f2a7a;
+  font-size: 0.86rem;
+}
+
 @media (max-width: 900px) {
   .erp-sales-totals {
     grid-template-columns: 1fr 1fr;
