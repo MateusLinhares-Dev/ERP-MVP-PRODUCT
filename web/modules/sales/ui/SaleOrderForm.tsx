@@ -138,10 +138,42 @@ export function SaleOrderForm({
         : [...current.credits, key],
     }));
 
-  const barter = useMemo(
+  const localBarter = useMemo(
     () => purchaseBarterAvailable(data, order.client, order.saleId),
     [data, order.client, order.saleId],
   );
+  const [remoteBarter, setRemoteBarter] = useState<{ key: string; cents: number; tickets: string[] } | null>(
+    null,
+  );
+  const barterKey = order.client.trim() + '|' + order.saleId;
+  useEffect(() => {
+    const client = order.client.trim();
+    if (!client || !port.barterBalance) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      port
+        .barterBalance?.(client, order.saleId)
+        .then((reply) => {
+          if (alive)
+            setRemoteBarter({
+              key: barterKey,
+              cents: Number(reply.forSaleCents) || 0,
+              tickets: reply.purchases ?? [],
+            });
+        })
+        .catch(() => undefined);
+    }, 400);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [barterKey, order.client, order.saleId, port]);
+  const barter =
+    remoteBarter && remoteBarter.key === barterKey
+      ? { cents: remoteBarter.cents, tickets: remoteBarter.tickets }
+      : port.barterBalance
+        ? { cents: 0, tickets: [] }
+        : localBarter;
   const barterInOrder = order.installments
     .filter((row) => row.method === 'Permuta')
     .reduce((sum, row) => sum + toCents(numberOf(row.amount)), 0);

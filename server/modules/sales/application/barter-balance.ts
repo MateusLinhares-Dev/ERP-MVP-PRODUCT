@@ -50,14 +50,23 @@ export async function readBarterBalance(
     .slice(0, 160);
   if (!name) fail(422, 'INVALID_NAME', 'Informe o cliente ou fornecedor.');
   const instance = await database(db);
-  const [tickets, ticketsDeleted, receivables, receivablesDeleted, advances] = await Promise.all(
-    ['tickets', 'ticketsDeletedV2', 'contasReceber', 'contasReceberDeletedV2', 'adtCli'].map((node) =>
-      instance
-        .ref('erp/' + node)
-        .get()
-        .then((snap) => snap.val() as unknown),
-    ),
-  );
+  const [tickets, ticketsDeleted, receivables, receivablesDeleted, advances, payables, payablesDeleted] =
+    await Promise.all(
+      [
+        'tickets',
+        'ticketsDeletedV2',
+        'contasReceber',
+        'contasReceberDeletedV2',
+        'adtCli',
+        'contasPagar',
+        'contasPagarDeleted',
+      ].map((node) =>
+        instance
+          .ref('erp/' + node)
+          .get()
+          .then((snap) => snap.val() as unknown),
+      ),
+    );
   const ticketMap: Record<string, Raw> = {};
   const deletedTickets = tombstones(ticketsDeleted);
   for (const [key, value] of Object.entries(isRaw(tickets) ? tickets : {}))
@@ -69,6 +78,7 @@ export async function readBarterBalance(
       clientAdvances: (isRaw(advances) ? advances : {}) as Record<string, Raw[]>,
       clientCheques: {},
       tickets: ticketMap,
+      payables: alive(payables, tombstones(payablesDeleted)),
     },
     name,
     { saleId: id(query.saleId), ticketNo: id(query.ticket) },

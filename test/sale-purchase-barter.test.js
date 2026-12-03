@@ -105,6 +105,11 @@ test('rota da permuta: confere permissão e ignora compra e conta excluídas', a
     'erp/contasReceber': { CR1: { id: 'CR1', cli: 'rafa', nf: 'V1', forma: 'Permuta', valor: 400 }, CR2: { id: 'CR2', cli: 'RAFA', nf: 'V2', forma: 'Permuta', valor: 9999 } },
     'erp/contasReceberDeletedV2': { CR2: true },
     'erp/adtCli': null,
+    'erp/contasPagar': {
+      CPPO_T1: { id: 'CPPO_T1', ticket: 'T1', cred: 'RAFA', pagamentos: [{ valor: 100, permuta: true, forma: 'Permuta' }] },
+      CPPO_T2: { id: 'CPPO_T2', ticket: 'T2', cred: 'RAFA', pagamentos: [{ valor: 900, permuta: true, forma: 'Permuta' }] },
+    },
+    'erp/contasPagarDeleted': { CPPO_T2: true },
   };
   const db = { ref: (path) => ({ get: async () => ({ val: () => tree[path] ?? null }) }) };
   const user = { erpAccess: true, canPurchasing: true };
@@ -112,4 +117,27 @@ test('rota da permuta: confere permissão e ignora compra e conta excluídas', a
   assert.deepEqual([result.forPurchaseCents, result.forSaleCents, result.sales, result.purchases], [30000, 0, ['V1'], ['T1']]);
   await assert.rejects(readBarterBalance({ erpAccess: true }, { name: 'Rafa' }, { db }), { code: 'BARTER_BALANCE_REQUIRED' });
   await assert.rejects(readBarterBalance(user, { name: '  ' }, { db }), { code: 'INVALID_NAME' });
+});
+
+test('com as contas a pagar: permuta paga em Contas a Pagar conta, parcela mais pagamento não conta duas vezes', () => {
+  const base = {
+    sales: [], clientAdvances: {}, clientCheques: {},
+    receivables: [{ cli: 'lucas pereira', nf: 'V0019', forma: 'Permuta', valor: 13612.5, status: 'Recebido', vendaId: 'VD-19' }],
+    tickets: {
+      T1735: { ticket: 'T1735', fornecedor: 'LUCAS PEREIRA', totalGeral: 8786.45, saldoPagar: 0, descontoCompra: 13612.5, parcelas: [{ forma: '', valor: 8786.45 }] },
+      T1570: { ticket: 'T1570', fornecedor: 'BERTA', totalGeral: 18655, saldoPagar: 0, parcelas: [{ forma: 'Permuta', valor: 18655 }] },
+    },
+    payables: [
+      { id: 'CPPO_T1735', ticket: 'T1735', cred: 'LUCAS PEREIRA', pagamentos: [{ valor: 8786.45, banco: 'Itaú' }] },
+      { id: 'CPPO_T1570', ticket: 'T1570', cred: 'BERTA', pagamentos: [{ valor: 18655, permuta: true, forma: 'Permuta' }] },
+    ],
+  };
+  assert.equal(barterBalance(base, 'Lucas Pereira').forPurchaseCents, 1361250, 'compra com desconto em vez de permuta deixa a venda em permuta pendente');
+  const fixed = { ...base, payables: [...base.payables, { id: 'CP-AJUSTE-T1735', ticket: 'T1735', cred: 'LUCAS PEREIRA', pagamentos: [{ valor: 13612.5, permuta: true, banco: 'Permuta' }] }] };
+  assert.equal(barterBalance(fixed, 'LUCAS PEREIRA').forPurchaseCents, 0, 'pagando a diferença em permuta em Contas a Pagar, a pendência some');
+  assert.deepEqual(barterBalance(base, 'BERTA').purchases, ['T1570'], 'parcela Permuta e o pagamento dela contam uma vez só');
+  assert.equal(barterBalance(base, 'BERTA').forSaleCents, 1865500);
+  const undone = { ...base, payables: [{ id: 'CPPO_T1570', ticket: 'T1570', cred: 'BERTA', pagamentos: [] }] };
+  assert.equal(barterBalance(undone, 'BERTA').forSaleCents, 0, 'permuta desfeita em Contas a Pagar não conta');
+  assert.equal(barterBalance(base, 'BERTA', { ticketNo: 'T1570' }).forSaleCents, 0);
 });

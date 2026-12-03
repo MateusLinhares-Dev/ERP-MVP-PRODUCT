@@ -26,6 +26,7 @@ export interface SalesPort {
   markPaid(saleId: string): Promise<boolean>;
   reopen(saleId: string): Promise<boolean>;
   openLedger(client: string): void;
+  barterBalance?(client: string, saleId: string): Promise<{ forSaleCents: number; purchases: string[] }>;
   openReceivables(saleId: string): void;
   printSale(saleId: string): void;
   printList(title: string, html: string): void;

@@ -259,15 +259,49 @@ export interface BarterScope {
   ticketNo?: string;
 }
 
+export type BarterData = SalesData & { payables?: Raw[] };
+
+const listRows = (value: unknown): Raw[] =>
+  (Array.isArray(value) ? value : isRaw(value) ? Object.values(value) : []).filter(isRaw);
+
+function boughtFromPayables(data: BarterData, wanted: string, scope: BarterScope) {
+  const byNumber = new Map<string, Raw>();
+  for (const ticket of Object.values(data.tickets ?? {}))
+    if (isRaw(ticket) && text(ticket.ticket)) byNumber.set(text(ticket.ticket), ticket);
+  let cents = 0;
+  const refs: string[] = [];
+  for (const row of data.payables ?? []) {
+    if (!isRaw(row)) continue;
+    const ticketNo = text(row.ticket);
+    if (scope.ticketNo && ticketNo === scope.ticketNo) continue;
+    const ticket = ticketNo ? byNumber.get(ticketNo) : undefined;
+    const supplier = text(ticket?.fornecedor) || text(ticket?.fornecedorNome) || text(row.cred);
+    if (nameKey(supplier) !== wanted) continue;
+    const barter = listRows(row.pagamentos)
+      .filter((payment) => payment.permuta === true || text(payment.forma) === BARTER)
+      .reduce((sum, payment) => sum + toCents(amount(payment.valor)), 0);
+    if (barter > 0) {
+      cents += barter;
+      refs.push(ticketNo || text(row.id));
+    }
+  }
+  return { cents, refs };
+}
+
 const BARTER = 'Permuta';
 
-export function barterBalance(data: SalesData, name: string, scope: BarterScope = {}): BarterBalance {
+export function barterBalance(data: BarterData, name: string, scope: BarterScope = {}): BarterBalance {
   const wanted = nameKey(name);
   const empty: BarterBalance = { forSaleCents: 0, forPurchaseCents: 0, purchases: [], sales: [] };
   if (!wanted) return empty;
   let bought = 0;
   const purchases: string[] = [];
-  for (const ticket of Object.values(data.tickets ?? {})) {
+  if (data.payables) {
+    const fromPayables = boughtFromPayables(data, wanted, scope);
+    bought = fromPayables.cents;
+    purchases.push(...fromPayables.refs);
+  }
+  for (const ticket of data.payables ? [] : Object.values(data.tickets ?? {})) {
     if (!isRaw(ticket) || text(ticket.tipo) === 'venda') continue;
     if (scope.ticketNo && text(ticket.ticket) === scope.ticketNo) continue;
     if (nameKey(text(ticket.fornecedor) || text(ticket.fornecedorNome)) !== wanted) continue;

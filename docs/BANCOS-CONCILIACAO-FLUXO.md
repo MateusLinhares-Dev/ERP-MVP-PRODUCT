@@ -222,6 +222,14 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Permuta paga em Contas a Pagar entra no saldo de permuta; venda consulta o servidor (03/12/2026, v308)
+
+A v307 contava a permuta das compras só pelas parcelas "Permuta" da compra. A permuta paga direto em Contas a Pagar (baixa com "Permuta", v295) não aparece nas parcelas e ficava de fora. Na produção isso aparece no Lucas: a venda V0019 é Permuta (R$ 13.612,50), mas a compra T1735 foi fechada com **desconto** de R$ 13.612,50, e não com permuta. Pela v307, o Lucas "devia" R$ 13.612,50 em material.
+
+Agora o servidor (`readBarterBalance`) lê as contas a pagar e soma os pagamentos com `permuta: true` de cada conta, achando o fornecedor pela compra da conta (ou pelo `cred`). Isso cobre os dois caminhos sem contar duas vezes, porque a parcela Permuta da compra também gera esse pagamento (`settleBarterPayable`). Permuta desfeita em Contas a Pagar sai da conta, contas excluídas não entram, e na edição de uma compra a permuta dela mesma não conta. A venda passou a consultar o mesmo saldo no servidor (`port.barterBalance` → `_permutaSaldo`), em vez de calcular com as compras carregadas na tela.
+
+Dado a corrigir (cliente): T1735 do Lucas. Zerar o desconto (a compra está quitada, então a diferença vira uma conta em Contas a Pagar) e dar baixa nessa conta com "Permuta". Até lá, a ficha do Lucas mostra "Permuta pendente: R$ 13.612,50".
+
 ## Permuta nos dois sentidos: venda primeiro, material depois (03/12/2026, v307)
 
 Pedido da cliente: o Rafa vende material e o cliente fica de trazer outro material depois, para abater. Na compra seguinte dessa pessoa, o sistema deveria lembrar que ela deve aquele valor em material, e a ficha do cliente deveria mostrar a pendência. A v303 só cobria o caminho contrário (compra em permuta → venda).
