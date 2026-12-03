@@ -222,6 +222,19 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Almoxarifado: releitura no meio da saída devolvia a quantidade velha (03/12/2026, v305)
+
+**Produção, SPRAY PRETO, 03/12 07:16:** a saída de 2 passou pela transação nova (39 → 37, com `itemId`), mas a nuvem voltou a 39 logo depois. Causa, um erro da v302: `_alxQtdNaNuvem` guardava o item antes de esperar (`__erpSalvarAgora` e a transação). Depois de cada gravação, a sincronização agenda uma releitura completa (`_fbAgendarSyncCompletoDeferido`), que troca os itens da lista por cópias novas da nuvem. Quando essa releitura terminava no meio da saída, a quantidade nova ia para o item antigo, já fora da lista, e era ele que ficava marcado como enviado. A cópia da lista, ainda com 39, ficava diferente do marcado e era regravada. No simulador, forçando a releitura durante a transação, a nuvem ia a 37 e voltava a 39 em segundos.
+
+**Agora:**
+- a quantidade da transação vai para o item que está na lista naquele momento, achado pelo código, e é esse item que fica marcado como enviado;
+- excluir movimento, editar retirada e editar entrega de EPI acham de novo, pelo código, o movimento e a entrega depois da espera;
+- a edição do item acha o item pelo código se a lista foi relida, em vez de recusar.
+
+Simulador: saída e exclusão com releitura forçada no meio, e os cenários de dois computadores da v302. Teste: `test/almoxarifado-stock-atomic.test.js`.
+
+Dado para a cliente contar: SPRAY PRETO mostra 39. Pelas saídas lançadas seria 37, e 33 se a saída de 4 de 23/11 saiu mesmo.
+
 ## Compra com meio centavo não salvava; permuta da compra na venda; débito avulso na ficha do cliente (02/12/2026, v303)
 
 **"Valor financeiro inválido" ao editar compra (T2214 GILBERTO ZIMMER, T1954 GAUCHO).** A tela gravava o total de cada item sem arredondar (`total: quantidade*preço`): 2.242,5 kg × R$ 17,15 = R$ 38.458,875. Ao criar, o servidor arredondava só o total da compra e guardava os itens como vieram. Depois, a edição conferia os itens já gravados com a regra de no máximo duas casas (`cash`) e recusava qualquer alteração na compra. Agora:

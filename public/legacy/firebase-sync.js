@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-03-0900-v304-permuta-desfeita-nao-aparece-na-venda';
+  const _APP_BUILD = '2026-12-03-1000-v305-almoxarifado-releitura-nao-desfaz-saida';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
