@@ -222,6 +222,25 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Cadastro de funcionários entre dois computadores (04/12/2026, v310)
+
+O cadastro de funcionários (`erp/funcEdit`) era gravado inteiro a cada alteração. Enquanto alguém tem uma janela aberta, a tela não recebe as mudanças de outro computador. Por isso dava para perder edições:
+1. O computador A muda o PIX de um funcionário e salva.
+2. O computador B, com a edição de outro funcionário aberta, salva depois.
+3. A gravação de B leva a lista velha, e o PIX volta ao antigo na nuvem.
+
+O computador A continuava mostrando o PIX novo, porque a junção ao reler escolhia o registro mais novo só na tela dele e não reenviava. Os outros computadores viam o antigo. Funcionário excluído também voltava: a junção ao reler apagava a lista local de exclusões e devolvia o funcionário para a nuvem. Os dois casos foram reproduzidos no simulador com o código publicado na v309.
+
+Agora:
+- **Gravação:** a lista vai por transação. Só os funcionários alterados neste computador são gravados sobre o que está na nuvem. Se a nuvem tem versão mais nova (`_upd` maior), ela é mantida. O resto da gravação segue mesmo se a lista de funcionários falhar, e o erro aparece para tentar de novo.
+- **Exclusão:** grava a marca `erp/funcEditDel/<matrícula>` com a hora. Ao reler, o funcionário marcado não volta, a não ser que tenha sido editado depois da exclusão.
+- **Ao reler:** em empate, vale a versão da nuvem. O computador só reenvia quando tem edição mais nova que a da nuvem ou um cadastro que a nuvem não tem.
+- **Hora da alteração:** salvar datas do contrato e enviar, excluir ou renomear documento passam a marcar `_upd` no funcionário.
+- **Editar:** a edição acha o funcionário pela matrícula, não pela posição na lista.
+- **Aviso aos outros computadores:** quando só a lista de funcionários mudou, o `_ts` é gravado do mesmo jeito.
+
+Computador que ainda não recarregou a página continua gravando a lista inteira até recarregar. Teste: `test/employee-list-lost-update.test.js`.
+
 ## Número de venda repetido (04/12/2026, v309)
 
 O escritório passou a digitar o número da nota no número da venda ("venda nf 7358", "complementar nf 7269"). O servidor aceitava qualquer número digitado sem ver se já existia. Adiantamentos e cheques usados numa venda são ligados pelo número dela (`usos[].venda`, `vinculo`). Com duas vendas de mesmo número, excluir uma delas devolvia os abatimentos das duas. Na produção ainda não há número repetido.

@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-04-0900-v309-numero-de-venda-repetido';
+  const _APP_BUILD = '2026-12-04-1100-v310-cadastro-de-funcionarios-entre-computadores';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
@@ -876,14 +876,18 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }catch(e){}
   }
 
-  async function _enviarDadosEmLotes(dados, limiteBytes){
+  async function _enviarDadosEmLotes(dados, limiteBytes, avisarOutros){
+    const _tsAviso=dados&&dados._ts;
     dados = _fbFiltrarJaEnviado(dados);
     dados = _fbLimparUndefined(await _rtdbFiltrarGravacao(dados));
     const separados=_fbSepararChavesInvalidas(dados);
     dados=separados.validos;
     const rejeitadas=separados.invalidas.slice();
     if(Object.keys(dados).every(function(key){return key==='_ts'||key==='_user';})){
-      if(window._fbTsPendentesProprios)window._fbTsPendentesProprios.delete(dados._ts);
+      if(avisarOutros===true && _tsAviso!==undefined){
+        const claimsAviso=await _rtdbClaimsAtuais();
+        await _enviarMapaErp({_ts:_tsAviso,_user:String(claimsAviso.erpUser||'')});
+      } else if(window._fbTsPendentesProprios)window._fbTsPendentesProprios.delete(dados._ts);
       await _fbTratarRejeitadas(rejeitadas);
       return;
     }
@@ -956,6 +960,35 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     _fbTimer = setTimeout(_fbSalvarAgora, 800);
   }
   function fbSalvarImediato(){ clearTimeout(_fbTimer); _fbSalvarAgora(); }
+
+  async function _funcEditGravarNaNuvem(locais){
+    if(typeof _funcEditAplicar!=='function') return;
+    const marcas=_funcEditExcluidosLocais();
+    if(!Array.isArray(locais) && !Object.keys(marcas).length) return;
+    const claims=await _rtdbClaimsAtuais();
+    if(!_rtdbPodeAcessar('funcEdit','write',claims)) return;
+    if(!Array.isArray(locais)){ try{ locais=JSON.parse(localStorage.getItem('mm_funcionarios_edit')||'[]'); }catch(e){ locais=[]; } }
+    const base=_funcEditBase;
+    const ref=window._fbDB.ref('erp/funcEdit');
+    let resultado;
+    if(typeof window.__erpRunTransaction==='function'){
+      resultado=await window.__erpRunTransaction(ref, function(atual){ return _funcEditAplicar(atual, locais, base, marcas); });
+      if(!resultado || !resultado.committed) throw new Error('O cadastro de funcionários não foi gravado. Tente de novo.');
+    } else {
+      await ref.set(_funcEditAplicar(null, locais, null, marcas));
+    }
+    try{
+      const gravado=resultado && resultado.snapshot && typeof resultado.snapshot.val==='function' ? resultado.snapshot.val() : null;
+      if(gravado) _funcEditBase=_funcEditMapa(gravado);
+    }catch(e){}
+    const tombstones={};
+    Object.keys(marcas).forEach(function(k){ if(!/[.#$\/\[\]]/.test(k)) tombstones[k]=marcas[k]; });
+    if(Object.keys(tombstones).length && _rtdbPodeAcessar('funcEditDel','write',claims)){
+      await window._fbDB.ref('erp/funcEditDel').update(tombstones);
+    }
+    _funcEditLimparExcluidos(marcas);
+    return true;
+  }
 
   async function _fbSalvarAgora(){
     if(_fbSalvamentoEmAndamento){
@@ -1115,6 +1148,8 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
 
       delete dados.users;
       delete dados.usersDeleted;
+      let _funcEditParaEnviar=null;
+      if('funcEdit' in dados){ _funcEditParaEnviar=dados.funcEdit; delete dados.funcEdit; }
 
       if(!window.__ERP_BANKS_CLOUD_READY__) delete dados.bancosDeleted;
       delete dados.fcSaldoIniDeleted;
@@ -1183,7 +1218,8 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
       window._fbUltimoTs = dados._ts;
       if(!window._fbTsPendentesProprios) window._fbTsPendentesProprios = new Set();
       window._fbTsPendentesProprios.add(dados._ts);
-      return _enviarDadosEmLotes(dados, 150*1024)
+      return _funcEditGravarNaNuvem(_funcEditParaEnviar)
+        .then((gravouFunc)=>_enviarDadosEmLotes(dados, 150*1024, gravouFunc===true), (erroFunc)=>_enviarDadosEmLotes(dados, 150*1024).then(()=>{ throw erroFunc; }))
         .then(()=>{
           _fbSetStatus('ok'); _fbSaveRetries=0;
           const _semMudancaNova=_fbChangeVersion===_versaoSalvar;
@@ -1611,9 +1647,8 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
               try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(_mrgFE)); }catch(e){ console.warn('funcEdit localStorage cheio'); }
               try{ document.dispatchEvent(new CustomEvent('erp:alert-source-changed',{detail:{source:'funcionarios'}})); }catch(e){}
               try{ if(typeof renderTbFuncionarios==='function')renderTbFuncionarios(); }catch(e){console.warn('Falha ao atualizar RH',e);}
-              var _remLen = Array.isArray(d.funcEdit)?d.funcEdit.length:0;
-              if(_mrgFE.length > _remLen){
-
+              try{ _funcEditBase=_funcEditMapa(d.funcEdit); }catch(e){}
+              if(_funcEditLista(d.funcEdit).length && _funcEditDifere(_mrgFE, d.funcEdit)){
                 try{ _funcEditSnapJSON=null; }catch(e){}
                 try{ if(typeof fbSalvar==='function') fbSalvar(); }catch(e){}
               } else {
@@ -2029,8 +2064,8 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
                 try{ document.dispatchEvent(new CustomEvent('erp:alert-source-changed',{detail:{source:'funcionarios'}})); }catch(e){}
                 try{ if(typeof renderTbFuncionarios==='function')renderTbFuncionarios(); }catch(e){console.warn('Falha ao atualizar RH',e);}
               }
-              var _remLen2 = Array.isArray(d.funcEdit)?d.funcEdit.length:0;
-              if(_mrgFE2.length > _remLen2){
+              try{ _funcEditBase=_funcEditMapa(d.funcEdit); }catch(e){}
+              if(_funcEditLista(d.funcEdit).length && _funcEditDifere(_mrgFE2, d.funcEdit)){
                 try{ _funcEditSnapJSON=null; }catch(e){}
                 try{ if(typeof fbSalvar==='function') fbSalvar(); }catch(e){}
               } else {

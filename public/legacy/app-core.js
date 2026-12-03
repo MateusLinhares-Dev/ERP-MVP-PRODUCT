@@ -201,27 +201,91 @@ function _funcEditAtualizarSnapshot(){
   try{ _funcEditSnapJSON = localStorage.getItem('mm_funcionarios_edit') || JSON.stringify(typeof FUNCIONARIOS!=='undefined'?FUNCIONARIOS:[]); }catch(e){ _funcEditSnapJSON = null; }
 }
 
+let _funcEditBase = null;
+function _funcEditChave(f){ return f&&f.mat?String(f.mat).toUpperCase():''; }
+function _funcEditLista(v){
+  if(Array.isArray(v)) return v.filter(Boolean);
+  return v&&typeof v==='object'?Object.values(v).filter(Boolean):[];
+}
+function _funcEditMapa(v){
+  var mapa={};
+  _funcEditLista(v).forEach(function(f){ var k=_funcEditChave(f); if(k&&mapa[k]===undefined) mapa[k]=JSON.stringify(f); });
+  return mapa;
+}
+function _funcEditMarcas(v){
+  var marcas={};
+  if(!v||typeof v!=='object'||Array.isArray(v)) return marcas;
+  Object.keys(v).forEach(function(k){ var ts=Number(v[k])||0; if(k&&ts>0) marcas[String(k).toUpperCase()]=ts; });
+  return marcas;
+}
+function _funcEditExcluidosLocais(){
+  try{ return _funcEditMarcas(JSON.parse(localStorage.getItem('mm_funcedit_del')||'{}')); }catch(e){ return {}; }
+}
+function _funcEditMarcarExcluido(mat){
+  var k=String(mat||'').toUpperCase(); if(!k) return;
+  var marcas=_funcEditExcluidosLocais(); marcas[k]=Date.now();
+  try{ localStorage.setItem('mm_funcedit_del', JSON.stringify(marcas)); }catch(e){}
+}
+function _funcEditLimparExcluidos(enviados){
+  var marcas=_funcEditExcluidosLocais();
+  Object.keys(enviados||{}).forEach(function(k){ if(marcas[k]===enviados[k]) delete marcas[k]; });
+  try{
+    if(Object.keys(marcas).length) localStorage.setItem('mm_funcedit_del', JSON.stringify(marcas));
+    else localStorage.removeItem('mm_funcedit_del');
+  }catch(e){}
+}
+function _funcEditApagado(f, marcas){
+  var ts=Number((marcas||{})[_funcEditChave(f)])||0;
+  return ts>0 && (Number(f&&f._upd)||0)<=ts;
+}
+function _funcEditDifere(lista, remoto){
+  var nuvem=_funcEditMapa(remoto);
+  return _funcEditLista(lista).some(function(f){ var k=_funcEditChave(f); return k && nuvem[k]!==JSON.stringify(f); });
+}
+function _funcEditAplicar(atual, locais, base, marcas){
+  var lista=_funcEditLista(atual).slice();
+  var pos={};
+  lista.forEach(function(f,i){ var k=_funcEditChave(f); if(k&&pos[k]===undefined) pos[k]=i; });
+  _funcEditLista(locais).forEach(function(f){
+    var k=_funcEditChave(f);
+    if(!k||_funcEditApagado(f,marcas)) return;
+    if(base&&base[k]===JSON.stringify(f)) return;
+    var i=pos[k];
+    if(i===undefined){
+      if(base&&base[k]!==undefined) return;
+      pos[k]=lista.length; lista.push(f); return;
+    }
+    if((Number(lista[i]._upd)||0)>(Number(f._upd)||0)) return;
+    lista[i]=f;
+  });
+  return lista.filter(function(f){ return !_funcEditApagado(f,marcas); });
+}
+
 function _mesclarFuncEdit(remoto, remotoDel){
   try{
     var local=[];
     try{ local = JSON.parse(localStorage.getItem('mm_funcionarios_edit')||'null'); }catch(e){ local=null; }
     if(!Array.isArray(local)) local = (typeof FUNCIONARIOS!=='undefined'?FUNCIONARIOS.slice():[]);
-    var rem = Array.isArray(remoto)?remoto.filter(Boolean)
-            : (remoto && typeof remoto==='object' ? Object.values(remoto).filter(Boolean) : []);
+    var rem = _funcEditLista(remoto);
     if(!rem.length && !local.length) return null;
-
-    try{ localStorage.removeItem('mm_funcedit_del'); }catch(e){}
+    var marcas=Object.assign({}, _funcEditMarcas(remotoDel));
+    var locais=_funcEditExcluidosLocais();
+    Object.keys(locais).forEach(function(k){ marcas[k]=Math.max(Number(marcas[k])||0, locais[k]); });
     function pontos(f){ if(!f) return -1; var p=0; if(Number(f.sal||0)>0) p+=1000; p+=Object.keys(f).length; return p; }
-    function ganha(novo, atual){
-      if(!atual) return true;
-      var nu=Number(novo&&novo._upd)||0, au=Number(atual&&atual._upd)||0;
-      if(nu!==au) return nu>au;           
-      return pontos(novo)>pontos(atual); 
-    }
     var mapa={};
-    function add(f){ if(!f||!f.mat) return; var k=String(f.mat).toUpperCase(); if(ganha(f, mapa[k])) mapa[k]=f; }
-    local.forEach(add); rem.forEach(add);
-    return Object.keys(mapa).map(function(k){ return mapa[k]; });
+    rem.forEach(function(f){
+      var k=_funcEditChave(f); if(!k) return;
+      var atual=mapa[k];
+      if(!atual || (Number(f._upd)||0)>(Number(atual._upd)||0)) mapa[k]=f;
+    });
+    local.forEach(function(f){
+      var k=_funcEditChave(f); if(!k) return;
+      var atual=mapa[k];
+      if(!atual){ mapa[k]=f; return; }
+      var nu=Number(f._upd)||0, au=Number(atual._upd)||0;
+      if(nu>au || (nu===au && pontos(f)>pontos(atual))) mapa[k]=f;
+    });
+    return Object.keys(mapa).map(function(k){ return mapa[k]; }).filter(function(f){ return !_funcEditApagado(f,marcas); });
   }catch(e){ return null; }
 }
 
@@ -12817,11 +12881,7 @@ function excluirFuncionario(mat){
   if(!confirm('Excluir permanentemente o funcionário '+f.nome+'?\nSugestão: use ⏸️ Inativar para manter o histórico.')) return;
   const idx=FUNCIONARIOS.findIndex(x=>x.mat===mat);
   FUNCIONARIOS.splice(idx,1);
-  try{
-    const _fd=JSON.parse(localStorage.getItem('mm_funcedit_del')||'[]');
-    if(_fd.indexOf(String(mat).toUpperCase())<0) _fd.push(String(mat).toUpperCase());
-    localStorage.setItem('mm_funcedit_del', JSON.stringify(_fd));
-  }catch(e){}
+  _funcEditMarcarExcluido(mat);
   localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS));
   try{fbSalvar();}catch(e){}
   renderTbFuncionarios();
@@ -13196,6 +13256,7 @@ function editFuncionario(mat){
   body.innerHTML=
     '<h3>✏️ Editar Funcionário</h3>'+
     '<input type="hidden" id="efn-idx" value="'+idx+'">'+
+    '<input type="hidden" id="efn-mat" value="'+esc(f.mat)+'">'+
     '<div class="fg"><label>Matrícula</label><input value="'+esc(f.mat)+'" readonly style="background:#f5f5f5;color:#888"></div>'+
     '<div class="fg"><label>Nome Completo</label><input id="efn-nome" class="mask-upper" value="'+esc(f.nome)+'"></div>'+
     '<div class="fg"><label>CPF</label><input id="efn-cpf" class="mask-cpf" value="'+esc(f.cpf)+'"></div>'+
@@ -13293,7 +13354,8 @@ function _nfuCalcExp(){
 
 function salvarEditFuncionario(){
   const idx=parseInt(document.getElementById('efn-idx').value);
-  const f=FUNCIONARIOS[idx];
+  const matEdit=document.getElementById('efn-mat')?.value||'';
+  const f=matEdit?FUNCIONARIOS.find(x=>x&&x.mat===matEdit):FUNCIONARIOS[idx];
   if(!f) return;
   const empresa=(document.getElementById('efn-emp')?.value||'').trim();
   if(!empresa){ showToast('Selecione a empresa do funcionário','error'); return; }
@@ -13406,6 +13468,7 @@ function fdSalvarContrato(mat){
   const adm=document.getElementById('fd-adm'); if(adm) f.admissao=adm.value||'';
   const term=document.getElementById('fd-term'); if(term) f.fimExperiencia=term.value||'';
   const dias=document.getElementById('fd-termdias'); if(dias){ const n=parseInt(dias.value); f.expAvisarDias=isNaN(n)?7:n; }
+  f._upd=Date.now();
   try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(e){}
   try{ fbSalvar(); }catch(e){}
   showToast('Datas do contrato salvas.','success',2500);
@@ -13439,6 +13502,7 @@ async function fdAdicionarDoc(mat){
         const atual=FUNCIONARIOS.find(function(x){ return x&&x.mat===mat; })||f;
         if(!Array.isArray(atual.docs)) atual.docs=[];
         atual.docs.push({ id:docId, nomeArq:nomeArq, categoria:cat, data:data, mimeType:mime, _nuvem:true });
+        atual._upd=Date.now();
         try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(ex){}
         try{ fbSalvar(); }catch(ex){}
         if(statusEl) statusEl.textContent='';
@@ -13527,6 +13591,7 @@ function fdExcluir(mat,idx){
   const d=f.docs[idx];
   if(!confirm('Excluir o documento "'+d.nomeArq+'"?')) return;
   f.docs.splice(idx,1);
+  f._upd=Date.now();
   try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(e){}
   try{fbSalvar();}catch(e){}
   try{ if(window._fbDB && d.id) window._fbDB.ref('erp/funcDocs/'+mat+'/'+d.id).remove(); }catch(e){}
@@ -13543,6 +13608,7 @@ function fdRenomear(mat,idx){
   const nome=novo.trim();
   if(!nome) return;
   d.nomeArq=nome;
+  f._upd=Date.now();
   try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(e){}
   try{ fbSalvar(); }catch(e){}
   funcDocsModal(mat);
@@ -13559,7 +13625,7 @@ function _migrarDocsFuncParaNuvem(cb){
         const id=d.id||('fd_'+Date.now()+'_'+Math.floor(Math.random()*100000)); d.id=id;
         const b64=d.base64;
         window._fbDB.ref('erp/funcDocs/'+f.mat+'/'+id).set(b64)
-          .then(function(){ delete d.base64; d._nuvem=true; mudou=true; })
+          .then(function(){ delete d.base64; d._nuvem=true; f._upd=Date.now(); mudou=true; })
           .catch(function(){})
           .finally(function(){ pend--; if(pend===0){ if(mudou){ try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(e){} try{ fbSalvar(); }catch(e){} } cb&&cb(mudou); } });
       }
