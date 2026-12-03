@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-04-1100-v310-cadastro-de-funcionarios-entre-computadores';
+  const _APP_BUILD = '2026-12-04-1300-v311-corrigir-cheques-limite-e-tipo';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

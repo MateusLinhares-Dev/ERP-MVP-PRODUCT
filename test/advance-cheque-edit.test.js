@@ -157,3 +157,70 @@ test('"De quem veio?": trocar só a empresa do adiantamento grava no servidor e 
   const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
   assert.match(core, /await _adtCommitTransacional\(\{action:'company',fornCod,adtCod,empresa\}\);/);
 });
+
+test('lançado como Cheque, mas era de terceiro: troca o tipo mesmo já usado em compra, e compensar não tira do banco', async () => {
+  srv.reset(baseData());
+  const { advance } = await create('F1', [{ b: 'cheque terceiros', n: '850230', v: 4625, cli: 'farpex' }, { b: 'cheque terceiros', n: '29', v: 2165, cli: 'farpex' }]);
+  const list = await viaSdk('erp/adiantamentos/F1');
+  const index = list.findIndex((a) => a.cod === advance.cod);
+  await db.ref('erp/adiantamentos/F1/' + index).update({ valor: 2790, valorOriginal: 6790, valorCompensado: 4000 });
+  const before = await advanceOf('F1', advance.cod);
+  const { chequeAutoDebit } = await import('../server/modules/banking/domain/bank-ledger-rules.js');
+  assert.equal(chequeAutoDebit(await viaSdk('erp/chequesControle/' + before.chequeIds[0]), await viaSdk('erp/adiantamentos/F1')), true);
+  const change = async (forma, rows) => mod.changeAdvance(identity, { action: 'cheques', operationId: randomUUID(), fornCod: 'F1', adtCod: advance.cod, expected: await advanceOf('F1', advance.cod), cheques: rows, forma }, { db });
+  const rows = await rowsOf(before);
+  await assert.rejects(change('Dinheiro', rows), { code: 'INVALID_PAYMENT_METHOD' });
+  await change('Cheque de Terceiro', rows);
+  const stored = await advanceOf('F1', advance.cod);
+  assert.equal(stored.forma, 'Cheque de Terceiro');
+  assert.equal(stored.valor, 2790);
+  const cheques = await chequesOf(stored);
+  assert.deepEqual(cheques.map((c) => [c.tipoCheque, c.n, c.v, c.s]), [['Cheque de Terceiro', '850230', 4625, 'A'], ['Cheque de Terceiro', '29', 2165, 'A']]);
+  assert.equal(chequeAutoDebit(cheques[0], await viaSdk('erp/adiantamentos/F1')), false);
+  const again = await rowsOf(stored);
+  again[1].cli = '';
+  await assert.rejects(change('Cheque de Terceiro', again), { code: 'CHEQUE_DRAWER_REQUIRED' });
+  assert.deepEqual(locks(), []);
+});
+
+test('troca de tipo é recusada se algum cheque já foi compensado', async () => {
+  srv.reset(baseData());
+  const { advance } = await create('F1', [{ b: 'caixa', n: '4029', v: 4672.65, cli: 'farpex' }, { b: 'caixa', n: '21', v: 532.92, cli: 'farpex' }]);
+  const before = await advanceOf('F1', advance.cod);
+  await db.ref('erp/chequesControle/' + before.chequeIds[0]).update({ s: 'C', cd: '01/12/2026' });
+  const rows = await rowsOf(before);
+  await assert.rejects(
+    mod.changeAdvance(identity, { action: 'cheques', operationId: randomUUID(), fornCod: 'F1', adtCod: advance.cod, expected: before, cheques: rows, forma: 'Cheque de Terceiro' }, { db }),
+    { code: 'CHEQUE_ALREADY_CLEARED' },
+  );
+  assert.equal((await advanceOf('F1', advance.cod)).forma, 'Cheque');
+  rows[1].n = '22';
+  await mod.changeAdvance(identity, { action: 'cheques', operationId: randomUUID(), fornCod: 'F1', adtCod: advance.cod, expected: before, cheques: rows, forma: 'Cheque' }, { db });
+  assert.equal((await chequesOf(await advanceOf('F1', advance.cod)))[1].n, '22');
+});
+
+test('correção com muitos cheques cabe no envio: a tela manda só os campos conferidos e o limite é o mesmo do lançamento', async () => {
+  const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
+  const { runInNewContext } = await import('node:vm');
+  const start = core.indexOf("const _ADT_CAMPOS_CONFERIDOS=");
+  const end = core.indexOf('window._adtCommitTransacional=', start);
+  const ctx = {};
+  runInNewContext(core.slice(start, end) + '\nthis.compacto=_adtPedidoCompacto;', ctx);
+  const chequeIds = Array.from({ length: 60 }, (_, i) => 'CCCHEQUETE' + (850000 + i) + '-0123456789ab-' + i.toString(36));
+  const expected = { cod: 'ADTMWKNSY9S7B746EA9', valor: 29265.84, data: '17/11/2026', forma: 'Cheque', status: 'Quitado', ticket: '', empresa: '', obs: '', bancoCod: '', movBancoId: '',
+    valorOriginal: 103916.57, valorCompensado: 103916.57, chequeIds, chequeFingerprints: Object.fromEntries(chequeIds.map((id) => [id, 'f'.repeat(64)])) };
+  const cheques = chequeIds.map((id, i) => ({ id, b: 'cheque terceiros', n: String(850000 + i), v: 1234.56, d: '2026-11-17', venc: '2026-12-17', cli: 'farpex' }));
+  const payload = { action: 'cheques', fornCod: 'F619', adtCod: expected.cod, expected, cheques, forma: 'Cheque de Terceiro' };
+  assert.ok(JSON.stringify(payload).length > 8192);
+  const sent = JSON.parse(JSON.stringify(ctx.compacto(payload)));
+  assert.deepEqual(Object.keys(sent.expected).sort(), ['bancoCod', 'cod', 'data', 'empresa', 'forma', 'movBancoId', 'obs', 'status', 'ticket', 'valor']);
+  assert.equal(sent.cheques.length, 60);
+  assert.equal(sent.forma, 'Cheque de Terceiro');
+  assert.ok(JSON.stringify(sent).length < 65536);
+  assert.equal(payload.expected.chequeIds.length, 60);
+  const api = readFileSync(new URL('../api/finance/advance-change.ts', import.meta.url), 'utf8');
+  assert.match(api, /maxBodyBytes: 65536/);
+  assert.match(core, /body:JSON\.stringify\(\{\.\.\._adtPedidoCompacto\(payload\),operationId:id\}\)/);
+  assert.match(core, /await _adtCommitTransacional\(\{action:'cheques',fornCod,adtCod,expected:a,cheques:rows,forma\},button\);/);
+  assert.match(core, /<select id="ea-chq-forma"/);
+});

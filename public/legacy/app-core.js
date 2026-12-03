@@ -5560,7 +5560,8 @@ async function editarChequesAdiantamento(fornCod, adtCod){
   catch(e){ body.innerHTML='<h3>✏️ Corrigir cheques</h3><p>Não foi possível carregar os cheques: '+esc(e.message||'')+'</p><div class="modal-ft"><button class="btn-cancel" onclick="cm()">Fechar</button></div>'; return; }
   if(cheques.some(c=>!c)){ body.innerHTML='<h3>✏️ Corrigir cheques</h3><p>Algum cheque deste adiantamento não foi encontrado em Cheques a compensar. Peça ajuda ao suporte antes de alterar.</p><div class="modal-ft"><button class="btn-cancel" onclick="cm()">Fechar</button></div>'; return; }
   const usado=Number(a.valorCompensado||0)>0||String(a.status||'Pendente')!=='Pendente'||(ADT_POR_FORN[fornCod]||[]).some(x=>x&&x.adiantamentoOrigem===adtCod);
-  const terceiro=a.forma==='Cheque de Terceiro';
+  let terceiro=a.forma==='Cheque de Terceiro';
+  const algumCompensado=cheques.some(c=>c&&c.s==='C');
   const iso=d=>/^\d{2}\/\d{2}\/\d{4}$/.test(String(d||''))?String(d).split('/').reverse().join('-'):'';
   const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
   const nomeForn=(FORNECEDORES.find(f=>f.cod===fornCod)||{}).nome||fornCod;
@@ -5581,8 +5582,12 @@ async function editarChequesAdiantamento(fornCod, adtCod){
   body.style.maxWidth='min(1040px,calc(100vw - 32px))';
   body.style.width='100%';
   body.innerHTML='<h3>✏️ Corrigir cheques — '+esc(nomeForn)+'</h3>'+
+    '<div class="fg" style="max-width:420px;margin:6px 0"><label>Tipo do cheque</label><select id="ea-chq-forma"'+(algumCompensado?' disabled title="Há cheque compensado. Reabra em Cheques a compensar para trocar o tipo."':'')+'>'+
+      '<option value="Cheque"'+(terceiro?'':' selected')+'>Cheque da empresa (sai do nosso banco ao compensar)</option>'+
+      '<option value="Cheque de Terceiro"'+(terceiro?' selected':'')+'>Cheque de terceiro (repasse; não mexe no nosso banco)</option>'+
+    '</select></div>'+
     '<p style="font-size:.82rem;color:#555;margin:4px 0 10px">Adiantamento '+esc(adtCod)+' · '+esc(a.data||'')+' · '+esc(a.forma)+'. '+
-    (usado?'Este adiantamento já foi usado em compra: dá para corrigir banco, número, datas e emitente, mas não valores.':'O valor do adiantamento passa a ser a soma dos cheques.')+'</p>'+
+    (usado?'Este adiantamento já foi usado em compra: dá para corrigir tipo, banco, número, datas e emitente, mas não valores.':'O valor do adiantamento passa a ser a soma dos cheques.')+'</p>'+
     '<datalist id="ea-chq-bancos">'+_cfgChequeBankNames().map(b=>'<option value="'+esc(b)+'">').join('')+'</datalist>'+
     '<div style="overflow-x:auto"><table class="erp-cheque-edit" style="width:100%;min-width:860px;font-size:.84rem;border-collapse:collapse;table-layout:fixed">'+
     '<colgroup><col style="width:17%"><col style="width:12%"><col style="width:14%"><col style="width:17%"><col style="width:17%"><col style="width:17%"><col style="width:6%"></colgroup>'+
@@ -5592,6 +5597,11 @@ async function editarChequesAdiantamento(fornCod, adtCod){
     '<p id="ea-chq-total" style="font-weight:700;margin:10px 0 0"></p>'+
     '<div class="modal-ft"><button class="btn-cancel" onclick="cm()">Cancelar</button><button class="btn-save" id="ea-chq-save">💾 Salvar cheques</button></div>';
   const tbody=body.querySelector('#ea-chq-rows');
+  const formaEl=body.querySelector('#ea-chq-forma');
+  formaEl?.addEventListener('change',()=>{
+    terceiro=formaEl.value==='Cheque de Terceiro';
+    tbody.querySelectorAll('input[data-f="cli"]').forEach(i=>{ i.placeholder=terceiro?'Obrigatório':'Opcional'; });
+  });
   const total=()=>{ const t=[...tbody.querySelectorAll('input[data-f="v"]')].reduce((s,i)=>s+(Number(i.value)||0),0); body.querySelector('#ea-chq-total').textContent='Total: R$ '+fmt(t)+(usado?'':' (valor atual do adiantamento: R$ '+fmt(a.valor)+')'); };
   tbody.addEventListener('input',total);
   tbody.addEventListener('click',e=>{ const b=e.target.closest('button[data-remove]'); if(b){ b.closest('tr').remove(); total(); } });
@@ -5607,8 +5617,9 @@ async function editarChequesAdiantamento(fornCod, adtCod){
     const ruim=rows.findIndex(r=>!r.b||!/^[a-zA-Z0-9_-]{1,40}$/.test(r.n)||!(r.v>0)||!r.d||(terceiro&&!r.cli));
     if(ruim>=0){ showToast('Confira a linha '+(ruim+1)+': banco, número (só letras e números), valor, emissão'+(terceiro?' e emitente':'')+'.','error',7000); return; }
     try{
-      await _adtCommitTransacional({action:'cheques',fornCod,adtCod,expected:a,cheques:rows},button);
-      try{ registrarHistorico('Adiantamento','Cheques corrigidos',nomeForn+' '+adtCod+' — '+rows.length+' cheque(s)',a,{fornCod,cod:adtCod}); }catch(e){}
+      const forma=formaEl?.value||a.forma;
+      await _adtCommitTransacional({action:'cheques',fornCod,adtCod,expected:a,cheques:rows,forma},button);
+      try{ registrarHistorico('Adiantamento','Cheques corrigidos',nomeForn+' '+adtCod+' — '+rows.length+' cheque(s)'+(forma!==a.forma?' — tipo: '+a.forma+' → '+forma:''),a,{fornCod,cod:adtCod}); }catch(e){}
       cm();
       showToast('Cheques corrigidos e gravados no Firebase.','success');
     }catch(error){ showToast('Não foi possível corrigir: '+error.message,'error',9000); }
@@ -5690,7 +5701,7 @@ async function _adtCommitTransacional(payload,button){
         response=await fetch('/api/finance/advance-change',{
           method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-          body:JSON.stringify({...payload,operationId:id})
+          body:JSON.stringify({..._adtPedidoCompacto(payload),operationId:id})
         });
         result=await response.json().catch(()=>({}));
       }catch(error){networkError=error;response=null;result={};}
@@ -5728,6 +5739,17 @@ async function _adtCommitTransacional(payload,button){
     try{renderAdiantamentos();renderFluxo();renderDashboard();}catch(e){console.warn('Financeiro confirmado, atualização visual pendente',e);}
     return result;
   }finally{if(button)button.disabled=false;}
+}
+const _ADT_CAMPOS_CONFERIDOS=['cod','valor','data','forma','bancoCod','movBancoId','status','ticket','empresa','obs'];
+function _adtPedidoCompacto(payload){
+  const pedido={...payload};
+  const e=pedido.expected;
+  if(e&&typeof e==='object'&&!Array.isArray(e)){
+    const conferir={};
+    _ADT_CAMPOS_CONFERIDOS.forEach(k=>{ if(e[k]!==undefined) conferir[k]=e[k]; });
+    pedido.expected=conferir;
+  }
+  return pedido;
 }
 window._adtCommitTransacional=_adtCommitTransacional;
 
