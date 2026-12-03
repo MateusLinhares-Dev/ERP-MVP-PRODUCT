@@ -1313,10 +1313,15 @@ async function editAdvanceCheques(
         'ADVANCE_CHANGED',
         'O adiantamento foi alterado por outra sessão. Atualize antes de salvar.',
       );
-    const forma = String(previous.forma || '');
+    const previousForm = String(previous.forma || '');
     const linked = Array.isArray(previous.chequeIds) ? previous.chequeIds.map(pathKey) : [];
-    if (!CHEQUE_FORMS.includes(forma) || !linked.length)
+    if (!CHEQUE_FORMS.includes(previousForm) || !linked.length)
       failure(409, 'NOT_CHEQUE_ADVANCE', 'Este adiantamento não tem cheques cadastrados pelo sistema.');
+    const requestedForm = clean(input.forma, 30);
+    if (requestedForm && !CHEQUE_FORMS.includes(requestedForm))
+      failure(422, 'INVALID_PAYMENT_METHOD', 'Escolha Cheque ou Cheque de Terceiro.');
+    const forma = requestedForm || previousForm;
+    const formChanged = forma !== previousForm;
     const stored = (chequesSnap.val() ?? {}) as Record<string, ChequeRecord | null>;
     const deleted = (deletedSnap.val() ?? {}) as Record<string, unknown>;
     const current = new Map<string, ChequeRecord>();
@@ -1377,6 +1382,17 @@ async function editAdvanceCheques(
         );
     }
     const cleared = (cheque: ChequeRecord) => cheque.s === 'C';
+    if (formChanged) {
+      const clearedCheque = [...current.values()].find(cleared);
+      if (clearedCheque)
+        failure(
+          409,
+          'CHEQUE_ALREADY_CLEARED',
+          'O cheque nº ' +
+            clean(clearedCheque.n, 40) +
+            ' já foi compensado. Reabra o cheque em "Cheques a compensar" antes de trocar o tipo.',
+        );
+    }
     for (const chequeId of removedChequeIds) {
       const cheque = current.get(chequeId);
       if (cheque && cleared(cheque))
@@ -1428,6 +1444,7 @@ async function editAdvanceCheques(
       };
       if (base) {
         const next: ChequeRecord = { ...base, ...fields };
+        if (formChanged) next.tipoCheque = forma;
         if (
           cleared(base) &&
           ['b', 'n', 'v', 'd', 'venc', 'emitente'].some(
@@ -1471,6 +1488,7 @@ async function editAdvanceCheques(
     for (const chequeId of removedChequeIds) updates['chequesControle/' + chequeId] = null;
     const changed: AdvanceRecord = {
       ...previous,
+      forma,
       chequeIds: nextCheques.map((cheque) => String(cheque.id)),
       chequeFingerprints: Object.fromEntries(
         nextCheques.map((cheque) => [String(cheque.id), chequeFingerprint(cheque)]),

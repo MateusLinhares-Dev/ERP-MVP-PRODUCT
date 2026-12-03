@@ -222,6 +222,63 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Corrigir cheques: limite do envio e troca de tipo (04/12/2026, v311)
+
+Em 03/12 o escritório tentou corrigir adiantamentos com muitos cheques e recebeu "Corpo da requisição excede o limite permitido". São dois problemas:
+
+**1. Limite do envio.** `POST /api/finance/advance-change` aceitava 8 KB, mas o lançamento (`/api/finance/advances`) aceita 64 KB e até 200 cheques. Além disso, a tela mandava em `expected` o adiantamento inteiro, com `chequeIds` e `chequeFingerprints`, e o servidor só confere 10 campos. Com uns 25 cheques ou mais, a correção era recusada.
+- O limite passou para 64 KB.
+- `_adtPedidoCompacto` manda em `expected` só os campos que o servidor confere.
+- Uma correção de 31 cheques passou de mais de 8 KB para 4,7 KB.
+
+**2. Tipo errado sem conserto.** Leitura da produção em 03/12, só leitura: 139 cheques emitidos por "farpex", em 6 adiantamentos e cerca de R$ 484 mil, foram lançados como "Cheque" (cheque da empresa) em vez de "Cheque de Terceiro":
+- ADRIANA DA SILVA (F006);
+- CICLO (F619), dois adiantamentos;
+- ALAN CACHIMBO (F311);
+- SERJAO (F243);
+- FERRO VELHO BOA VISTA (F611).
+
+Para contornar, foram criadas as contas bancárias "terceiros" e "cheque terceiros". Ao compensar, cheque da empresa gera saída no banco (`chequeAutoDebit`), e cheque de terceiro não gera. Nenhum desses cheques estava compensado e não havia saída no extrato. Três desses adiantamentos já tinham sido usados em compra, então não dava para excluir e lançar de novo.
+
+Agora a janela "Corrigir cheques" tem o campo **Tipo do cheque**, e a ação `cheques` aceita `forma` com "Cheque" ou "Cheque de Terceiro":
+- A troca muda `forma` do adiantamento e `tipoCheque` de cada cheque.
+- Vale também para adiantamento já usado em compra, porque não mexe em valor.
+- É recusada se algum cheque do adiantamento já foi compensado: é preciso reabrir o cheque antes, para a saída do banco sair junto.
+- Para "Cheque de Terceiro", o emitente de cada cheque continua obrigatório.
+
+Teste: `test/advance-cheque-edit.test.js`.
+
+## Cadastro de funcionários entre dois computadores (04/12/2026, v310)
+
+O cadastro de funcionários (`erp/funcEdit`) era gravado inteiro a cada alteração. Enquanto alguém tem uma janela aberta, a tela não recebe as mudanças de outro computador. Por isso dava para perder edições:
+1. O computador A muda o PIX de um funcionário e salva.
+2. O computador B, com a edição de outro funcionário aberta, salva depois.
+3. A gravação de B leva a lista velha, e o PIX volta ao antigo na nuvem.
+
+O computador A continuava mostrando o PIX novo, porque a junção ao reler escolhia o registro mais novo só na tela dele e não reenviava. Os outros computadores viam o antigo. Funcionário excluído também voltava: a junção ao reler apagava a lista local de exclusões e devolvia o funcionário para a nuvem. Os dois casos foram reproduzidos no simulador com o código publicado na v309.
+
+Agora:
+- **Gravação:** a lista vai por transação. Só os funcionários alterados neste computador são gravados sobre o que está na nuvem. Se a nuvem tem versão mais nova (`_upd` maior), ela é mantida. O resto da gravação segue mesmo se a lista de funcionários falhar, e o erro aparece para tentar de novo.
+- **Exclusão:** grava a marca `erp/funcEditDel/<matrícula>` com a hora. Ao reler, o funcionário marcado não volta, a não ser que tenha sido editado depois da exclusão.
+- **Ao reler:** em empate, vale a versão da nuvem. O computador só reenvia quando tem edição mais nova que a da nuvem ou um cadastro que a nuvem não tem.
+- **Hora da alteração:** salvar datas do contrato e enviar, excluir ou renomear documento passam a marcar `_upd` no funcionário.
+- **Editar:** a edição acha o funcionário pela matrícula, não pela posição na lista.
+- **Aviso aos outros computadores:** quando só a lista de funcionários mudou, o `_ts` é gravado do mesmo jeito.
+
+Computador que ainda não recarregou a página continua gravando a lista inteira até recarregar. Teste: `test/employee-list-lost-update.test.js`.
+
+## Número de venda repetido (04/12/2026, v309)
+
+O escritório passou a digitar o número da nota no número da venda ("venda nf 7358", "complementar nf 7269"). O servidor aceitava qualquer número digitado sem ver se já existia. Adiantamentos e cheques usados numa venda são ligados pelo número dela (`usos[].venda`, `vinculo`). Com duas vendas de mesmo número, excluir uma delas devolvia os abatimentos das duas. Na produção ainda não há número repetido.
+
+Agora `saveSale` recusa, com "Já existe outra venda com o número X (cliente). Use outro número.":
+- número digitado igual ao de outra venda, sem diferenciar maiúscula e espaços;
+- edição que troca o número por um que já existe.
+
+Venda antiga editada sem mudar o número continua salvando. O número automático (V0001…) pula um número que alguém tenha digitado à mão.
+
+Teste: `test/customer-name-variants.test.js`.
+
 ## Permuta paga em Contas a Pagar entra no saldo de permuta; venda consulta o servidor (03/12/2026, v308)
 
 A v307 contava a permuta das compras só pelas parcelas "Permuta" da compra. A permuta paga direto em Contas a Pagar (baixa com "Permuta", v295) não aparece nas parcelas e ficava de fora. Na produção isso aparece no Lucas: a venda V0019 é Permuta (R$ 13.612,50), mas a compra T1735 foi fechada com **desconto** de R$ 13.612,50, e não com permuta. Pela v307, o Lucas "devia" R$ 13.612,50 em material.

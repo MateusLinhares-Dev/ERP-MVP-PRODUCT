@@ -201,27 +201,91 @@ function _funcEditAtualizarSnapshot(){
   try{ _funcEditSnapJSON = localStorage.getItem('mm_funcionarios_edit') || JSON.stringify(typeof FUNCIONARIOS!=='undefined'?FUNCIONARIOS:[]); }catch(e){ _funcEditSnapJSON = null; }
 }
 
+let _funcEditBase = null;
+function _funcEditChave(f){ return f&&f.mat?String(f.mat).toUpperCase():''; }
+function _funcEditLista(v){
+  if(Array.isArray(v)) return v.filter(Boolean);
+  return v&&typeof v==='object'?Object.values(v).filter(Boolean):[];
+}
+function _funcEditMapa(v){
+  var mapa={};
+  _funcEditLista(v).forEach(function(f){ var k=_funcEditChave(f); if(k&&mapa[k]===undefined) mapa[k]=JSON.stringify(f); });
+  return mapa;
+}
+function _funcEditMarcas(v){
+  var marcas={};
+  if(!v||typeof v!=='object'||Array.isArray(v)) return marcas;
+  Object.keys(v).forEach(function(k){ var ts=Number(v[k])||0; if(k&&ts>0) marcas[String(k).toUpperCase()]=ts; });
+  return marcas;
+}
+function _funcEditExcluidosLocais(){
+  try{ return _funcEditMarcas(JSON.parse(localStorage.getItem('mm_funcedit_del')||'{}')); }catch(e){ return {}; }
+}
+function _funcEditMarcarExcluido(mat){
+  var k=String(mat||'').toUpperCase(); if(!k) return;
+  var marcas=_funcEditExcluidosLocais(); marcas[k]=Date.now();
+  try{ localStorage.setItem('mm_funcedit_del', JSON.stringify(marcas)); }catch(e){}
+}
+function _funcEditLimparExcluidos(enviados){
+  var marcas=_funcEditExcluidosLocais();
+  Object.keys(enviados||{}).forEach(function(k){ if(marcas[k]===enviados[k]) delete marcas[k]; });
+  try{
+    if(Object.keys(marcas).length) localStorage.setItem('mm_funcedit_del', JSON.stringify(marcas));
+    else localStorage.removeItem('mm_funcedit_del');
+  }catch(e){}
+}
+function _funcEditApagado(f, marcas){
+  var ts=Number((marcas||{})[_funcEditChave(f)])||0;
+  return ts>0 && (Number(f&&f._upd)||0)<=ts;
+}
+function _funcEditDifere(lista, remoto){
+  var nuvem=_funcEditMapa(remoto);
+  return _funcEditLista(lista).some(function(f){ var k=_funcEditChave(f); return k && nuvem[k]!==JSON.stringify(f); });
+}
+function _funcEditAplicar(atual, locais, base, marcas){
+  var lista=_funcEditLista(atual).slice();
+  var pos={};
+  lista.forEach(function(f,i){ var k=_funcEditChave(f); if(k&&pos[k]===undefined) pos[k]=i; });
+  _funcEditLista(locais).forEach(function(f){
+    var k=_funcEditChave(f);
+    if(!k||_funcEditApagado(f,marcas)) return;
+    if(base&&base[k]===JSON.stringify(f)) return;
+    var i=pos[k];
+    if(i===undefined){
+      if(base&&base[k]!==undefined) return;
+      pos[k]=lista.length; lista.push(f); return;
+    }
+    if((Number(lista[i]._upd)||0)>(Number(f._upd)||0)) return;
+    lista[i]=f;
+  });
+  return lista.filter(function(f){ return !_funcEditApagado(f,marcas); });
+}
+
 function _mesclarFuncEdit(remoto, remotoDel){
   try{
     var local=[];
     try{ local = JSON.parse(localStorage.getItem('mm_funcionarios_edit')||'null'); }catch(e){ local=null; }
     if(!Array.isArray(local)) local = (typeof FUNCIONARIOS!=='undefined'?FUNCIONARIOS.slice():[]);
-    var rem = Array.isArray(remoto)?remoto.filter(Boolean)
-            : (remoto && typeof remoto==='object' ? Object.values(remoto).filter(Boolean) : []);
+    var rem = _funcEditLista(remoto);
     if(!rem.length && !local.length) return null;
-
-    try{ localStorage.removeItem('mm_funcedit_del'); }catch(e){}
+    var marcas=Object.assign({}, _funcEditMarcas(remotoDel));
+    var locais=_funcEditExcluidosLocais();
+    Object.keys(locais).forEach(function(k){ marcas[k]=Math.max(Number(marcas[k])||0, locais[k]); });
     function pontos(f){ if(!f) return -1; var p=0; if(Number(f.sal||0)>0) p+=1000; p+=Object.keys(f).length; return p; }
-    function ganha(novo, atual){
-      if(!atual) return true;
-      var nu=Number(novo&&novo._upd)||0, au=Number(atual&&atual._upd)||0;
-      if(nu!==au) return nu>au;           
-      return pontos(novo)>pontos(atual); 
-    }
     var mapa={};
-    function add(f){ if(!f||!f.mat) return; var k=String(f.mat).toUpperCase(); if(ganha(f, mapa[k])) mapa[k]=f; }
-    local.forEach(add); rem.forEach(add);
-    return Object.keys(mapa).map(function(k){ return mapa[k]; });
+    rem.forEach(function(f){
+      var k=_funcEditChave(f); if(!k) return;
+      var atual=mapa[k];
+      if(!atual || (Number(f._upd)||0)>(Number(atual._upd)||0)) mapa[k]=f;
+    });
+    local.forEach(function(f){
+      var k=_funcEditChave(f); if(!k) return;
+      var atual=mapa[k];
+      if(!atual){ mapa[k]=f; return; }
+      var nu=Number(f._upd)||0, au=Number(atual._upd)||0;
+      if(nu>au || (nu===au && pontos(f)>pontos(atual))) mapa[k]=f;
+    });
+    return Object.keys(mapa).map(function(k){ return mapa[k]; }).filter(function(f){ return !_funcEditApagado(f,marcas); });
   }catch(e){ return null; }
 }
 
@@ -5496,7 +5560,8 @@ async function editarChequesAdiantamento(fornCod, adtCod){
   catch(e){ body.innerHTML='<h3>✏️ Corrigir cheques</h3><p>Não foi possível carregar os cheques: '+esc(e.message||'')+'</p><div class="modal-ft"><button class="btn-cancel" onclick="cm()">Fechar</button></div>'; return; }
   if(cheques.some(c=>!c)){ body.innerHTML='<h3>✏️ Corrigir cheques</h3><p>Algum cheque deste adiantamento não foi encontrado em Cheques a compensar. Peça ajuda ao suporte antes de alterar.</p><div class="modal-ft"><button class="btn-cancel" onclick="cm()">Fechar</button></div>'; return; }
   const usado=Number(a.valorCompensado||0)>0||String(a.status||'Pendente')!=='Pendente'||(ADT_POR_FORN[fornCod]||[]).some(x=>x&&x.adiantamentoOrigem===adtCod);
-  const terceiro=a.forma==='Cheque de Terceiro';
+  let terceiro=a.forma==='Cheque de Terceiro';
+  const algumCompensado=cheques.some(c=>c&&c.s==='C');
   const iso=d=>/^\d{2}\/\d{2}\/\d{4}$/.test(String(d||''))?String(d).split('/').reverse().join('-'):'';
   const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
   const nomeForn=(FORNECEDORES.find(f=>f.cod===fornCod)||{}).nome||fornCod;
@@ -5517,8 +5582,12 @@ async function editarChequesAdiantamento(fornCod, adtCod){
   body.style.maxWidth='min(1040px,calc(100vw - 32px))';
   body.style.width='100%';
   body.innerHTML='<h3>✏️ Corrigir cheques — '+esc(nomeForn)+'</h3>'+
+    '<div class="fg" style="max-width:420px;margin:6px 0"><label>Tipo do cheque</label><select id="ea-chq-forma"'+(algumCompensado?' disabled title="Há cheque compensado. Reabra em Cheques a compensar para trocar o tipo."':'')+'>'+
+      '<option value="Cheque"'+(terceiro?'':' selected')+'>Cheque da empresa (sai do nosso banco ao compensar)</option>'+
+      '<option value="Cheque de Terceiro"'+(terceiro?' selected':'')+'>Cheque de terceiro (repasse; não mexe no nosso banco)</option>'+
+    '</select></div>'+
     '<p style="font-size:.82rem;color:#555;margin:4px 0 10px">Adiantamento '+esc(adtCod)+' · '+esc(a.data||'')+' · '+esc(a.forma)+'. '+
-    (usado?'Este adiantamento já foi usado em compra: dá para corrigir banco, número, datas e emitente, mas não valores.':'O valor do adiantamento passa a ser a soma dos cheques.')+'</p>'+
+    (usado?'Este adiantamento já foi usado em compra: dá para corrigir tipo, banco, número, datas e emitente, mas não valores.':'O valor do adiantamento passa a ser a soma dos cheques.')+'</p>'+
     '<datalist id="ea-chq-bancos">'+_cfgChequeBankNames().map(b=>'<option value="'+esc(b)+'">').join('')+'</datalist>'+
     '<div style="overflow-x:auto"><table class="erp-cheque-edit" style="width:100%;min-width:860px;font-size:.84rem;border-collapse:collapse;table-layout:fixed">'+
     '<colgroup><col style="width:17%"><col style="width:12%"><col style="width:14%"><col style="width:17%"><col style="width:17%"><col style="width:17%"><col style="width:6%"></colgroup>'+
@@ -5528,6 +5597,11 @@ async function editarChequesAdiantamento(fornCod, adtCod){
     '<p id="ea-chq-total" style="font-weight:700;margin:10px 0 0"></p>'+
     '<div class="modal-ft"><button class="btn-cancel" onclick="cm()">Cancelar</button><button class="btn-save" id="ea-chq-save">💾 Salvar cheques</button></div>';
   const tbody=body.querySelector('#ea-chq-rows');
+  const formaEl=body.querySelector('#ea-chq-forma');
+  formaEl?.addEventListener('change',()=>{
+    terceiro=formaEl.value==='Cheque de Terceiro';
+    tbody.querySelectorAll('input[data-f="cli"]').forEach(i=>{ i.placeholder=terceiro?'Obrigatório':'Opcional'; });
+  });
   const total=()=>{ const t=[...tbody.querySelectorAll('input[data-f="v"]')].reduce((s,i)=>s+(Number(i.value)||0),0); body.querySelector('#ea-chq-total').textContent='Total: R$ '+fmt(t)+(usado?'':' (valor atual do adiantamento: R$ '+fmt(a.valor)+')'); };
   tbody.addEventListener('input',total);
   tbody.addEventListener('click',e=>{ const b=e.target.closest('button[data-remove]'); if(b){ b.closest('tr').remove(); total(); } });
@@ -5543,8 +5617,9 @@ async function editarChequesAdiantamento(fornCod, adtCod){
     const ruim=rows.findIndex(r=>!r.b||!/^[a-zA-Z0-9_-]{1,40}$/.test(r.n)||!(r.v>0)||!r.d||(terceiro&&!r.cli));
     if(ruim>=0){ showToast('Confira a linha '+(ruim+1)+': banco, número (só letras e números), valor, emissão'+(terceiro?' e emitente':'')+'.','error',7000); return; }
     try{
-      await _adtCommitTransacional({action:'cheques',fornCod,adtCod,expected:a,cheques:rows},button);
-      try{ registrarHistorico('Adiantamento','Cheques corrigidos',nomeForn+' '+adtCod+' — '+rows.length+' cheque(s)',a,{fornCod,cod:adtCod}); }catch(e){}
+      const forma=formaEl?.value||a.forma;
+      await _adtCommitTransacional({action:'cheques',fornCod,adtCod,expected:a,cheques:rows,forma},button);
+      try{ registrarHistorico('Adiantamento','Cheques corrigidos',nomeForn+' '+adtCod+' — '+rows.length+' cheque(s)'+(forma!==a.forma?' — tipo: '+a.forma+' → '+forma:''),a,{fornCod,cod:adtCod}); }catch(e){}
       cm();
       showToast('Cheques corrigidos e gravados no Firebase.','success');
     }catch(error){ showToast('Não foi possível corrigir: '+error.message,'error',9000); }
@@ -5626,7 +5701,7 @@ async function _adtCommitTransacional(payload,button){
         response=await fetch('/api/finance/advance-change',{
           method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-          body:JSON.stringify({...payload,operationId:id})
+          body:JSON.stringify({..._adtPedidoCompacto(payload),operationId:id})
         });
         result=await response.json().catch(()=>({}));
       }catch(error){networkError=error;response=null;result={};}
@@ -5664,6 +5739,17 @@ async function _adtCommitTransacional(payload,button){
     try{renderAdiantamentos();renderFluxo();renderDashboard();}catch(e){console.warn('Financeiro confirmado, atualização visual pendente',e);}
     return result;
   }finally{if(button)button.disabled=false;}
+}
+const _ADT_CAMPOS_CONFERIDOS=['cod','valor','data','forma','bancoCod','movBancoId','status','ticket','empresa','obs'];
+function _adtPedidoCompacto(payload){
+  const pedido={...payload};
+  const e=pedido.expected;
+  if(e&&typeof e==='object'&&!Array.isArray(e)){
+    const conferir={};
+    _ADT_CAMPOS_CONFERIDOS.forEach(k=>{ if(e[k]!==undefined) conferir[k]=e[k]; });
+    pedido.expected=conferir;
+  }
+  return pedido;
 }
 window._adtCommitTransacional=_adtCommitTransacional;
 
@@ -12817,11 +12903,7 @@ function excluirFuncionario(mat){
   if(!confirm('Excluir permanentemente o funcionário '+f.nome+'?\nSugestão: use ⏸️ Inativar para manter o histórico.')) return;
   const idx=FUNCIONARIOS.findIndex(x=>x.mat===mat);
   FUNCIONARIOS.splice(idx,1);
-  try{
-    const _fd=JSON.parse(localStorage.getItem('mm_funcedit_del')||'[]');
-    if(_fd.indexOf(String(mat).toUpperCase())<0) _fd.push(String(mat).toUpperCase());
-    localStorage.setItem('mm_funcedit_del', JSON.stringify(_fd));
-  }catch(e){}
+  _funcEditMarcarExcluido(mat);
   localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS));
   try{fbSalvar();}catch(e){}
   renderTbFuncionarios();
@@ -13196,6 +13278,7 @@ function editFuncionario(mat){
   body.innerHTML=
     '<h3>✏️ Editar Funcionário</h3>'+
     '<input type="hidden" id="efn-idx" value="'+idx+'">'+
+    '<input type="hidden" id="efn-mat" value="'+esc(f.mat)+'">'+
     '<div class="fg"><label>Matrícula</label><input value="'+esc(f.mat)+'" readonly style="background:#f5f5f5;color:#888"></div>'+
     '<div class="fg"><label>Nome Completo</label><input id="efn-nome" class="mask-upper" value="'+esc(f.nome)+'"></div>'+
     '<div class="fg"><label>CPF</label><input id="efn-cpf" class="mask-cpf" value="'+esc(f.cpf)+'"></div>'+
@@ -13293,7 +13376,8 @@ function _nfuCalcExp(){
 
 function salvarEditFuncionario(){
   const idx=parseInt(document.getElementById('efn-idx').value);
-  const f=FUNCIONARIOS[idx];
+  const matEdit=document.getElementById('efn-mat')?.value||'';
+  const f=matEdit?FUNCIONARIOS.find(x=>x&&x.mat===matEdit):FUNCIONARIOS[idx];
   if(!f) return;
   const empresa=(document.getElementById('efn-emp')?.value||'').trim();
   if(!empresa){ showToast('Selecione a empresa do funcionário','error'); return; }
@@ -13406,6 +13490,7 @@ function fdSalvarContrato(mat){
   const adm=document.getElementById('fd-adm'); if(adm) f.admissao=adm.value||'';
   const term=document.getElementById('fd-term'); if(term) f.fimExperiencia=term.value||'';
   const dias=document.getElementById('fd-termdias'); if(dias){ const n=parseInt(dias.value); f.expAvisarDias=isNaN(n)?7:n; }
+  f._upd=Date.now();
   try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(e){}
   try{ fbSalvar(); }catch(e){}
   showToast('Datas do contrato salvas.','success',2500);
@@ -13439,6 +13524,7 @@ async function fdAdicionarDoc(mat){
         const atual=FUNCIONARIOS.find(function(x){ return x&&x.mat===mat; })||f;
         if(!Array.isArray(atual.docs)) atual.docs=[];
         atual.docs.push({ id:docId, nomeArq:nomeArq, categoria:cat, data:data, mimeType:mime, _nuvem:true });
+        atual._upd=Date.now();
         try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(ex){}
         try{ fbSalvar(); }catch(ex){}
         if(statusEl) statusEl.textContent='';
@@ -13527,6 +13613,7 @@ function fdExcluir(mat,idx){
   const d=f.docs[idx];
   if(!confirm('Excluir o documento "'+d.nomeArq+'"?')) return;
   f.docs.splice(idx,1);
+  f._upd=Date.now();
   try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(e){}
   try{fbSalvar();}catch(e){}
   try{ if(window._fbDB && d.id) window._fbDB.ref('erp/funcDocs/'+mat+'/'+d.id).remove(); }catch(e){}
@@ -13543,6 +13630,7 @@ function fdRenomear(mat,idx){
   const nome=novo.trim();
   if(!nome) return;
   d.nomeArq=nome;
+  f._upd=Date.now();
   try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(e){}
   try{ fbSalvar(); }catch(e){}
   funcDocsModal(mat);
@@ -13559,7 +13647,7 @@ function _migrarDocsFuncParaNuvem(cb){
         const id=d.id||('fd_'+Date.now()+'_'+Math.floor(Math.random()*100000)); d.id=id;
         const b64=d.base64;
         window._fbDB.ref('erp/funcDocs/'+f.mat+'/'+id).set(b64)
-          .then(function(){ delete d.base64; d._nuvem=true; mudou=true; })
+          .then(function(){ delete d.base64; d._nuvem=true; f._upd=Date.now(); mudou=true; })
           .catch(function(){})
           .finally(function(){ pend--; if(pend===0){ if(mudou){ try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(e){} try{ fbSalvar(); }catch(e){} } cb&&cb(mudou); } });
       }

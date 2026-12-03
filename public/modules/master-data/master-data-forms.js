@@ -157,10 +157,10 @@ function persistEmployees(){
 }
 
 if(typeof legacy.saveNewEmployee==='function')global.salvarNovoFuncionario=function(){
-  const extras=employeeExtras('nfu'),before=new Set((FUNCIONARIOS||[]).map(f=>f.mat));const result=legacy.saveNewEmployee.apply(this,arguments);const entity=(FUNCIONARIOS||[]).find(f=>!before.has(f.mat));if(entity){Object.assign(entity,extras);persistEmployees();}return result;
+  const extras=employeeExtras('nfu'),before=new Set((FUNCIONARIOS||[]).map(f=>f.mat));const result=legacy.saveNewEmployee.apply(this,arguments);const entity=(FUNCIONARIOS||[]).find(f=>!before.has(f.mat));if(entity){Object.assign(entity,extras);entity._upd=Date.now();persistEmployees();}return result;
 };
 if(typeof legacy.saveEmployee==='function')global.salvarEditFuncionario=function(){
-  const idx=Number(document.getElementById('efn-idx')?.value),extras=employeeExtras('efn');const result=legacy.saveEmployee.apply(this,arguments);const entity=FUNCIONARIOS?.[idx];if(entity){Object.assign(entity,extras);persistEmployees();}return result;
+  const idx=Number(document.getElementById('efn-idx')?.value),mat=document.getElementById('efn-mat')?.value||'',extras=employeeExtras('efn');const result=legacy.saveEmployee.apply(this,arguments);const entity=mat?(FUNCIONARIOS||[]).find(f=>f&&f.mat===mat):FUNCIONARIOS?.[idx];if(entity){Object.assign(entity,extras);entity._upd=Date.now();persistEmployees();}return result;
 };
 
 if(typeof legacy.openModal==='function')global.om=function(type){
