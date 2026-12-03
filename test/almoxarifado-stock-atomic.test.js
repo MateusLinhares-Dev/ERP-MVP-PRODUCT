@@ -102,3 +102,7 @@ test('releitura da nuvem no meio da saída não devolve a quantidade velha', asy
   assert.deepEqual(calls.confirmed.at(-1), ['almoxa/AI1', { id: 'AI1', nome: 'SPRAY PRETO', qtd: 37, un: 'un' }]);
   assert.match(core, /if\(idx<0&&atual\.id\) idx=ALX_ITENS\.findIndex\(function\(x\)\{ return x&&x\.id===atual\.id; \}\);/);
 });
+
+test('documento de funcionário enviado vai para o cadastro atual, mesmo se a lista foi relida durante o envio', () => {
+  assert.match(core, /\.then\(function\(\)\{\n        const atual=FUNCIONARIOS\.find\(function\(x\)\{ return x&&x\.mat===mat; \}\)\|\|f;\n        if\(!Array\.isArray\(atual\.docs\)\) atual\.docs=\[\];\n        atual\.docs\.push\(/);
+});
