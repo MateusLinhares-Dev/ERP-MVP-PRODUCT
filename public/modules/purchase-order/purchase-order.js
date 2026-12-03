@@ -869,6 +869,7 @@ function installmentsHtml(state){
     '<div class="phase4-po-installments-tools" id="phase4-po-installments-tools">'+
     '<label class="phase4-po-field"><span>Condição de pagamento</span><input id="phase4-po-condition" autocomplete="off" placeholder="Ex.: 3x (mesmo dia) ou 0 30 60" value="'+esc(state.paymentCondition||'')+'" oninput="phase4PurchaseCondition(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();phase4PurchaseGenerateInstallments();}"></label>'+
     '<button type="button" class="phase4-po-outline" onclick="phase4PurchaseGenerateInstallments()">Gerar parcelas</button></div></div>'+
+    '<div id="phase4-po-barter" class="erp-permuta-aviso" hidden></div>'+
     '<div id="phase4-po-installments-body"></div>'+
     '<input id="cs-lanc-venc" type="hidden" value="'+esc(state.dueDate||today())+'">'+
   '</div>';
@@ -891,6 +892,7 @@ function installmentRowHtml(state,row,index,count){
 function renderInstallments(state,balance){
   const container=document.getElementById('phase4-po-installments-body');
   if(!container)return;
+  renderBarterHint(state,balance);
   const tools=document.getElementById('phase4-po-installments-tools');
   const rows=state.installments||[];
   const locked=state.installmentsLocked===true;
@@ -927,6 +929,57 @@ function renderInstallments(state,balance){
     (locked?'':'<div class="phase4-po-installments-foot"><button type="button" class="phase4-po-add-item" onclick="phase4PurchaseAddInstallment()">＋ Adicionar outra parcela</button><span id="phase4-po-installments-summary"></span></div>');
   updateInstallmentSummary(state);
 }
+let barterInfo={key:'',data:null};
+function barterTicket(state){return state.editKey?String(state.orderNumber||state.editKey||''):'';}
+function renderBarterHint(state,balance){
+  const box=document.getElementById('phase4-po-barter');
+  if(!box)return;
+  const name=String(state.supplierName||'').trim();
+  if(!name||state.installmentsLocked||toCents(balance)<=0||typeof global._permutaSaldo!=='function'){box.hidden=true;box.innerHTML='';return;}
+  const key=name+'|'+barterTicket(state);
+  if(barterInfo.key!==key){
+    barterInfo={key,data:null};
+    global._permutaSaldo(name,{ticket:barterTicket(state)}).then(function(data){
+      if(barterInfo.key!==key)return;
+      barterInfo.data=data;
+      try{global.phase4PurchaseRecalc();}catch(e){}
+    }).catch(function(){});
+  }
+  const data=barterInfo.data;
+  const inForm=(state.installments||[]).reduce(function(total,row){return total+(row.form==='Permuta'?toCents(row.value):0);},0);
+  const left=data?Math.max(0,Number(data.forPurchaseCents||0)-inForm):0;
+  const usable=Math.min(left,Math.max(0,toCents(balance)-inForm));
+  if(!usable){box.hidden=true;box.innerHTML='';return;}
+  box.innerHTML='<span><b>'+esc(name)+'</b> deve <b>R$ '+money(left/100)+'</b> em permuta'+(data.sales&&data.sales.length?' (venda '+esc(data.sales.join(', '))+')':'')+': material que ficou de trazer.</span> '+
+    '<button type="button" class="phase4-po-outline" onclick="phase4PurchaseUseBarter()">Usar R$ '+money(usable/100)+' em permuta</button>';
+  box.hidden=false;
+}
+global.phase4PurchaseUseBarter=function(){
+  const totals=global.phase4PurchaseRecalc();
+  const tuple=getState(),body=tuple[0],state=tuple[1];
+  const data=barterInfo.data;
+  if(!body||!totals||state.installmentsLocked||!data)return;
+  const balanceCents=toCents(totals.balance);
+  const rows=(Array.isArray(state.installments)?state.installments:[]).map(function(row){return Object.assign({},row);});
+  const inForm=rows.reduce(function(total,row){return total+(row.form==='Permuta'?toCents(row.value):0);},0);
+  const use=Math.min(Math.max(0,Number(data.forPurchaseCents||0)-inForm),Math.max(0,balanceCents-inForm));
+  if(use<=0)return;
+  let excess=use;
+  for(let index=rows.length-1;index>=0&&excess>0;index--){
+    if(rows[index].form==='Permuta')continue;
+    const cents=toCents(rows[index].value),cut=Math.min(cents,excess);
+    rows[index].value=(cents-cut)/100;excess-=cut;
+  }
+  const rest=rows.filter(function(row){return row.form==='Permuta'||toCents(row.value)>0;});
+  const covered=rest.reduce(function(total,row){return total+toCents(row.value);},0)+use;
+  if(covered<balanceCents)rest.push({date:state.dueDate||state.purchaseDate||today(),value:0,form:'',obs:''});
+  const barter={date:state.purchaseDate||today(),value:use/100,form:'Permuta',obs:('Permuta da venda '+(data.sales||[]).join(', ')).trim().slice(0,200)};
+  state.installments=[barter].concat(rest);
+  const last=state.installments[state.installments.length-1];
+  if(state.installments.length>1&&last.form!=='Permuta')balanceInstallments(state.installments,totals.balance);
+  storeState(body,state);
+  global.phase4PurchaseRecalc();
+};
 function updateInstallmentSummary(state){
   const summary=document.getElementById('phase4-po-installments-summary');
   if(!summary)return;

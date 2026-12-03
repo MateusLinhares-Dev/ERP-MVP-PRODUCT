@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { purchaseBarterAvailable } from '../server/modules/sales/domain/sales.ts';
+import { barterBalance, purchaseBarterAvailable } from '../server/modules/sales/domain/sales.ts';
 import { addBarterInstallment, blankOrder, orderBalance, validateOrder } from '../server/modules/sales/domain/sale-order.ts';
 import { cleanEntry } from '../server/modules/receivables/domain/client-credit-rules.ts';
 
@@ -81,4 +81,35 @@ test('permuta desfeita em Contas a Pagar não aparece na venda', () => {
   const mixed = data();
   mixed.tickets.T9 = purchase('T9', 'EVANDRO', [{ forma: 'Permuta', valor: 1000 }, { forma: 'PIX', valor: 1000 }], 1000);
   assert.equal(purchaseBarterAvailable(mixed, 'EVANDRO').cents, 362000, 'parcela em PIX em aberto não tira a permuta já quitada');
+});
+
+test('venda primeiro: cliente deve a permuta até uma compra dele em permuta abater', () => {
+  const base = {
+    sales: [], clientAdvances: {}, clientCheques: {}, tickets: {},
+    receivables: [{ cli: 'RAFA CLIENTE', nf: 'V0040', forma: 'Permuta', valor: 5000, status: 'Recebido', vendaId: 'VD-40' }],
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(barterBalance(base, 'Rafa Cliente'))), { forSaleCents: 0, forPurchaseCents: 500000, purchases: [], sales: ['V0040'] });
+  const paid = { ...base, tickets: { T5000: { ticket: 'T5000', fornecedor: 'RAFA CLIENTE', totalGeral: 3000, saldoPagar: 0, parcelas: [{ forma: 'Permuta', valor: 3000 }] } } };
+  assert.equal(barterBalance(paid, 'RAFA CLIENTE').forPurchaseCents, 200000);
+  assert.equal(barterBalance(paid, 'RAFA CLIENTE', { ticketNo: 'T5000' }).forPurchaseCents, 500000, 'editando a própria compra, a permuta dela volta a contar');
+  const over = { ...base, tickets: { T5001: { ticket: 'T5001', fornecedor: 'RAFA CLIENTE', totalGeral: 8000, saldoPagar: 0, parcelas: [{ forma: 'Permuta', valor: 8000 }] } } };
+  const flipped = barterBalance(over, 'RAFA CLIENTE');
+  assert.deepEqual([flipped.forPurchaseCents, flipped.forSaleCents], [0, 300000], 'material a mais vira permuta a favor dele na próxima venda');
+});
+
+test('rota da permuta: confere permissão e ignora compra e conta excluídas', async () => {
+  const { readBarterBalance } = await import('../server/modules/sales/application/barter-balance.ts');
+  const tree = {
+    'erp/tickets': { T1: { ticket: 'T1', fornecedor: 'RAFA', totalGeral: 100, saldoPagar: 0, parcelas: [{ forma: 'Permuta', valor: 100 }] }, T2: { ticket: 'T2', fornecedor: 'RAFA', totalGeral: 900, saldoPagar: 0, parcelas: [{ forma: 'Permuta', valor: 900 }] } },
+    'erp/ticketsDeletedV2': { T2: true },
+    'erp/contasReceber': { CR1: { id: 'CR1', cli: 'rafa', nf: 'V1', forma: 'Permuta', valor: 400 }, CR2: { id: 'CR2', cli: 'RAFA', nf: 'V2', forma: 'Permuta', valor: 9999 } },
+    'erp/contasReceberDeletedV2': { CR2: true },
+    'erp/adtCli': null,
+  };
+  const db = { ref: (path) => ({ get: async () => ({ val: () => tree[path] ?? null }) }) };
+  const user = { erpAccess: true, canPurchasing: true };
+  const result = await readBarterBalance(user, { name: 'Rafa' }, { db });
+  assert.deepEqual([result.forPurchaseCents, result.forSaleCents, result.sales, result.purchases], [30000, 0, ['V1'], ['T1']]);
+  await assert.rejects(readBarterBalance({ erpAccess: true }, { name: 'Rafa' }, { db }), { code: 'BARTER_BALANCE_REQUIRED' });
+  await assert.rejects(readBarterBalance(user, { name: '  ' }, { db }), { code: 'INVALID_NAME' });
 });

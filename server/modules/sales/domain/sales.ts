@@ -247,15 +247,29 @@ export interface PurchaseBarter {
   tickets: string[];
 }
 
+export interface BarterBalance {
+  forSaleCents: number;
+  forPurchaseCents: number;
+  purchases: string[];
+  sales: string[];
+}
+
+export interface BarterScope {
+  saleId?: string;
+  ticketNo?: string;
+}
+
 const BARTER = 'Permuta';
 
-export function purchaseBarterAvailable(data: SalesData, client: string, saleId = ''): PurchaseBarter {
-  const wanted = nameKey(client);
-  if (!wanted) return { cents: 0, tickets: [] };
+export function barterBalance(data: SalesData, name: string, scope: BarterScope = {}): BarterBalance {
+  const wanted = nameKey(name);
+  const empty: BarterBalance = { forSaleCents: 0, forPurchaseCents: 0, purchases: [], sales: [] };
+  if (!wanted) return empty;
   let bought = 0;
-  const tickets: string[] = [];
+  const purchases: string[] = [];
   for (const ticket of Object.values(data.tickets ?? {})) {
     if (!isRaw(ticket) || text(ticket.tipo) === 'venda') continue;
+    if (scope.ticketNo && text(ticket.ticket) === scope.ticketNo) continue;
     if (nameKey(text(ticket.fornecedor) || text(ticket.fornecedorNome)) !== wanted) continue;
     const parcels = Array.isArray(ticket.parcelas) ? ticket.parcelas.filter(isRaw) : [];
     const barterCents = parcels
@@ -265,25 +279,35 @@ export function purchaseBarterAvailable(data: SalesData, client: string, saleId 
     const cents = Math.min(barterCents, settledCents);
     if (cents > 0) {
       bought += cents;
-      tickets.push(text(ticket.ticket));
+      purchases.push(text(ticket.ticket));
     }
   }
-  if (!bought) return { cents: 0, tickets: [] };
-  const usedInSales = data.receivables
-    .filter(
-      (row) =>
-        isRaw(row) &&
-        nameKey(row.cli) === wanted &&
-        text(row.forma) === BARTER &&
-        !(saleId && text(row.vendaId) === saleId),
-    )
-    .reduce((sum, row) => sum + toCents(amount(row.valor)), 0);
+  let sold = 0;
+  const sales = new Set<string>();
+  for (const row of data.receivables) {
+    if (!isRaw(row) || nameKey(row.cli) !== wanted || text(row.forma) !== BARTER) continue;
+    if (scope.saleId && text(row.vendaId) === scope.saleId) continue;
+    sold += toCents(amount(row.valor));
+    if (text(row.nf)) sales.add(text(row.nf));
+  }
   const asCredit = Object.entries(data.clientAdvances ?? {})
-    .filter(([name]) => nameKey(name) === wanted)
+    .filter(([key]) => nameKey(key) === wanted)
     .flatMap(([, rows]) => (Array.isArray(rows) ? rows.filter(isRaw) : []))
     .filter((row) => text(row.forma) === BARTER)
     .reduce((sum, row) => sum + toCents(amount(row.valorOriginal ?? row.valor)), 0);
-  return { cents: Math.max(0, bought - usedInSales - asCredit), tickets: tickets.sort() };
+  return {
+    forSaleCents: Math.max(0, bought - sold - asCredit),
+    forPurchaseCents: Math.max(0, sold - bought),
+    purchases: purchases.sort(),
+    sales: [...sales].sort(),
+  };
+}
+
+export function purchaseBarterAvailable(data: SalesData, client: string, saleId = ''): PurchaseBarter {
+  const balance = barterBalance(data, client, { saleId });
+  return balance.forSaleCents > 0
+    ? { cents: balance.forSaleCents, tickets: balance.purchases }
+    : { cents: 0, tickets: [] };
 }
 
 export function clientCredits(data: SalesData, client: string): ClientCredit[] {

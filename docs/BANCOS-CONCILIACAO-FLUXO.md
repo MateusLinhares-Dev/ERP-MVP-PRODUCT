@@ -222,6 +222,26 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Permuta nos dois sentidos: venda primeiro, material depois (03/12/2026, v307)
+
+Pedido da cliente: o Rafa vende material e o cliente fica de trazer outro material depois, para abater. Na compra seguinte dessa pessoa, o sistema deveria lembrar que ela deve aquele valor em material, e a ficha do cliente deveria mostrar a pendência. A v303 só cobria o caminho contrário (compra em permuta → venda).
+
+**Saldo de permuta por pessoa** (`barterBalance`, mesmo nome no cadastro de cliente e de fornecedor):
+- comprado = parcelas Permuta das compras da pessoa, até o que a compra tem quitado;
+- vendido = contas a receber da pessoa com forma Permuta;
+- crédito = adiantamentos de cliente em Permuta;
+- **a favor dela** = comprado − vendido − crédito: aparece na venda para abater (como na v303);
+- **ela deve** = vendido − comprado: aparece na compra para abater e nas fichas do cliente.
+
+**Onde aparece:**
+- **Compra:** "Fulano deve R$ X em permuta (venda V…): material que ficou de trazer", com o botão "Usar R$ Y em permuta". O botão lança uma parcela Permuta e deixa o resto a pagar, descontando de trás para frente se houver várias parcelas.
+- **Ficha do Cliente** (Comercial) e **Ficha Financeira** (Clientes): "Permuta pendente: Fulano deve R$ X em material (venda V…)" ou "Permuta a favor do cliente".
+- O saldo vem do servidor (`GET /api/finance/barter-balance?name=`), para quem lança compra sem acesso a vendas, ou o contrário, ver o número certo. Permissão: compras, vendas, financeiro, clientes, fornecedores, contas a receber ou a pagar. Compras e contas excluídas não entram. Na edição de uma compra ou venda, a permuta dela mesma não conta.
+
+Para funcionar, a venda que vai ser paga com material precisa ter a parcela na forma **Permuta**, e não "A prazo".
+
+Simulador: venda V0040 de R$ 5.000,00 em permuta; a ficha mostra a pendência; a compra seguinte do mesmo nome mostra o aviso; o botão lança Permuta R$ 5.000,00 + R$ 3.000,00 a pagar; a compra é gravada e a pendência some. Testes: `test/sale-purchase-barter.test.js` e a rota no contrato.
+
 ## Documento de funcionário enviado durante uma releitura (03/12/2026, v306)
 
 Procurei, depois da v305, outras funções que guardam um registro, esperam (`await`) e depois mudam e salvam esse registro, em dados que o navegador grava. Achei mais uma: `fdAdicionarDoc` guardava o funcionário antes de enviar o arquivo, que leva segundos, e no fim acrescentava o documento nesse objeto. Se a lista de funcionários fosse relida durante o envio, o arquivo ficava em `erp/funcDocs`, mas não entrava na lista de documentos do funcionário. Agora acha o funcionário de novo pela matrícula depois do envio. Na produção ainda não há documento de funcionário anexado. Excluir despesa, excluir contrato e salvar contrato já estavam certos.

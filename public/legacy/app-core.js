@@ -7474,6 +7474,43 @@ function fcSetAba(a){
   if(a==='resumo') fcRenderResumo();
   if(a==='antigo'){ try{ renderAdtCli(); }catch(e){} try{ renderChequesCli(); }catch(e){} }
 }
+const _permutaCache=new Map();
+function _permutaSaldo(nome,extra){
+  const chave=JSON.stringify([_fcNomeKey(nome),(extra&&extra.ticket)||'',(extra&&extra.saleId)||'']);
+  const guardado=_permutaCache.get(chave);
+  if(guardado&&Date.now()-guardado.em<15000) return guardado.promessa;
+  const promessa=(async function(){
+    const user=typeof firebase!=='undefined'&&firebase.auth?firebase.auth().currentUser:null;
+    if(!user) throw new Error('Sessão expirada. Entre novamente.');
+    const qs=new URLSearchParams({name:String(nome||'')});
+    if(extra&&extra.ticket) qs.set('ticket',extra.ticket);
+    if(extra&&extra.saleId) qs.set('saleId',extra.saleId);
+    const resposta=await fetch('/api/finance/barter-balance?'+qs.toString(),{headers:{Authorization:'Bearer '+await user.getIdToken()},cache:'no-store',credentials:'same-origin'});
+    let corpo=null; try{ corpo=await resposta.json(); }catch(e){}
+    if(!resposta.ok) throw new Error((corpo&&corpo.message)||'Não foi possível consultar a permuta.');
+    return corpo;
+  })();
+  _permutaCache.set(chave,{em:Date.now(),promessa:promessa});
+  promessa.catch(function(){ _permutaCache.delete(chave); });
+  return promessa;
+}
+function _permutaAvisoFicha(alvo,nome){
+  if(!alvo) return;
+  alvo.dataset.nome=nome; alvo.innerHTML=''; alvo.hidden=true;
+  if(!nome) return;
+  _permutaSaldo(nome).then(function(saldo){
+    if(alvo.dataset.nome!==nome||!saldo) return;
+    const partes=[];
+    if(saldo.forPurchaseCents>0) partes.push('<b>Permuta pendente:</b> '+esc(nome)+' deve '+_fcMoneyFmt(saldo.forPurchaseCents/100)+' em material'+(saldo.sales&&saldo.sales.length?' (venda '+esc(saldo.sales.join(', '))+')':'')+'. Na próxima compra dele, use o botão de permuta para abater.');
+    if(saldo.forSaleCents>0) partes.push('<b>Permuta a favor do cliente:</b> '+esc(nome)+' tem '+_fcMoneyFmt(saldo.forSaleCents/100)+' de permuta'+(saldo.purchases&&saldo.purchases.length?' da compra '+esc(saldo.purchases.join(', ')):'')+' para abater na próxima venda.');
+    if(!partes.length) return;
+    alvo.innerHTML=partes.map(function(t){ return '<div style="margin:2px 0">'+t+'</div>'; }).join('');
+    alvo.hidden=false;
+  }).catch(function(){});
+}
+window._permutaSaldo=_permutaSaldo;
+window._permutaSaldoLimpar=function(){ _permutaCache.clear(); };
+
 let _fcFiltroChip='';
 function renderFichaCliente(){
   if(!window.__ERP_FINANCE_CLOUD_READY__){ const box=document.getElementById('fc-cli-box'); if(box&&!box.children.length) box.innerHTML='<span style="color:#888;font-size:.85rem">Sincronizando histórico financeiro...</span>'; }
@@ -7531,6 +7568,11 @@ function fcSelecionarCliente(cli){
   }).join('');
   const sit=document.getElementById('fc-situacao');
   const kSit=document.getElementById('fc-k-sit');
+  if(sit){
+    let aviso=document.getElementById('fc-permuta');
+    if(!aviso){ aviso=document.createElement('div'); aviso.id='fc-permuta'; aviso.className='erp-permuta-aviso'; sit.insertAdjacentElement('afterend',aviso); }
+    _permutaAvisoFicha(aviso,_fcCliente);
+  }
   if(Math.abs(t.saldo)<0.009){ sit.innerHTML='<span style="background:#e8f5e9;color:#1a5e2a;border-radius:8px;padding:4px 12px;font-weight:800">✅ Cliente QUITADO</span>'; if(kSit)kSit.textContent='Quitado'; }
   else if(t.saldo>0){ sit.innerHTML='<span style="background:#fdecea;color:#c0392b;border-radius:8px;padding:4px 12px;font-weight:800">🔴 Cliente DEVE '+_fcMoneyFmt(t.saldo)+'</span>'; if(kSit)kSit.textContent='A receber'; }
   else { sit.innerHTML='<span style="background:#e8f5e9;color:#1a5e2a;border-radius:8px;padding:4px 12px;font-weight:800">🟢 Cliente tem CRÉDITO de '+_fcMoneyFmt(-t.saldo)+'</span>'; if(kSit)kSit.textContent='Crédito a favor'; }
@@ -18094,6 +18136,10 @@ function initDespesas(){
         var quemK = _neg?'cliente te deve':(_pos?'você deve a ela':'quitado');
         var txtSaldo = 'R$ '+fmt(Math.abs(saldoFinal));
 
+        var kPermuta = document.getElementById('fc-modal-permuta');
+        var kAncora = document.getElementById('fc-kpis');
+        if(!kPermuta && kAncora){ kPermuta=document.createElement('div'); kPermuta.id='fc-modal-permuta'; kPermuta.className='erp-permuta-aviso'; kPermuta.style.margin='0 20px 8px'; kAncora.insertAdjacentElement('afterend',kPermuta); }
+        if(typeof _permutaAvisoFicha==='function') _permutaAvisoFicha(kPermuta,nomeCliente);
         var kEl = document.getElementById('fc-kpis');
         if(kEl) kEl.innerHTML =
           '<div style="background:#1565c0;border-radius:10px;padding:12px 14px;color:#fff"><div style="font-size:.72rem;opacity:.9;text-transform:uppercase">Peso Entregue (kg)</div><div style="font-size:1.2rem;font-weight:800;margin-top:3px">'+fmtKg(totPeso)+' kg</div></div>'
