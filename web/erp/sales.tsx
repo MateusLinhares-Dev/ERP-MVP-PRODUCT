@@ -50,6 +50,10 @@ interface LegacySales {
   erpSalesBridge?: SalesBridge;
   showToast?: (message: string, kind: string, duration?: number) => void;
   abrirFichaCli?: (client: string) => void;
+  _permutaSaldo?: (
+    client: string,
+    extra: { saleId?: string },
+  ) => Promise<{ forSaleCents: number; purchases: string[] }>;
   verCRdaVenda?: (saleId: string) => void;
   rodImprimirRomaneio?: (ticket: string) => void;
   om?: (type: string, ...rest: unknown[]) => unknown;
@@ -160,6 +164,10 @@ export function installSales(): void {
       markPaid: (saleId) => source.markPaid(saleId),
       reopen: (saleId) => source.reopen(saleId),
       openLedger: (client) => legacy().abrirFichaCli?.(client),
+      barterBalance: (client, saleId) => {
+        const lookup = legacy()._permutaSaldo;
+        return lookup ? lookup(client, { saleId }) : Promise.reject(new Error('Permuta indisponível.'));
+      },
       openReceivables: (saleId) => legacy().verCRdaVenda?.(saleId),
       printSale: (saleId) => {
         const sale = current.sales.find((item) => String(item.id ?? '') === saleId);
