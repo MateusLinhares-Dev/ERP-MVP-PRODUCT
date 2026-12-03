@@ -22893,7 +22893,9 @@ async function alxExcluirMov(i){
     try{ nuvem=await _alxQtdNaNuvem(it, delta, {limitarEmZero:true}); }catch(e){ nuvem=null; }
     if(!nuvem) it.qtd=Math.max(0,parseFloat(it.qtd||0)+delta);
   }
-  const j=ALX_MOV.indexOf(m);
+  let j=ALX_MOV.indexOf(m);
+  if(j<0&&m.id) j=ALX_MOV.findIndex(function(x){ return x&&x.id===m.id; });
+  if(j<0&&!m.id) j=ALX_MOV.findIndex(function(x){ return x&&x.ts===m.ts&&x.item===m.item&&Number(x.qtd)===Number(m.qtd); });
   if(j>=0){ try{ _syncAlxMov.remover(j); }catch(e){ ALX_MOV.splice(j,1); } }
   saveAlmoxa();
   try{ alxRenderItens(); }catch(e){}
@@ -24218,9 +24220,10 @@ async function alxSalvarItem(){
         if(snap.exists()) qtdFinal=Number(snap.val())||0;
       }catch(e){}
     }
-    const idx=ALX_ITENS.indexOf(atual);
-    if(idx<0){ showToast('O item mudou em outro computador. Abra de novo e salve.','error',8000); return; }
-    ALX_ITENS[idx]={...atual, nome, cat, un, tam, qtd:qtdFinal, min, preco, obs};
+    let idx=ALX_ITENS.indexOf(atual);
+    if(idx<0&&atual.id) idx=ALX_ITENS.findIndex(function(x){ return x&&x.id===atual.id; });
+    if(idx<0){ showToast('O item foi excluído em outro computador. Atualize a tela.','error',8000); return; }
+    ALX_ITENS[idx]={...ALX_ITENS[idx], nome, cat, un, tam, qtd:qtdFinal, min, preco, obs};
     showToast('✅ Item atualizado!','success');
   } else {
 
@@ -24263,16 +24266,20 @@ async function _alxQtdNaNuvem(item, delta, opcoes){
     if(faltou) return;
     return Math.max(0,novo);
   });
+  const fixar=function(qtd){
+    item.qtd=qtd;
+    const atual=ALX_ITENS.find(function(x){ return x&&x.id===item.id; });
+    if(atual&&atual!==item) atual.qtd=qtd;
+    try{ if(typeof window.__erpConfirmarNaNuvem==='function') window.__erpConfirmarNaNuvem('almoxa/'+item.id, atual||item); }catch(e){}
+  };
   if(faltou&&antes!==null){
-    item.qtd=antes;
-    try{ if(typeof window.__erpConfirmarNaNuvem==='function') window.__erpConfirmarNaNuvem('almoxa/'+item.id, item); }catch(e){}
+    fixar(antes);
     return {insuficiente:true, antes:antes};
   }
   if(!res||!res.committed||antes===null) return null;
   const depois=Number(res.snapshot&&res.snapshot.val());
   if(!Number.isFinite(depois)) return null;
-  item.qtd=depois;
-  try{ if(typeof window.__erpConfirmarNaNuvem==='function') window.__erpConfirmarNaNuvem('almoxa/'+item.id, item); }catch(e){}
+  fixar(depois);
   return {antes:antes, depois:depois};
 }
 window._alxQtdNaNuvem=_alxQtdNaNuvem;

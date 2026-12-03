@@ -85,3 +85,20 @@ test('todos os caminhos que mexem no estoque do almoxarifado usam a nuvem', () =
   assert.match(sync, /window\.__erpSalvarAgora=function\(\)\{ return _fbSalvarAgora\(\); \};/);
   assert.match(sync, /window\.__erpConfirmarNaNuvem=function\(caminho,valor\)\{ try\{ _fbEnviadoOk\[caminho\]=/);
 });
+
+test('releitura da nuvem no meio da saída não devolve a quantidade velha', async () => {
+  const item = { id: 'AI1', nome: 'SPRAY PRETO', qtd: 39, un: 'un' };
+  const items = [item];
+  const cloud = { AI1: 39 };
+  const { ctx, calls } = load(cloud, items);
+  const run = ctx.window.__erpRunTransaction;
+  ctx.window.__erpRunTransaction = async (ref, update) => {
+    items[0] = { id: 'AI1', nome: 'SPRAY PRETO', qtd: 39, un: 'un' };
+    return run(ref, update);
+  };
+  assert.deepEqual(plain(await ctx._alxQtdNaNuvem(item, -2)), { antes: 39, depois: 37 });
+  assert.notEqual(items[0], item);
+  assert.equal(items[0].qtd, 37, 'o item que está na lista agora fica com a quantidade nova');
+  assert.deepEqual(calls.confirmed.at(-1), ['almoxa/AI1', { id: 'AI1', nome: 'SPRAY PRETO', qtd: 37, un: 'un' }]);
+  assert.match(core, /if\(idx<0&&atual\.id\) idx=ALX_ITENS\.findIndex\(function\(x\)\{ return x&&x\.id===atual\.id; \}\);/);
+});
