@@ -222,6 +222,18 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Número de venda repetido (04/12/2026, v309)
+
+O escritório passou a digitar o número da nota no número da venda ("venda nf 7358", "complementar nf 7269"). O servidor aceitava qualquer número digitado sem ver se já existia. Adiantamentos e cheques usados numa venda são ligados pelo número dela (`usos[].venda`, `vinculo`). Com duas vendas de mesmo número, excluir uma delas devolvia os abatimentos das duas. Na produção ainda não há número repetido.
+
+Agora `saveSale` recusa, com "Já existe outra venda com o número X (cliente). Use outro número.":
+- número digitado igual ao de outra venda, sem diferenciar maiúscula e espaços;
+- edição que troca o número por um que já existe.
+
+Venda antiga editada sem mudar o número continua salvando. O número automático (V0001…) pula um número que alguém tenha digitado à mão.
+
+Teste: `test/customer-name-variants.test.js`.
+
 ## Permuta paga em Contas a Pagar entra no saldo de permuta; venda consulta o servidor (03/12/2026, v308)
 
 A v307 contava a permuta das compras só pelas parcelas "Permuta" da compra. A permuta paga direto em Contas a Pagar (baixa com "Permuta", v295) não aparece nas parcelas e ficava de fora. Na produção isso aparece no Lucas: a venda V0019 é Permuta (R$ 13.612,50), mas a compra T1735 foi fechada com **desconto** de R$ 13.612,50, e não com permuta. Pela v307, o Lucas "devia" R$ 13.612,50 em material.

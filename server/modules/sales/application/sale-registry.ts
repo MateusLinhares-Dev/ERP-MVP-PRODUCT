@@ -91,6 +91,18 @@ const withLocks = <T>(context: Context, paths: string[], work: () => Promise<T>)
     work,
   );
 
+const numberKey = (value: unknown): string => text(value).replace(/\s+/g, ' ').toUpperCase();
+
+async function numberOwner(db: Database, number: string, exceptId: string): Promise<Raw | null> {
+  const wanted = numberKey(number);
+  if (!wanted) return null;
+  return (
+    keyed(await read(db, 'erp/vendas')).find(
+      (sale) => text(sale.id) !== exceptId && numberKey(sale.nf) === wanted,
+    ) ?? null
+  );
+}
+
 async function allocateNumber(db: Database): Promise<string> {
   const ref = db.ref('erp/salesNumberSeq');
   let scanned = 0;
@@ -200,7 +212,22 @@ async function saveSale(context: Context, body: Raw) {
         !banks.some((bank) => bank.cod === row.bank)
       )
         fail(422, 'BANK_NOT_FOUND', 'Conta bancária não encontrada. Atualize a tela.');
-    if (!previous && !order.number.trim()) order = { ...order, number: await allocateNumber(db) };
+    const typedNumber = order.number.trim();
+    if (typedNumber && (!previous || numberKey(previous.nf) !== numberKey(typedNumber))) {
+      const owner = await numberOwner(db, typedNumber, input.saleId);
+      if (owner)
+        fail(
+          409,
+          'SALE_NUMBER_TAKEN',
+          `Já existe outra venda com o número ${text(owner.nf)} (${text(owner.cliente)}). Use outro número.`,
+        );
+    }
+    if (!previous && !typedNumber) {
+      let number = await allocateNumber(db);
+      for (let tries = 0; tries < 5 && (await numberOwner(db, number, '')); tries++)
+        number = await allocateNumber(db);
+      order = { ...order, number };
+    }
     let sequence = 0;
     const commit = buildCommit(order, {
       data,

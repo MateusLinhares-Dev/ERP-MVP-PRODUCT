@@ -268,3 +268,16 @@ test('conta recebida em cheque gravada em minúsculo: regravar com o nome do cad
   await receivable({ action: 'reopen', id: 'CRZ' });
   assert.deepEqual(list(await read('erp/chequesCli/evandro')), []);
 });
+
+test('número de venda repetido é recusado; editar sem mudar o número continua valendo; número automático pula o que foi digitado', async () => {
+  const first = await sale({ ...chumbo, client: 'EVANDRO', number: 'venda nf 7269', installments: [{ dueDate: '2026-11-30', amount: '11385', method: 'Boleto' }] });
+  await assert.rejects(
+    sale({ ...chumbo, client: 'EVANDRO', number: 'VENDA NF  7269', installments: [{ dueDate: '2026-11-30', amount: '11385', method: 'Boleto' }] }),
+    (error) => error.code === 'SALE_NUMBER_TAKEN' && /venda nf 7269/.test(error.message),
+  );
+  const again = await read('erp/vendas/' + first.sale.id);
+  await changeSale(identity, { operationId: randomUUID(), action: 'save', expectedUpdate: again.atualizadoEm, order: { ...chumbo, saleId: first.sale.id, client: 'EVANDRO', number: 'venda nf 7269', installments: [{ dueDate: '2026-12-10', amount: '11385', method: 'Boleto' }] } }, { db, now: () => NOW + 1 });
+  await sale({ ...chumbo, client: 'EVANDRO', number: 'V0001', installments: [{ dueDate: '2026-11-30', amount: '11385', method: 'Boleto' }] });
+  const auto = await sale({ ...chumbo, client: 'EVANDRO', installments: [{ dueDate: '2026-11-30', amount: '11385', method: 'Boleto' }] });
+  assert.equal(auto.sale.nf, 'V0002', 'a sequência pula o V0001 digitado à mão');
+});
