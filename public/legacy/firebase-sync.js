@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-03-1200-v306-documento-de-funcionario-na-releitura';
+  const _APP_BUILD = '2026-12-03-1500-v307-permuta-da-venda-na-compra';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

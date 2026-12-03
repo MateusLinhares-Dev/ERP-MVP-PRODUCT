@@ -47,3 +47,17 @@
 @media(max-width:680px){#app-screen #tab-ponto .ponto-filter-toolbar label{flex:1 1 170px}#app-screen #tab-funcionarios .func-toolbar select{flex:1;min-width:180px}}
 
 .phase4-employee-company-control{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.phase4-employee-company-control select{flex:1;min-width:170px}.phase4-employee-company-control button{white-space:nowrap;min-height:38px}
+
+.erp-permuta-aviso {
+  margin: 8px 0;
+  padding: 9px 12px;
+  border: 1px solid #c9b8f0;
+  border-radius: 8px;
+  background: #f4effd;
+  color: #3f2a7a;
+  font-size: 0.86rem;
+}
+
+.erp-permuta-aviso[hidden] {
+  display: none;
+}
