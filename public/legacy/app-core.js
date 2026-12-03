@@ -13394,7 +13394,9 @@ async function fdAdicionarDoc(mat){
     if(dataUrl.length>4000000){ _payload={_partes:0}; const TAM=2000000; let nn=0; for(let i=0;i<dataUrl.length;i+=TAM){ _payload['p'+nn]=dataUrl.slice(i,i+TAM); nn++; } _payload._partes=nn; }
     window._fbDB.ref('erp/funcDocs/'+mat+'/'+docId).set(_payload)
       .then(function(){
-        f.docs.push({ id:docId, nomeArq:nomeArq, categoria:cat, data:data, mimeType:mime, _nuvem:true });
+        const atual=FUNCIONARIOS.find(function(x){ return x&&x.mat===mat; })||f;
+        if(!Array.isArray(atual.docs)) atual.docs=[];
+        atual.docs.push({ id:docId, nomeArq:nomeArq, categoria:cat, data:data, mimeType:mime, _nuvem:true });
         try{ localStorage.setItem('mm_funcionarios_edit', JSON.stringify(FUNCIONARIOS)); }catch(ex){}
         try{ fbSalvar(); }catch(ex){}
         if(statusEl) statusEl.textContent='';

@@ -222,6 +222,12 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Documento de funcionário enviado durante uma releitura (03/12/2026, v306)
+
+Procurei, depois da v305, outras funções que guardam um registro, esperam (`await`) e depois mudam e salvam esse registro, em dados que o navegador grava. Achei mais uma: `fdAdicionarDoc` guardava o funcionário antes de enviar o arquivo, que leva segundos, e no fim acrescentava o documento nesse objeto. Se a lista de funcionários fosse relida durante o envio, o arquivo ficava em `erp/funcDocs`, mas não entrava na lista de documentos do funcionário. Agora acha o funcionário de novo pela matrícula depois do envio. Na produção ainda não há documento de funcionário anexado. Excluir despesa, excluir contrato e salvar contrato já estavam certos.
+
+Ponto conhecido, sem correção agora: `funcEdit` (cadastro de funcionários) é gravado como uma lista inteira pelo computador que editou. Se dois computadores editam funcionários diferentes quase ao mesmo tempo, o segundo envia a versão antiga do funcionário que o primeiro mudou. Ao carregar, vence a versão com `_upd` mais novo, e a mudança volta quando o primeiro computador salva de novo. Gravar funcionário por funcionário, como os outros cadastros, resolve de vez.
+
 ## Almoxarifado: releitura no meio da saída devolvia a quantidade velha (03/12/2026, v305)
 
 **Produção, SPRAY PRETO, 03/12 07:16:** a saída de 2 passou pela transação nova (39 → 37, com `itemId`), mas a nuvem voltou a 39 logo depois. Causa, um erro da v302: `_alxQtdNaNuvem` guardava o item antes de esperar (`__erpSalvarAgora` e a transação). Depois de cada gravação, a sincronização agenda uma releitura completa (`_fbAgendarSyncCompletoDeferido`), que troca os itens da lista por cópias novas da nuvem. Quando essa releitura terminava no meio da saída, a quantidade nova ia para o item antigo, já fora da lista, e era ele que ficava marcado como enviado. A cópia da lista, ainda com 39, ficava diferente do marcado e era regravada. No simulador, forçando a releitura durante a transação, a nuvem ia a 37 e voltava a 39 em segundos.

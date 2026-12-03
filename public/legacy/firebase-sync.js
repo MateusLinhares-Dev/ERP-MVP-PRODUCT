@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-03-1000-v305-almoxarifado-releitura-nao-desfaz-saida';
+  const _APP_BUILD = '2026-12-03-1200-v306-documento-de-funcionario-na-releitura';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
