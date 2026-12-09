@@ -371,3 +371,25 @@ test('notinha com sobra grande de adiantamento usada em parte depois do fechamen
   assert.deepEqual(rows.at(-1),['Saldo devedor do fornecedor (adiantamento não utilizado, disponível para próximas compras)','R$ 62.458,38']);
   assert.deepEqual(appliedAdvanceRows(html),[['—','Saldo devedor anterior','Sobra das compras anteriores','R$ 131.977,80','R$ 69.519,42']]);
 });
+
+test('notinha T3062: adiantamentos desvinculados e abatidos depois em Contas a Pagar não voltam como saldo devedor do fornecedor',()=>{
+  const ticket={...base,ticket:'T3062',dataCompra:'2026-12-09',totalProdutos:195200,descontoCompra:2754,totalGeral:192446,adiantamento:0,saldoPagar:42446,status:'Parcial',
+    reciboFinanceiro:{versao:2,total:0,
+      adiantamentos:[
+        {cod:'A50',data:'03/12/2026',forma:'PIX',valorOriginal:50000,valorAplicado:0,valorPendente:50000},
+        {cod:'A100',data:'03/12/2026',forma:'PIX',valorOriginal:100000,valorAplicado:0,valorPendente:100000},
+        {cod:'A100-EXCLUIDO',data:'08/12/2026',forma:'PIX',valorOriginal:100000,valorAplicado:0,valorPendente:100000}],
+      devolucoes:[{adiantamentos:[{cod:'A50',valor:50000}],valor:50000},{adiantamentos:[{cod:'A100',valor:100000}],valor:100000},{adiantamentos:[{cod:'A100-EXCLUIDO',valor:42446}],valor:42446}]}};
+  const payables=[{id:'CP-AJUSTE-T3062-1',ticket:'T3062',fornCod:'F1',status:'Pendente',valor:42446,
+    pagamentos:[{data:'09/12/2026',valor:0,adt:150000,adtUsos:[{cod:'A50',valor:50000},{cod:'A100',valor:100000}],obs:'Adiantamento usado pela compra'}]}];
+  const advances={F1:[
+    {cod:'A40',data:'17/11/2026',forma:'PIX',valor:40000,valorOriginal:40000,valorCompensado:40000,status:'Quitado',ticket:'T368'},
+    {cod:'A50',data:'03/12/2026',forma:'PIX',valor:50000,valorOriginal:50000,valorCompensado:50000,status:'Quitado',ticket:'T3062'},
+    {cod:'A100',data:'03/12/2026',forma:'PIX',valor:100000,valorOriginal:100000,valorCompensado:100000,status:'Quitado',ticket:'T3062'}]};
+  const rows=summaryRows(makePrint(ticket,payables,advances).html);
+  assert.deepEqual(rows.find(([label])=>label==='Saldo a pagar'),['Saldo a pagar','R$ 42.446,00']);
+  assert.deepEqual(rows.find(([label])=>/Total pago/.test(label)),['Total pago / abatido','R$ 150.000,00']);
+  assert.ok(!rows.some(([label])=>/Saldo devedor do fornecedor/.test(label)),JSON.stringify(rows.at(-1)));
+  const noAccess=summaryRows(makePrint(ticket,[],{}).html);
+  assert.ok(!noAccess.some(([label])=>/Saldo devedor do fornecedor/.test(label)),'sem a lista de adiantamentos não dá para afirmar o saldo do fornecedor');
+});

@@ -2756,16 +2756,17 @@ function printPaymentSnapshot(key,ticket,total){
 function supplierUnappliedAdvance(ticket){
   const code=String(ticket.fornecedorCod||ticket.fornCod||'').trim();
   let ledger=[];
-  try{ledger=(ADT_POR_FORN[code]||[]).filter(a=>a&&String(a.status||'Pendente').toLowerCase()==='pendente');}catch(e){}
+  try{
+    const known=ADT_POR_FORN[code];
+    ledger=(Array.isArray(known)?known:Object.values(known||{})).filter(a=>a&&String(a.status||'Pendente').toLowerCase()==='pendente');
+  }catch(e){}
   const amount=ledger.reduce((sum,a)=>{
     const current=Math.max(0,Number(a.valor||0));
     const original=Math.max(current,Number(a.valorOriginal||0));
     const applied=Math.max(0,Number(a.valorCompensado||0));
     return sum+Math.min(current,Math.max(0,original-applied));
   },0);
-  if(ledger.length)return Math.round(amount*100)/100;
-  const rows=ticket?.reciboFinanceiro?.adiantamentos||[];
-  return Math.round(rows.reduce((sum,row)=>sum+Math.max(0,Number(row.valorPendente||0)),0)*100)/100;
+  return Math.round(amount*100)/100;
 }
 function printHtml(key,ticket){
   const info=companyInfo();

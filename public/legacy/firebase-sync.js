@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-09-1300-v312-corrigir-cheques-aviso-do-campo';
+  const _APP_BUILD = '2026-12-09-1500-v313-saldo-do-fornecedor-na-notinha';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

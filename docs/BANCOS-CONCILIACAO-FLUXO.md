@@ -222,6 +222,23 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Notinha: saldo devedor do fornecedor vinha da foto do fechamento (09/12/2026, v313)
+
+A notinha T3062 (SAMOEL EVANGELISTA FILHO, F661) mostrava "Saldo devedor do fornecedor (adiantamento não utilizado...) R$ 250.000,00", mas o fornecedor não tinha nenhum adiantamento pendente. Leitura da produção, só leitura, com horário de Brasília:
+- 08/12, 10:29: lançado o adiantamento ADTMXEQJYCT9AD7BA98, de R$ 100.000 (Sicredi).
+- 09/12: a T3062 foi fechada usando três adiantamentos: 50.000 e 100.000, de 03/12, e 42.446 do de 08/12.
+- 13:31: os três foram desvinculados da compra (`detach-advance`). O recibo (`reciboFinanceiro.adiantamentos`) ficou com os três com `valorAplicado: 0` e `valorPendente` igual ao valor inteiro: 50.000 + 100.000 + 100.000.
+- 13:31:49: o adiantamento de 08/12 foi excluído, junto com a saída no banco.
+- 13:32 a 13:36: os de 50.000 e 100.000 foram abatidos em Contas a Pagar (`CP-AJUSTE-T3062`, `adtUsos`) e ficaram "Quitado".
+
+Os números da compra estavam certos: 192.446 − 150.000 = 42.446 a pagar. O erro era só da linha. `supplierUnappliedAdvance` somava os adiantamentos "Pendente" do fornecedor. Quando não havia nenhum, usava a soma de `valorPendente` do recibo, uma foto do momento em que a compra foi fechada ou desvinculada. Essa foto não sabe dos abatimentos feitos depois nem das exclusões.
+
+Agora a linha usa só a lista atual de adiantamentos do fornecedor (`ADT_POR_FORN`). Sem adiantamento pendente, ou sem acesso à lista, a linha não aparece. Quem tem compras mas não lê adiantamentos (hoje, só a Marlene) também cairia na foto. Para essa pessoa, a linha só aparece quando a tela recebeu a lista do servidor ao lançar ou editar a compra.
+
+Ficou como estava: o canhoto antigo ("Ver Recibo", impressão do canhoto e mensagem de WhatsApp) continua listando "Adiantamento não quitado" a partir da mesma foto.
+
+Teste: `test/purchase-order-print.test.js`. Com os dados reais da T3062, o código antigo gera os R$ 250.000 do PDF da cliente, e o novo gera a mesma notinha sem essa linha.
+
 ## Corrigir cheques: aviso diz qual cheque falta corrigir (09/12/2026, v312)
 
 Em 09/12 o escritório disse que não conseguia trocar os cheques já lançados para "Cheque de terceiro". Leitura da produção, só leitura:
