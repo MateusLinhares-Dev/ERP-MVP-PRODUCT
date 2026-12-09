@@ -222,6 +222,23 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Compra paga em parte voltava para "Pendente" ao salvar a edição; canhoto antigo com adiantamento já abatido (09/12/2026, v314)
+
+**Status da compra.** Seis compras do servidor estavam "Pendente" com parte já abatida por adiantamento em Contas a Pagar: T2492 (FERRO VELHO BOA VISTA), T2568 (RONALDO SANGALETTI), T2858 (HUMBERTO MESCH), T2957 (EDUARDO FAGUNDES DA VEIGA), T2963 (GLOBAL) e T2996 (BRUNO SUCATAS). Leitura da produção, só leitura: em todas, o Histórico mostra "Adiantamento usado" (a compra ficou "Parcial") e, segundos ou minutos depois, um novo "Pedido editado" que gravou "Pendente" com o saldo já reduzido. Os valores estavam certos; só o status estava errado.
+
+Causa: os dois caminhos de salvar a edição calculavam o status só pelo saldo (`saldo > 0` → "Pendente"):
+
+- a tela (`saveEditedTicket`), usada quando o valor não muda (observação, data, ordem de compra);
+- o servidor (`assemble` em `purchase-edit.ts`), usado quando o valor muda.
+
+Agora, com saldo maior que zero, a compra fica "Parcial" se já estava "Parcial" ou se alguma conta dela em Contas a Pagar tem pagamento ou compensação (`valorPago`, `adtCompensado` ou `pagamentos[].valor`/`adt`). A regra (`openPurchaseStatus`) vale também para "Tirar adiantamento": antes ele só contava pagamento em dinheiro e marcava "Pendente" quando a compra tinha só compensação por adiantamento. Conferido com a cópia da produção: a regra concorda com todas as compras do servidor, menos essas seis. Elas se corrigem na próxima edição ou no próximo pagamento; nenhum dado foi alterado.
+
+Onde aparecia: o selo de status na Ficha do fornecedor e no Histórico de compras. Saldo, contas e adiantamentos não foram afetados.
+
+**Canhoto antigo.** "Ver Recibo", a impressão do canhoto e a mensagem de WhatsApp listavam "Adiantamento não quitado" a partir da foto do fechamento (`reciboFinanceiro.adiantamentos[].valorPendente`), como a notinha antes da v313. Agora cada linha usa o adiantamento atual do fornecedor (`ADT_POR_FORN`): some se ele foi quitado ou excluído e mostra o que sobra hoje, nunca mais que a foto. Sem a lista de adiantamentos, a linha não aparece.
+
+Testes: `test/purchase-edit-keeps-partial-status.test.js` e `test/legacy-receipt-pending-advance.test.js`.
+
 ## Notinha: saldo devedor do fornecedor vinha da foto do fechamento (09/12/2026, v313)
 
 A notinha T3062 (SAMOEL EVANGELISTA FILHO, F661) mostrava "Saldo devedor do fornecedor (adiantamento não utilizado...) R$ 250.000,00", mas o fornecedor não tinha nenhum adiantamento pendente. Leitura da produção, só leitura, com horário de Brasília:

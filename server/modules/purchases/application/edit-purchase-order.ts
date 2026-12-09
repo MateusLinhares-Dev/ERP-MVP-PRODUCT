@@ -23,6 +23,7 @@ import {
   assemble,
   assertSupplierChangeAllowed,
   currentPlan,
+  openPurchaseStatus,
   purchasePayables,
   replanPayables,
   shiftOpenInstallment,
@@ -219,6 +220,8 @@ export async function editPurchaseOrder(
       );
     }
     const result = assemble(previous, input);
+    const openStatus = openPurchaseStatus(value(4), ticketNo, previous);
+    if (result.ticket.status === 'Pendente') result.ticket.status = openStatus;
     const requestedSupplier = String(incomingTicket.fornecedorCod ?? '').trim();
     const supplierChanged = Boolean(requestedSupplier) && requestedSupplier !== code;
     const supplierCode = supplierChanged ? key(requestedSupplier) : code;
@@ -305,7 +308,7 @@ export async function editPurchaseOrder(
       advanceRefund = { valor: round(-result.balance), adiantamentos: refund.refunds };
     };
     if (openShift) {
-      result.ticket.status = previous.status === 'Parcial' ? 'Parcial' : 'Pendente';
+      result.ticket.status = openStatus;
     } else if (multi && (changed || planChanged || supplierChanged)) {
       if (result.balance < 0 && !advancesUsed) {
         reject(

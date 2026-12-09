@@ -41,7 +41,8 @@ test('editar pedido altera materiais sem reaplicar adiantamentos e atualiza apen
     tickets(){return this.TICKETS_DB;},
     supplierByName(){return {cod:'F3',nome:'JOAO ELIAS'};},
     saveDB(){saved++;},saveContasPagar(){savedCp++;},
-    fbSalvarImediato(){},registrarHistorico(){},itemNet(x){return Number(x.quantidade??x.pesoLiq??0);}
+    fbSalvarImediato(){},registrarHistorico(){},itemNet(x){return Number(x.quantidade??x.pesoLiq??0);},
+    purchaseLaterPayments(){return [];}
   };
   ctx.tickets=()=>ctx.TICKETS_DB;
   const state={editKey:'k1',ticketSnapshot:JSON.stringify(ticket),supplierName:'JOAO ELIAS',supplierCode:'F3',originalTotal:1000,originalBalance:700,

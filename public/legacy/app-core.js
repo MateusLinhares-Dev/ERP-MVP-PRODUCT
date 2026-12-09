@@ -2140,17 +2140,27 @@ function _adtsDescontadosTicket(tk){
   return (ADT_POR_FORN[fornCod]||[]).filter(a=>a.status==='Quitado'&&a.ticket===tk.ticket);
 }
 
+function _reciboAdtPendenteAgora(a,atuais){
+  const foto=Math.max(0,_numFinito(a&&a.valorPendente,0));
+  if(foto<=0.005||!a.cod) return 0;
+  const atual=atuais.find(x=>x&&x.cod===a.cod);
+  if(!atual||String(atual.status||'Pendente').toLowerCase()!=='pendente') return 0;
+  return _r2(Math.min(foto,Math.max(0,_numFinito(atual.valor,0))));
+}
 function _reciboFinanceiroDoTicket(tk){
   const alvo=Math.max(0,_numFinito(_compraAdiantamentoAplicado(tk),0));
   const snap=tk&&tk.reciboFinanceiro;
+  const fornCod=tk&&(tk.fornecedorCod||tk.fornCod)||'';
   if(snap&&typeof snap==='object'&&(Array.isArray(snap.adiantamentos)||Array.isArray(snap.cheques))){
+    const conhecidos=ADT_POR_FORN[fornCod];
+    const atuais=(Array.isArray(conhecidos)?conhecidos:Object.values(conhecidos||{})).filter(Boolean);
     return {
       total:alvo,
       adiantamentos:(snap.adiantamentos||[]).map(a=>({
         cod:a&&a.cod||'', data:a&&a.data||'', forma:a&&a.forma||'', bancoNome:a&&a.bancoNome||'',
         valorOriginal:Math.max(0,_numFinito(a&&a.valorOriginal,0)),
         valorAplicado:Math.max(0,_numFinito(a&&a.valorAplicado,0)),
-        valorPendente:Math.max(0,_numFinito(a&&a.valorPendente,0))
+        valorPendente:_reciboAdtPendenteAgora(a,atuais)
       })),
       cheques:(snap.cheques||[]).map(c=>({
         id:c&&c.id||'', num:c&&c.num||'', banco:c&&c.banco||'', bomPara:c&&c.bomPara||'',
@@ -2162,7 +2172,6 @@ function _reciboFinanceiroDoTicket(tk){
     };
   }
 
-  const fornCod=tk&&(tk.fornecedorCod||tk.fornCod)||'';
   const adts=(ADT_POR_FORN[fornCod]||[]);
   const cheqs=(CHEQUES_POR_FORN[fornCod]||[]);
   const adiantamentos=[];
