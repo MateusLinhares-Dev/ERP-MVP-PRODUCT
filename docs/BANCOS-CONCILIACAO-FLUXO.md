@@ -222,6 +222,24 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Corrigir cheques: aviso diz qual cheque falta corrigir (09/12/2026, v312)
+
+Em 09/12 o escritório disse que não conseguia trocar os cheques já lançados para "Cheque de terceiro". Leitura da produção, só leitura:
+- Todos os usuários do escritório têm `canFinance` e `canAdvances`, então não era permissão.
+- Às 10:24 a Elaine gravou "Corrigir cheques" no adiantamento ADTMX7O06EH5CEEAAFF (SERJAO, 32 cheques). Ela só trocou o banco dos cheques de "terceiros" para "cheque terceiros". O tipo continuou "Cheque".
+- Nesse adiantamento, o cheque nº 5 (R$ 6.328,00, 9ª linha) está sem emitente. Os outros 10 adiantamentos em "Cheque" com banco "terceiros", "cheque terceiros" ou "caixa" passam na conferência da troca.
+
+No simulador, com a cópia da produção, escolher "Cheque de terceiro" nesse adiantamento e salvar mostrava "Confira a linha 9: banco, número (só letras e números), valor, emissão e emitente." A tabela não numera as linhas e a janela abre rolada para o fim, com a linha 9 fora da vista e nada destacado. Todos os cheques visíveis aparecem completos, então a pessoa não tem como achar o erro.
+
+Agora, ao salvar:
+- `_adtChequeFalhas` aponta cada cheque com problema e qual campo falta.
+- A mensagem diz o número e o valor do cheque e o que fazer, por exemplo: "Cheque nº 5 de R$ 6.328,00: preencha o emitente (cheque de terceiro precisa do emitente). O campo está marcado em vermelho." (`_adtChequeFalhaTexto`).
+- Os campos com problema ficam com borda vermelha, a janela rola até o primeiro e o cursor fica nele. A borda some quando a pessoa digita no campo.
+
+A regra não mudou: cheque de terceiro continua exigindo emitente.
+
+Teste: `test/advance-cheque-edit.test.js`. No simulador, com a cópia da produção do SERJAO, a correção gravou os 32 cheques como "Cheque de Terceiro" depois de preencher o emitente do nº 5.
+
 ## Corrigir cheques: limite do envio e troca de tipo (04/12/2026, v311)
 
 Em 03/12 o escritório tentou corrigir adiantamentos com muitos cheques e recebeu "Corpo da requisição excede o limite permitido". São dois problemas:

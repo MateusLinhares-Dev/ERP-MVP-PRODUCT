@@ -224,3 +224,25 @@ test('correção com muitos cheques cabe no envio: a tela manda só os campos co
   assert.match(core, /await _adtCommitTransacional\(\{action:'cheques',fornCod,adtCod,expected:a,cheques:rows,forma\},button\);/);
   assert.match(core, /<select id="ea-chq-forma"/);
 });
+
+test('trocar para Cheque de terceiro com um cheque sem emitente: a tela diz qual cheque e qual campo, e marca o campo', async () => {
+  const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
+  const { runInNewContext } = await import('node:vm');
+  const start = core.indexOf('function _adtChequeFalhas(');
+  const end = core.indexOf('async function editarChequesAdiantamento(', start);
+  const ctx = {};
+  runInNewContext(core.slice(start, end) + '\nthis.falhas=_adtChequeFalhas;this.texto=_adtChequeFalhaTexto;', ctx);
+  const rows = Array.from({ length: 32 }, (_, i) => ({ b: 'cheque terceiros', n: String(4051 + i), v: 1000, d: '2026-12-03', venc: '', cli: 'farpex' }));
+  rows[8] = { b: 'cheque terceiros', n: '5', v: 6328, d: '2026-12-03', venc: '2026-11-17', cli: '' };
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.falhas(rows, false))), []);
+  const falhas = JSON.parse(JSON.stringify(ctx.falhas(rows, true)));
+  assert.deepEqual(falhas, [{ i: 8, campos: ['cli'] }]);
+  assert.equal(ctx.texto(rows, falhas), 'Cheque nº 5 de R$ 6.328,00: preencha o emitente (cheque de terceiro precisa do emitente). O campo está marcado em vermelho.');
+  const varios = [{ b: '', n: '12.3', v: 0, d: '', cli: '' }, { b: 'Itaú', n: '9', v: 10, d: '2026-12-03', cli: '' }];
+  const f2 = JSON.parse(JSON.stringify(ctx.falhas(varios, true)));
+  assert.deepEqual(f2, [{ i: 0, campos: ['b', 'n', 'v', 'd', 'cli'] }, { i: 1, campos: ['cli'] }]);
+  assert.equal(ctx.texto(varios, f2), 'Cheque da linha 1: preencha o banco; o número só pode ter letras e números; preencha o valor; preencha a emissão; preencha o emitente (cheque de terceiro precisa do emitente). Há mais 1 cheque(s) para corrigir. Os campos estão marcados em vermelho.');
+  assert.doesNotMatch(core, /Confira a linha '\+\(ruim\+1\)/);
+  assert.match(core, /const falhas=_adtChequeFalhas\(rows,terceiro\);/);
+  assert.match(core, /primeiro\?\.scrollIntoView\(\{block:'center'\}\);/);
+});
