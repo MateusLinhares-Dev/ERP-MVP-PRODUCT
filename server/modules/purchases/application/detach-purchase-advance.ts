@@ -4,15 +4,13 @@ import { actorKey, type Identity } from '../../../shared/auth/identity.js';
 import { acquireLease, releaseLeases, type LeaseEntry } from '../../../shared/firebase/rtdb-transaction.js';
 import { refundAdvanceReceipt } from '../domain/advance-refund.js';
 import { installmentPayableIds } from '../domain/installments.js';
-import { adjustPayable, shiftOpenInstallment } from '../domain/purchase-edit.js';
+import { adjustPayable, openPurchaseStatus, shiftOpenInstallment } from '../domain/purchase-edit.js';
 import {
   cash,
   clone,
   reject,
   round,
-  rowEntries,
   type FinancialReceipt,
-  type PayableRow,
   type PurchaseTicket,
   type Row,
 } from '../domain/purchase-records.js';
@@ -30,12 +28,6 @@ function key(value: unknown, label: string): string {
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(text)) reject(422, 'INVALID_KEY', label + ' inválido.');
   return text;
 }
-
-const hasPaidAmount = (row: PayableRow): boolean =>
-  Number(row.valorPago || 0) > 0 ||
-  (Array.isArray(row.pagamentos) ? row.pagamentos : []).some(
-    (payment) => Number((payment as Row | null)?.valor || 0) > 0,
-  );
 
 function stored(record: unknown, ticketNo: string, adtCod: string): Row | null {
   const value = record as { action?: unknown; ticketNo?: unknown; adtCod?: unknown } | null;
@@ -174,10 +166,7 @@ export async function detachPurchaseAdvance(
         next.parcelas = [single];
       }
     }
-    const paid = rowEntries<PayableRow>(payablesRaw).some(
-      ([, item]) => String(item.ticket || '') === ticketNo && hasPaidAmount(item),
-    );
-    next.status = paid ? 'Parcial' : 'Pendente';
+    next.status = openPurchaseStatus(payablesRaw, ticketNo, previous);
     updates['tickets/' + ticketNo] = next;
     updates['adiantamentos/' + code] = refund.records;
     updates._ts = now();

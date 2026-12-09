@@ -2274,7 +2274,7 @@ function saveEditedTicket(state,totals){
   ticket.vencimentoSaldo=state.dueDate;
   ticket.observacoesPedido=String(state.notes||'').trim();
   ticket.saldoPagar=totals.balance;
-  ticket.status=totals.balance>0.005?'Pendente':'Pago';
+  ticket.status=totals.balance<=0.005?'Pago':ticket.status==='Parcial'||purchaseLaterPayments(state.editKey).length?'Parcial':'Pendente';
   if(Array.isArray(state.installmentPlan)){
     if(state.installmentPlan.length)ticket.parcelas=state.installmentPlan;
     else delete ticket.parcelas;

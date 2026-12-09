@@ -414,6 +414,22 @@ export function untouchedPayable(row: PayableRow): boolean {
   return !row.dataPgto && !row.movBancoIdCP;
 }
 
+const positiveAmount = (value: unknown): boolean => Number(value) >= 0.005;
+
+export function payableHasPayment(row: PayableRow): boolean {
+  if (positiveAmount(row.valorPago) || positiveAmount(row.adtCompensado)) return true;
+  return rowEntries<Row>(row.pagamentos).some(
+    ([, payment]) => positiveAmount(payment.valor) || positiveAmount(payment.adt),
+  );
+}
+
+export function openPurchaseStatus(raw: unknown, ticketNo: string, previous: PurchaseTicket): string {
+  if (previous.status === 'Parcial') return 'Parcial';
+  return purchasePayables(raw, ticketNo, previous).rows.some(([, row]) => payableHasPayment(row))
+    ? 'Parcial'
+    : 'Pendente';
+}
+
 export function currentPlan(ticket: PurchaseTicket): unknown[] {
   if (Array.isArray(ticket.parcelas) && ticket.parcelas.length) return ticket.parcelas;
   const balance = cash(Number(ticket.saldoPagar || 0));
