@@ -5546,6 +5546,16 @@ async function restaurarSnapshot(dataKey){
 function _adtTemChequesDoSistema(a){
   return Boolean(a)&&['Cheque','Cheque de Terceiro'].includes(a.forma)&&Array.isArray(a.chequeIds)&&a.chequeIds.length>0;
 }
+function _adtChequeFalhas(rows,terceiro){
+  return rows.map((r,i)=>({i,campos:[!r.b&&'b',!/^[a-zA-Z0-9_-]{1,40}$/.test(r.n)&&'n',!(r.v>0)&&'v',!r.d&&'d',terceiro&&!r.cli&&'cli'].filter(Boolean)})).filter(x=>x.campos.length);
+}
+function _adtChequeFalhaTexto(rows,falhas){
+  const p=falhas[0], r=rows[p.i];
+  const o={b:'preencha o banco',n:r.n?'o número só pode ter letras e números':'preencha o número',v:'preencha o valor',d:'preencha a emissão',cli:'preencha o emitente (cheque de terceiro precisa do emitente)'};
+  const nome=r.n&&r.v>0?'Cheque nº '+r.n+' de R$ '+Number(r.v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'Cheque da linha '+(p.i+1);
+  const marcados=falhas.reduce((s,x)=>s+x.campos.length,0);
+  return nome+': '+p.campos.map(k=>o[k]).join('; ')+'.'+(falhas.length>1?' Há mais '+(falhas.length-1)+' cheque(s) para corrigir.':'')+(marcados>1?' Os campos estão marcados em vermelho.':' O campo está marcado em vermelho.');
+}
 async function editarChequesAdiantamento(fornCod, adtCod){
   const a=(ADT_POR_FORN[fornCod]||[]).find(x=>x&&x.cod===adtCod);
   if(!_adtTemChequesDoSistema(a)){ showToast('Este adiantamento não tem cheques cadastrados pelo sistema.','error'); return; }
@@ -5603,19 +5613,28 @@ async function editarChequesAdiantamento(fornCod, adtCod){
     tbody.querySelectorAll('input[data-f="cli"]').forEach(i=>{ i.placeholder=terceiro?'Obrigatório':'Opcional'; });
   });
   const total=()=>{ const t=[...tbody.querySelectorAll('input[data-f="v"]')].reduce((s,i)=>s+(Number(i.value)||0),0); body.querySelector('#ea-chq-total').textContent='Total: R$ '+fmt(t)+(usado?'':' (valor atual do adiantamento: R$ '+fmt(a.valor)+')'); };
-  tbody.addEventListener('input',total);
+  tbody.addEventListener('input',e=>{ if(e.target?.style) e.target.style.outline=''; total(); });
   tbody.addEventListener('click',e=>{ const b=e.target.closest('button[data-remove]'); if(b){ b.closest('tr').remove(); total(); } });
   body.querySelector('#ea-chq-add')?.addEventListener('click',()=>{ tbody.insertAdjacentHTML('beforeend',linha(null)); total(); });
   total();
   const button=body.querySelector('#ea-chq-save');
   button.addEventListener('click',async()=>{
-    const rows=[...tbody.querySelectorAll('tr')].map(tr=>{
+    const trs=[...tbody.querySelectorAll('tr')];
+    const rows=trs.map(tr=>{
       const f=k=>(tr.querySelector('[data-f="'+k+'"]')?.value||'').trim();
       return {id:tr.dataset.id||undefined,b:f('b'),n:f('n'),v:Math.round(Number(f('v'))*100)/100,d:f('d'),venc:f('venc'),cli:f('cli')};
     });
     if(!rows.length){ showToast('O adiantamento precisa de pelo menos um cheque. Para tirar todos, exclua o adiantamento.','error',7000); return; }
-    const ruim=rows.findIndex(r=>!r.b||!/^[a-zA-Z0-9_-]{1,40}$/.test(r.n)||!(r.v>0)||!r.d||(terceiro&&!r.cli));
-    if(ruim>=0){ showToast('Confira a linha '+(ruim+1)+': banco, número (só letras e números), valor, emissão'+(terceiro?' e emitente':'')+'.','error',7000); return; }
+    trs.forEach(tr=>tr.querySelectorAll('input').forEach(i=>{ i.style.outline=''; }));
+    const falhas=_adtChequeFalhas(rows,terceiro);
+    if(falhas.length){
+      falhas.forEach(x=>x.campos.forEach(k=>{ const el=trs[x.i].querySelector('[data-f="'+k+'"]'); if(el) el.style.outline='2px solid #c62828'; }));
+      const primeiro=trs[falhas[0].i].querySelector('[data-f="'+falhas[0].campos[0]+'"]');
+      primeiro?.scrollIntoView({block:'center'});
+      primeiro?.focus();
+      showToast(_adtChequeFalhaTexto(rows,falhas),'error',10000);
+      return;
+    }
     try{
       const forma=formaEl?.value||a.forma;
       await _adtCommitTransacional({action:'cheques',fornCod,adtCod,expected:a,cheques:rows,forma},button);
