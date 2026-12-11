@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Database } from 'firebase-admin/database';
 import { actorKey, type Identity } from '../../../shared/auth/identity.js';
 import { businessTodayISO } from '../../../shared/domain/business-date.js';
-import { toBRDate } from '../../../shared/domain/dates.js';
+import { toBRDate, toISODate } from '../../../shared/domain/dates.js';
 import { nameKey } from '../../../shared/domain/person.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { customerLockPath, withLocks as lockAll } from '../../../shared/firebase/locks.js';
@@ -10,7 +10,13 @@ import { runTransaction } from '../../../shared/firebase/rtdb-transaction.js';
 import { canonicalCustomerName } from '../../customers/application/registered-name.js';
 import { applyCredits, listOf, restoreCredits } from '../domain/sale-credits.js';
 import { orderInput, validId } from '../domain/sale-input.js';
-import { buildCommit, methodNeedsBank, orderFromSale, validateOrder } from '../domain/sale-order.js';
+import {
+  buildCommit,
+  methodNeedsBank,
+  orderFromSale,
+  receivedOn,
+  validateOrder,
+} from '../domain/sale-order.js';
 import type { BankOption, SaleOrder } from '../domain/sale-order.js';
 import { RECEIVED, clientCredits, isRaw, isSaleWeighing, receivablesOf, text } from '../domain/sales.js';
 import type { Raw, SalesData } from '../domain/sales.js';
@@ -75,6 +81,14 @@ function bankOptions(raw: unknown): BankOption[] {
   return keyed(raw)
     .map((bank) => ({ cod: text(bank.cod) || text(bank.id), banco: text(bank.banco) }))
     .filter((bank) => bank.cod);
+}
+
+function receiptBank(banks: readonly BankOption[], row: Raw): string {
+  if (!methodNeedsBank(text(row.forma).replace(/^[—-]$/, ''))) return '';
+  const code = text(row.bancoCod);
+  if (code && banks.some((bank) => bank.cod === code)) return code;
+  const name = nameKey(text(row.banco).replace(/^[—-]$/, ''));
+  return name ? (banks.find((bank) => nameKey(bank.banco) === name)?.cod ?? '') : '';
 }
 
 const withLocks = <T>(context: Context, paths: string[], work: () => Promise<T>): Promise<T> =>
@@ -376,23 +390,51 @@ async function settleSale(context: Context, body: Raw, paid: boolean) {
   const id = requireSaleId(body.saleId);
   return withLocks(context, [saleLock(id)], async () => {
     const sale = await existingSale(db, id);
-    const today = toBRDate(businessTodayISO(now()));
+    const today = businessTodayISO(now());
     const receivables = await saleReceivables(db, sale);
+    const [banksRaw, cutoffRaw] = paid
+      ? await Promise.all([
+          read(db, 'erp/bancos'),
+          read(db, 'erp/config/legacyRepairs/bankMovement/cutoffDate'),
+        ])
+      : [null, ''];
+    const banks = bankOptions(banksRaw);
+    const cutoff = text(cutoffRaw);
     const updates: Raw = { 'erp/_ts': now() };
     const changed: Raw[] = [];
     const undone: string[] = [];
+    const movements: Raw[] = [];
     for (const row of receivables) {
       if (CREDIT_FORMS.has(text(row.forma))) continue;
       const received = text(row.status) === RECEIVED;
       if (paid === received) continue;
+      const date = paid ? toISODate(row.dataReceb) || receivedOn(row.venc, today, today) : '';
       const next: Raw = {
         ...row,
         status: paid ? RECEIVED : 'Pendente',
-        dataReceb: paid ? text(row.dataReceb) || today : '',
+        dataReceb: toBRDate(date),
       };
       if (!paid) {
         undoMovement(updates, row, undone);
         delete next.movBancoId;
+      } else {
+        const bank = receiptBank(banks, next);
+        if (bank && !text(next.movBancoId) && !(cutoff && date < cutoff)) {
+          const movement: Raw = {
+            id: 'LB-VD-' + now() + '-' + context.uuid().replace(/-/g, '').slice(0, 6),
+            bancoCod: bank,
+            data: toBRDate(date),
+            descricao: 'Recebto Venda: ' + text(sale.cliente) + (text(sale.nf) ? ' NF ' + text(sale.nf) : ''),
+            tipo: 'Entrada',
+            valor: Number(next.valor) || 0,
+            vendaId: id,
+            receivableId: text(row.id),
+            origem: 'venda',
+          };
+          next.movBancoId = movement.id;
+          updates['erp/lancBanco/' + text(movement.id)] = movement;
+          movements.push(movement);
+        }
       }
       if (!text(row.vendaId)) next.vendaId = id;
       updates['erp/contasReceber/' + text(row.id)] = clean(next);
@@ -410,6 +452,7 @@ async function settleSale(context: Context, body: Raw, paid: boolean) {
       action: paid ? 'mark-paid' : 'reopen',
       sale: nextSale,
       receivables: changed,
+      bankMovements: movements,
       bankUndone: undone,
       manualBank: paid ? [] : manualBank(receivables),
     });

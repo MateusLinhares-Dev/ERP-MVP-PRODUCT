@@ -190,7 +190,91 @@ test('marcar como paga e reabrir: reabrir desfaz o banco que a venda lançou', a
   assert.equal(receivable.movBancoId, undefined);
   const paid = await call({ action: 'mark-paid', saleId: id });
   assert.equal(paid.sale.status, 'Pago');
-  assert.equal(list(await read('erp/contasReceber')).find((row) => row.vendaId === id).dataReceb, '12/11/2026');
+  const again = await read('erp/contasReceber/' + receivable.id);
+  assert.equal(again.dataReceb, '12/11/2026');
+  assert.equal((await read('erp/lancBanco/' + again.movBancoId)).bancoCod, 'B1');
+});
+
+test('parcela marcada como recebida usa a data da parcela, não a data da venda nem o dia de hoje', async () => {
+  await db.ref('erp/contasReceber/CRA').remove();
+  const saved = await call({
+    action: 'save',
+    order: order({
+      date: '2026-11-01',
+      credits: [],
+      installments: [
+        { dueDate: '2026-11-05', amount: '1000', method: 'PIX', bank: 'B1', received: true },
+        { dueDate: '2026-11-20', amount: '1000', method: 'PIX', bank: 'B1', received: true },
+        { dueDate: '2026-11-25', amount: '1000', method: 'Boleto' },
+      ],
+    }),
+  });
+  const id = saved.sale.id;
+  const rows = list(await read('erp/contasReceber')).filter((row) => row.vendaId === id);
+  const byDue = (venc) => rows.find((row) => row.venc === venc);
+  assert.equal(byDue('05/11/2026').dataReceb, '05/11/2026');
+  assert.equal(byDue('20/11/2026').dataReceb, '12/11/2026', 'data que ainda não chegou fica com hoje');
+  assert.equal((await read('erp/lancBanco/' + byDue('05/11/2026').movBancoId)).data, '05/11/2026');
+  const pending = byDue('25/11/2026');
+  const sale = await read('erp/vendas/' + id);
+  const edit = {
+    saleId: id, client: 'GERDAU', number: sale.nf, date: '2026-11-01',
+    items: [{ material: 'FERRO', quantity: '2000', price: '1,5', weighing: 'T50' }],
+    weighings: ['T50'],
+    installments: [{ receivableId: pending.id, dueDate: '2026-11-02', amount: '1000', method: 'PIX', bank: 'B1', received: true }],
+  };
+  await call({ action: 'save', order: edit, expectedUpdate: sale.atualizadoEm });
+  const edited = await read('erp/contasReceber/' + pending.id);
+  assert.deepEqual([edited.status, edited.venc, edited.dataReceb], ['Recebido', '02/11/2026', '02/11/2026']);
+  assert.equal((await read('erp/lancBanco/' + edited.movBancoId)).data, '02/11/2026');
+});
+
+test('"✔ Pago" baixa cada parcela com a data dela e lança no banco escolhido; reabrir desfaz', async () => {
+  await db.ref('erp/contasReceber/CRA').remove();
+  const saved = await call({
+    action: 'save',
+    order: order({
+      date: '2026-10-30',
+      credits: [],
+      installments: [
+        { dueDate: '2026-11-02', amount: '1000', method: 'PIX', bank: 'B1' },
+        { dueDate: '2026-11-30', amount: '1000', method: 'PIX', bank: 'B1' },
+        { dueDate: '2026-11-03', amount: '1000', method: 'Boleto' },
+      ],
+    }),
+  });
+  const id = saved.sale.id;
+  const paid = await call({ action: 'mark-paid', saleId: id });
+  assert.equal(paid.sale.status, 'Pago');
+  const rows = list(await read('erp/contasReceber')).filter((row) => row.vendaId === id);
+  const byDue = (venc) => rows.find((row) => row.venc === venc);
+  assert.deepEqual(rows.map((row) => row.status), ['Recebido', 'Recebido', 'Recebido']);
+  assert.equal(byDue('02/11/2026').dataReceb, '02/11/2026');
+  assert.equal(byDue('30/11/2026').dataReceb, '12/11/2026');
+  assert.equal(byDue('03/11/2026').dataReceb, '03/11/2026');
+  const movement = await read('erp/lancBanco/' + byDue('02/11/2026').movBancoId);
+  assert.deepEqual(
+    [movement.bancoCod, movement.data, movement.valor, movement.tipo, movement.vendaId, movement.origem],
+    ['B1', '02/11/2026', 1000, 'Entrada', id, 'venda'],
+  );
+  assert.equal(byDue('03/11/2026').movBancoId, undefined, 'boleto sem conta não entra no banco');
+  assert.equal(paid.bankMovements.length, 2);
+  const reopened = await call({ action: 'reopen', saleId: id });
+  assert.equal(reopened.bankUndone.length, 2);
+  assert.deepEqual(reopened.manualBank, []);
+  assert.equal(await read('erp/lancBanco/' + movement.id), null);
+});
+
+test('"✔ Pago" acha a conta pelo nome em parcela antiga sem código e respeita a data de corte do banco', async () => {
+  await db.ref('erp/contasReceber/CRA').remove();
+  await db.ref('erp/config/legacyRepairs/bankMovement/cutoffDate').set('2026-11-03');
+  await db.ref('erp/contasReceber/CRX').set({ id: 'CRX', cli: 'TUPY', vendaId: 'VD-OLD', valor: 150, status: 'Pendente', forma: 'PIX', banco: 'sicredi', venc: '05/11/2026' });
+  await db.ref('erp/contasReceber/CRY').set({ id: 'CRY', cli: 'TUPY', vendaId: 'VD-OLD', valor: 150, status: 'Pendente', forma: 'PIX', banco: 'Sicredi', venc: '01/11/2026' });
+  await call({ action: 'mark-paid', saleId: 'VD-OLD' });
+  const x = await read('erp/contasReceber/CRX');
+  const y = await read('erp/contasReceber/CRY');
+  assert.equal((await read('erp/lancBanco/' + x.movBancoId)).bancoCod, 'B1');
+  assert.deepEqual([y.status, y.dataReceb, y.movBancoId], ['Recebido', '01/11/2026', undefined]);
 });
 
 test('pesagem "Já lançada", repetição da mesma operação e endpoint/regras', async () => {

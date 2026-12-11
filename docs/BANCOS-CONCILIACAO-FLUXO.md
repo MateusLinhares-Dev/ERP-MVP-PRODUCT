@@ -222,6 +222,44 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Venda recebida ficava com a data de hoje e sem entrada no banco (11/12/2026, v317)
+
+A Elaine lançou na venda V0031 (MOISES, R$ 220.267,68) cinco parcelas PIX com Data 02/12/2026 e conta "terceiros". A ficha do cliente mostrou os cinco recebimentos em 11/12/2026.
+
+O que aconteceu, pelo registro das operações (`salesOperations`):
+
+- 13:06:26: salvou a venda com as cinco parcelas pendentes, Data 02/12;
+- 13:06:34: clicou em "✔ Pago" no Histórico;
+- 13:08:24: reabriu;
+- 13:10:03: clicou em "✔ Pago" de novo.
+
+**Causas.**
+
+- O "✔ Pago" (`mark-paid`) gravava a data de hoje como data do recebimento (`dataReceb`), sem olhar a Data da parcela. A ficha do cliente usa `dataReceb`.
+- O "✔ Pago" não lançava a entrada no banco, mesmo com conta escolhida na parcela. Nenhuma das cinco parcelas tem `movBancoId`, e "terceiros" (BC-015) não recebeu entrada. Ao reabrir, o aviso dizia que o valor "continua lançado no banco", o que não era verdade.
+- No formulário, a caixa "Recebido" também ignorava a Data da parcela: usava a data da venda numa venda nova e a data de hoje ao editar.
+
+**Agora** (`receivedOn`, em `server/modules/sales/domain/sale-order.ts`):
+
+- A parcela recebida fica com a própria Data. Se a Data ainda não chegou, fica com hoje.
+- Vale tanto para a caixa "Recebido" do formulário quanto para o "✔ Pago".
+- O "✔ Pago" lança a entrada (`LB-VD-…`, ligada por `movBancoId`) na conta da parcela, com a mesma data. Se a parcela não tem código de conta, procura a conta pelo nome. O "↩ Reabrir" desfaz essa entrada.
+- Parcela sem conta, em dinheiro, a prazo ou permuta continua sem entrada no banco.
+- A data de corte de `legacyRepairs/bankMovement` continua valendo.
+- A confirmação do "✔ Pago" mostra as datas e os bancos antes de gravar. Ela também avisa: "Se recebeu em outro dia, cancele, edite a venda e mude a Data da parcela."
+- O texto de ajuda do formulário diz que a Data da parcela vira a data do recebimento.
+
+**Como acertar a V0031** (sem mexer no banco de dados pela manutenção):
+
+1. No Histórico de vendas, "↩ Reabrir". O aviso de "continua lançado no banco" aparece mais uma vez para essas cinco parcelas e pode ser ignorado, porque o lançamento nunca existiu.
+2. "✔ Pago". A confirmação mostra 02/12/2026 e "terceiros".
+
+Simulado com a cópia de produção: as cinco parcelas ficam com 02/12/2026 e "terceiros" recebe cinco entradas de 02/12, que somam R$ 220.267,68.
+
+Também na mesma hora: a Elaine deu "✔ Pago" nas vendas da LATASA NF 7358, com Data das parcelas 04/12, 07/12 e 24/12, sem conta. Elas ficaram com 11/12. Com a v317, as duas primeiras ficariam com 04/12 e 07/12. Se a LATASA pagou tudo em 11/12, está certo como está; se pagou em cada data, é reabrir e dar "✔ Pago" de novo.
+
+Testes: `test/sale-registry.test.js` (data da parcela no formulário, em venda nova e na edição; "✔ Pago" com data e banco; conta pelo nome; data de corte) e `test/legacy-sale-mark-paid-confirm.test.js`.
+
 ## Painel dizia que todos os fornecedores estavam sem entrega; ficha contava pagamento de outro cadastro com o mesmo nome (11/12/2026, v316)
 
 Varredura com a cópia da produção de 11/12, só leitura, rodando as telas de verdade no simulador. Bateram com os dados:

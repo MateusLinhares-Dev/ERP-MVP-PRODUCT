@@ -16881,9 +16881,25 @@ function _vendaAvisoBancoManual(lista){
 function _vendaNoBanco(v){
   return CONTAS_RECEBER.some(function(cr){ return cr&&cr.vendaId===v.id&&cr.status==='Recebido'&&cr.forma!=='Adiantamento'&&cr.forma!=='Cheque'&&(cr.movBancoId||(cr.banco&&cr.banco!=='—')); });
 }
+function _vendaBaixaPrevista(v){
+  const hojeISO=_hojeISO(), hoje=_fmtDataBR(hojeISO);
+  const iso=function(d){ const p=_fmtDataBR(d).split('/'); return p.length===3?p[2]+'-'+p[1]+'-'+p[0]:''; };
+  const datas=[], bancos=[];
+  CONTAS_RECEBER.forEach(function(cr){
+    if(!cr||cr.vendaId!==v.id||cr.status==='Recebido'||cr.forma==='Adiantamento'||cr.forma==='Cheque') return;
+    const venc=iso(cr.venc);
+    const d=cr.dataReceb?_fmtDataBR(cr.dataReceb):(venc&&venc<=hojeISO?_fmtDataBR(cr.venc):hoje);
+    if(datas.indexOf(d)<0) datas.push(d);
+    const b=String(cr.banco||'').trim();
+    if(b&&b!=='—'&&['Permuta','A prazo','Dinheiro','—',''].indexOf(String(cr.forma||''))<0&&bancos.indexOf(b)<0) bancos.push(b);
+  });
+  return (datas.length?'\nData do recebimento: '+datas.join(', ')+' (a Data de cada parcela; parcela que ainda não venceu fica com hoje).':'')
+    +(bancos.length?'\nEntra no banco: '+bancos.join(', ')+'.':'')
+    +(datas.length?'\nSe recebeu em outro dia, cancele, edite a venda e mude a Data da parcela.':'');
+}
 async function marcarVendaPaga(idx){
   const v=VENDAS_DB[idx]; if(!v) return false;
-  if(!confirm('Marcar a venda de '+v.cliente+' — R$ '+Number(v.total||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+' como PAGA?')) return false;
+  if(!confirm('Marcar a venda de '+v.cliente+' — R$ '+Number(v.total||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+' como PAGA?'+_vendaBaixaPrevista(v))) return false;
   try{ await _vendaApi({action:'mark-paid',saleId:v.id}); showToast('Venda marcada como paga!','success'); return true; }
   catch(error){ showToast('Não foi possível marcar como paga: '+error.message,'error',9000); return false; }
 }

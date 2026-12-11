@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-11-1035-v316-painel-e-ficha-fornecedor-mesmo-nome';
+  const _APP_BUILD = '2026-12-11-1339-v317-venda-recebida-com-data-da-parcela';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
