@@ -1,4 +1,4 @@
-import { toBRDate } from '../../../shared/domain/dates.js';
+import { plausibleYear, toBRDate } from '../../../shared/domain/dates.js';
 import { fromCents, toCents } from '../../../shared/domain/money.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
 import { chequeIdentity, normalizeChequeBank } from '../../advances/domain/advance-rules.js';
@@ -93,6 +93,11 @@ export function cleanPatch(
         return {
           fields: {},
           problem: problem('INVALID_DATE', `${dateLabel} está inválido. Use dd/mm/aaaa.`),
+        };
+      if (date && !plausibleYear(date))
+        return {
+          fields: {},
+          problem: problem('INVALID_DATE', `${dateLabel} está com o ano ${date.slice(6)}. Confira a data.`),
         };
       fields[key] = date;
       continue;

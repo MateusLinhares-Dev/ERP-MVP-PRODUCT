@@ -222,6 +222,33 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Data de cheque com ano digitado errado era aceita (11/12/2026, v318)
+
+O cheque nº 850220 (R$ 4.000, "farpex → CICLO", adiantamento ADTMWKNSY9S7B746EA9 de 17/11) ficou com "bom para" 06/09/0202. Em Cheques a compensar ele aparece como vencido há quase dois mil anos. É o único caso no sistema inteiro. Todos os outros cheques desse adiantamento vencem em setembro de 2026, então o certo deve ser 06/09/2026.
+
+Causa: o campo de data aceita o ano digitado pela metade (digitar "202" no ano vira 0202). O servidor só conferia se a data existe no calendário.
+
+Agora data com ano fora de 2000 a 2099 é recusada. A mensagem diz qual cheque e qual data, por exemplo: 'O "bom para" do cheque nº 850220 está com o ano 0202. Confira a data.' Isso vale para:
+
+- **Adiantamento** (`isoDate` em `advance-rules.ts`): data do adiantamento, emissão e "bom para" de cada cheque, tanto no lançamento quanto em "Corrigir cheques". As duas telas marcam o campo em vermelho antes de mandar ao servidor.
+- **Controle de cheques** (`cleanCheque`): emissão, vencimento e compensação.
+- **Cheques de fornecedor** (`cleanPatch`): "bom para", data e compensação.
+
+A conferência fica num só lugar: `plausibleYear` em `server/shared/domain/dates.ts`.
+
+Para acertar o cheque existente: em Adiantamentos, CICLO, adiantamento de 17/11, "Corrigir cheques", e trocar o "bom para" do nº 850220 para 06/09/2026. Como o adiantamento já foi usado em compra, a tela deixa corrigir datas, mas não valores.
+
+Testes: `test/advance-cheque-edit.test.js`.
+
+Visto e não mudado nesta varredura (cópia de 11/12, 13:45):
+
+- Vendas: os 33 pedidos fecham (itens, desconto, acréscimo, contas a receber, recebido + pendente). As duas fichas do cliente (Resumo e Ficha financeira) dão o mesmo saldo nos 36 clientes.
+- O status gravado das quatro vendas da LATASA (NF 7269 e 7321) continua "A prazo" depois de receber em Contas a Receber. Nenhuma tela usa esse campo: o Histórico, o pedido impresso e a ficha calculam pela conta a receber.
+- A venda aceita cliente digitado fora do cadastro ("coper" V0018, "HEADER", "neguinho sp", "lucas pereira"). A ficha mostra esses nomes como "Histórico sem cadastro". Perguntar se "coper" é o COPPER.
+- O Fluxo de caixa ainda conta a parcela de venda em Permuta como entrada (V0019, R$ 13.612,50 em novembro), mas não conta a permuta da compra. Isso continua para decidir com a cliente (ver v295).
+- Almoxarifado: a sequência de saldo de cada item fecha desde a v305. As quebras do SPRAY PRETO (23/11 e 03/12) e do SAPATAO 36 (20/11) são de antes da correção.
+- Extrato, contas a pagar avulsas, despesas do grupo, cheques x adiantamentos, vales, agenda e ponto (RHID) sem diferença. Os 21 vencimentos até 2028 são o plano de saúde em 24 parcelas.
+
 ## Venda recebida ficava com a data de hoje e sem entrada no banco (11/12/2026, v317)
 
 A Elaine lançou na venda V0031 (MOISES, R$ 220.267,68) cinco parcelas PIX com Data 02/12/2026 e conta "terceiros". A ficha do cliente mostrou os cinco recebimentos em 11/12/2026.

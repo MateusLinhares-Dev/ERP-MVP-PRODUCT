@@ -1,4 +1,4 @@
-import { toBRDate } from '../../../shared/domain/dates.js';
+import { plausibleYear, toBRDate } from '../../../shared/domain/dates.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
 import { chequeIdentity, normalizeChequeBank } from '../../advances/domain/advance-rules.js';
 import { centsOf, isRow, type Problem, type Row } from './bank-ledger-rules.js';
@@ -55,6 +55,12 @@ export function cleanCheque(input: unknown): { fields: ChequeFields; problem: Pr
   const cd = dateField(source.cd);
   if (d === null || venc === null || cd === null)
     return { fields: empty, problem: problem('INVALID_DATE', 'Data inválida. Use dd/mm/aaaa.') };
+  const wrongYear = [d, venc, cd].find((date) => date && !plausibleYear(date));
+  if (wrongYear)
+    return {
+      fields: empty,
+      problem: problem('INVALID_DATE', `A data ${wrongYear} está com o ano errado. Confira a data.`),
+    };
   const s = String(source.s ?? 'A');
   if (!(FORM_STATUSES as readonly string[]).includes(s))
     return { fields: empty, problem: problem('INVALID_STATUS', 'Situação do cheque inválida.') };

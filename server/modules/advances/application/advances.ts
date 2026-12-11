@@ -217,8 +217,8 @@ function parseCheques(input: Row, forma: string, date: string, value: number): C
       b: bank,
       n: number,
       v: amount(row.v),
-      d: row.d ? isoDate(row.d) : date,
-      venc: row.venc ? isoDate(row.venc) : '',
+      d: row.d ? isoDate(row.d, `A emissão do cheque nº ${number}`) : date,
+      venc: row.venc ? isoDate(row.venc, `O "bom para" do cheque nº ${number}`) : '',
       cli: clean(row.cli, 180),
     };
   });

@@ -231,7 +231,7 @@ test('correção com muitos cheques cabe no envio: a tela manda só os campos co
 test('trocar para Cheque de terceiro com um cheque sem emitente: a tela diz qual cheque e qual campo, e marca o campo', async () => {
   const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
   const { runInNewContext } = await import('node:vm');
-  const start = core.indexOf('function _adtChequeFalhas(');
+  const start = core.indexOf('function _adtAnoErrado(');
   const end = core.indexOf('async function editarChequesAdiantamento(', start);
   const ctx = {};
   runInNewContext(core.slice(start, end) + '\nthis.falhas=_adtChequeFalhas;this.texto=_adtChequeFalhaTexto;', ctx);
@@ -265,4 +265,45 @@ test('cheque da empresa num banco de terceiro: a tela pede para trocar o tipo an
   );
   assert.match(core, /const avisoTerceiro=!terceiro&&formaEl&&!formaEl\.disabled\?_adtAvisoBancoDeTerceiro\(rows\):'';/);
   assert.match(core, /if\(forma==='Cheque'&&_adtAvisoBancoDeTerceiro\(_chqLista\)\)\{showToast\(/);
+});
+
+test('cheque com ano digitado errado (0202) é recusado no lançamento, na correção, no controle e nos cheques de fornecedor', async () => {
+  srv.reset(baseData());
+  await assert.rejects(
+    () => create('F1', [{ b: 'Sicredi', n: '850220', v: 4000, d: '2026-11-17', venc: '0202-09-06' }]),
+    { status: 422, code: 'INVALID_DATE', message: 'O "bom para" do cheque nº 850220 está com o ano 0202. Confira a data.' },
+  );
+  await assert.rejects(
+    () => mod.createAdvance(identity, { operationId: randomUUID(), fornCod: 'F1', data: '0026-11-11', forma: 'PIX', valor: 10, bancoCod: 'B1', empresa: '', ticket: '', obs: '' }, { db }),
+    { status: 422, code: 'INVALID_DATE', message: 'A data está com o ano 0026. Confira a data.' },
+  );
+  const { advance } = await create('F1', [{ b: 'Sicredi', n: '850220', v: 4000, d: '2026-11-17', venc: '2026-09-06' }]);
+  const rows = await rowsOf(await advanceOf('F1', advance.cod));
+  rows[0].d = '2206-11-17';
+  await assert.rejects(() => editCheques('F1', advance.cod, rows), { code: 'INVALID_DATE', message: 'A emissão do cheque nº 850220 está com o ano 2206. Confira a data.' });
+  const { cleanCheque } = await import('../server/modules/banking/domain/cheque-control-rules.js');
+  const base = { b: 'Sicredi', n: '9', c: '', v: 10, d: '17/11/2026', venc: '06/09/2026', cd: '', s: 'A' };
+  assert.equal(cleanCheque(base).problem, null);
+  assert.equal(cleanCheque({ ...base, venc: '06/09/0202' }).problem.message, 'A data 06/09/0202 está com o ano errado. Confira a data.');
+  const { cleanPatch, EDIT_FIELDS } = await import('../server/modules/banking/domain/supplier-cheque-rules.js');
+  assert.equal(cleanPatch({ bomPara: '2026-09-06' }, EDIT_FIELDS).problem, null);
+  assert.equal(cleanPatch({ bomPara: '0202-09-06' }, EDIT_FIELDS).problem.message, 'O bom para está com o ano 0202. Confira a data.');
+});
+
+test('tela: data de cheque com ano errado fica marcada em vermelho antes de mandar ao servidor', async () => {
+  const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
+  const { runInNewContext } = await import('node:vm');
+  const start = core.indexOf('function _adtAnoErrado(');
+  const end = core.indexOf('async function editarChequesAdiantamento(', start);
+  const ctx = {};
+  runInNewContext(core.slice(start, end) + '\nthis.falhas=_adtChequeFalhas;this.texto=_adtChequeFalhaTexto;this.ano=_adtAnoErrado;', ctx);
+  assert.deepEqual([ctx.ano('0202-09-06'), ctx.ano('2026-09-06'), ctx.ano(''), ctx.ano('2100-01-01')], [true, false, false, true]);
+  const rows = [
+    { b: 'cheque terceiros', n: '850219', v: 100, d: '2026-11-17', venc: '2026-09-06', cli: 'farpex' },
+    { b: 'cheque terceiros', n: '850220', v: 4000, d: '2026-11-17', venc: '0202-09-06', cli: 'farpex' },
+  ];
+  const falhas = JSON.parse(JSON.stringify(ctx.falhas(rows, true)));
+  assert.deepEqual(falhas, [{ i: 1, campos: ['venc'] }]);
+  assert.equal(ctx.texto(rows, falhas), 'Cheque nº 850220 de R$ 4.000,00: o "bom para" está com o ano 0202, confira a data. O campo está marcado em vermelho.');
+  assert.match(core, /_chqAnoErrado=\[\.\.\.document\.querySelectorAll\('#adt-chq-rows \.adt-chq-row'\)\]/);
 });
