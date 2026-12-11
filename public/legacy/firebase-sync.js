@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-11-1530-v319-venda-so-com-material-do-cadastro';
+  const _APP_BUILD = '2026-12-11-1610-v320-ano-errado-em-qualquer-data-financeira';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

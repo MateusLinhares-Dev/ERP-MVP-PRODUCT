@@ -1,4 +1,4 @@
-import { isISODate, toBRDate, toISODate } from '../../../shared/domain/dates.js';
+import { isISODate, toBRDate, toISODate, wrongYear } from '../../../shared/domain/dates.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
 
 export type Row = Record<string, unknown>;
@@ -118,6 +118,8 @@ export function cleanAccount(
   if ('criadoEm' in source && String(source.criadoEm ?? '').trim()) {
     const iso = toISODate(source.criadoEm);
     if (!iso) return { fields, problem: problem('INVALID_DATE', 'Data do saldo inicial inválida.') };
+    const year = wrongYear(iso, 'A data do saldo inicial');
+    if (year) return { fields, problem: problem('INVALID_DATE', year) };
     fields.criadoEm = iso + 'T12:00:00.000Z';
   }
   if ('cod' in source) {
@@ -142,6 +144,8 @@ export function cleanEntry(
     const iso = toISODate(source.data);
     if (!iso || !isISODate(iso))
       return { fields, problem: problem('INVALID_DATE', 'Informe a data do lançamento.') };
+    const year = wrongYear(iso, 'A data do lançamento');
+    if (year) return { fields, problem: problem('INVALID_DATE', year) };
     fields.data = iso;
   }
   if ('descricao' in source || requireAll) {

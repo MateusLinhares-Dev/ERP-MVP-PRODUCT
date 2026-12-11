@@ -1,4 +1,4 @@
-import { toBRDate, toISODate } from '../../../shared/domain/dates.js';
+import { toBRDate, toISODate, wrongYear } from '../../../shared/domain/dates.js';
 import { parseDecimal } from '../../../shared/domain/decimal.js';
 import { fromCents, toCents } from '../../../shared/domain/money.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
@@ -118,6 +118,8 @@ export function cleanPayableFields(
   if ('venc' in source) {
     const due = toISODate(source.venc);
     if (!due) return fail('INVALID_DATE', 'Informe o vencimento.');
+    const year = wrongYear(due, 'O vencimento');
+    if (year) return fail('INVALID_DATE', year);
     fields.venc = toBRDate(due);
   }
   if (options.links && 'origem' in source) {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Database } from 'firebase-admin/database';
 import { actorKey, type Identity } from '../../../shared/auth/identity.js';
 import { businessTodayISO } from '../../../shared/domain/business-date.js';
-import { toBRDate } from '../../../shared/domain/dates.js';
+import { toBRDate, wrongYear } from '../../../shared/domain/dates.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { withLocks } from '../../../shared/firebase/locks.js';
 import { supplierNamed } from '../../advances/domain/advance-rules.js';
@@ -95,6 +95,8 @@ async function moveToPayable(context: Context, body: Row) {
   const due = text(body.venc, 10);
   const venc = due ? toBRDate(due) : toBRDate(businessTodayISO(context.now()));
   if (!venc) fail(422, 'INVALID_DATE', 'Informe um vencimento válido.');
+  const year = wrongYear(venc, 'O vencimento');
+  if (year) fail(422, 'INVALID_DATE', year);
   const suppliers: unknown = (await context.db.ref('erp/fornecedores').get()).val();
   const supplier = supplierNamed(suppliers, code);
   if (!supplier) fail(422, 'SUPPLIER_NOT_FOUND', 'Fornecedor não encontrado. Atualize a tela.');

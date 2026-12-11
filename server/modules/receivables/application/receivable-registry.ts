@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Database } from 'firebase-admin/database';
 import { actorKey, type Identity } from '../../../shared/auth/identity.js';
 import { businessTodayISO } from '../../../shared/domain/business-date.js';
-import { isISODate, toBRDate } from '../../../shared/domain/dates.js';
+import { isISODate, toBRDate, wrongYear } from '../../../shared/domain/dates.js';
 import { nameKey } from '../../../shared/domain/person.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { customerLockPath, withLocks } from '../../../shared/firebase/locks.js';
@@ -117,6 +117,8 @@ const rowLock = (id: string): string => 'erpReceivableLocks/' + id;
 function receiptDate(value: unknown, today: string): string {
   const date = text(value, 10) || today;
   if (!isISODate(date)) fail(422, 'INVALID_DATE', 'Data de recebimento inválida.');
+  const year = wrongYear(date, 'A data do recebimento');
+  if (year) fail(422, 'INVALID_DATE', year);
   return date;
 }
 

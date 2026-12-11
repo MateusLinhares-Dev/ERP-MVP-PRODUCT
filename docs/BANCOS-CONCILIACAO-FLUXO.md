@@ -222,6 +222,30 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Ano digitado errado em qualquer data financeira (11/12/2026, v320)
+
+A v318 passou a recusar ano fora de 2000 a 2099 nas datas de adiantamento e de cheque, por causa do cheque nº 850220 com "bom para" 06/09/0202. O campo de data é o mesmo nas outras telas, e digitar "202" no ano vira 0202 em qualquer uma. Antes, conta a pagar com vencimento 0202 entraria em "Atrasadas", e lançamento do extrato com ano 2206 iria para o fim da lista. A mesma conferência agora vale para:
+
+- **Compra:** data da compra, vencimento do saldo e vencimento de cada parcela, no lançamento e na edição; vencimento do saldo devedor mandado para Contas a Pagar.
+- **Venda:** data da venda e data de cada parcela. A conferência fica em `validateOrder` e aparece na tela antes de enviar.
+- **Contas a pagar:** vencimento e data do pagamento.
+- **Contas a receber:** vencimento, data do recebimento e "bom para" dos cheques.
+- **Bancos:** data do lançamento do extrato e data do saldo inicial.
+
+A mensagem diz o campo e o ano, como na v318: "O vencimento da parcela 1 está com o ano 0202. Confira a data." A mensagem fica num só lugar, `wrongYear` em `server/shared/domain/dates.ts`. Datas que podem ser antigas de verdade, como a admissão de funcionário, não passam por ela.
+
+Testes: `test/financial-date-year.test.js`.
+
+Visto e não mudado nesta varredura (cópia de 11/12, 15:33):
+
+- **T243 (KUKA, 17/11):** R$ 240.273,25 em produtos e R$ 208.227,06 no campo Frete, total R$ 448.244,31. O frete entrou numa edição de 18/11, junto com a divisão em 5 parcelas (8.321 + 28.312 + 52.000 + 30.000 + 329.611,31), pagas em 26/11 com 9 adiantamentos. O valor do frete é exatamente o que faltava para o total chegar a R$ 448.244,31. As outras compras com frete são do ALAN CACHIMBO, de R$ 2.530 a R$ 4.968. Se não houve esse frete, a KUKA tem R$ 208.227,06 a mais de adiantamento, e a ficha dela passaria de R$ 63.760,25 a pagar para R$ 144.466,81 a receber. Perguntar à cliente antes de mexer.
+- **Painel x Estoque:** o Painel mostra 621.321 kg e o Estoque, 606.580,6 kg. A diferença é a linha "inox" (−14.740 kg): o Painel conta saldo negativo como zero (`Math.max(0, saldo)`), e o Estoque soma o negativo. Some quando a V0042 for acertada.
+- **Fluxo de caixa x extrato:** em dezembro, o Fluxo tem R$ 500.761 de entradas a mais que o extrato. É exatamente a V0031 e as duas LATASA 7358, recebidas sem entrada no banco. As saídas do Fluxo passam do extrato em uns R$ 600 mil por mês porque adiantamento pago com cheque entra no Fluxo na data do adiantamento e só sai do banco quando o cheque compensa.
+- **Saldo da conta:** a tela de Bancos soma o saldo inicial com todos os lançamentos, de qualquer data, e não usa a "Data do saldo inicial". O Sicredi Manuela tem 7 lançamentos antes de 18/11 (2 deles do "✔ Pago" da CRONIMET). Como só as saídas de compra e de adiantamento entram no sistema, o saldo da tela (−7,7 milhões) não serve para conferir com o banco.
+- **Almoxarifado:** o SPRAY PRETO perdeu uma saída de 2 lançada em 03/12 às 07:16, antes de a v305 entrar no ar (08:27). O saldo do sistema está 2 acima do real; acertar numa contagem.
+- **Telas da Elaine testadas com a cópia:** trocar a data da V0044 (já paga) e o material da V0042 (já paga) funciona. A ficha fica na ordem certa, e a baixa vai para o INOX 304.
+- Contas a pagar (a pagar, vence hoje, atrasadas), adiantamentos em aberto e cheques pendentes batem com a soma dos registros.
+
 ## Venda com material fora do cadastro criava material novo com estoque negativo (11/12/2026, v319)
 
 A Elaine lançou a V0042 (CRONIMET, 14.740 kg a R$ 2,50) com o material digitado "inox". Não existe material "inox" no cadastro, só INOX 201, INOX 304, CAVACO INOX 304 etc. A venda foi gravada assim, e a recuperação de materiais com movimento (`_recuperarMateriaisComMovimento`) cadastrou "inox" como material novo. O Estoque passou a mostrar a linha "inox" com −14.740 kg (NEGATIVO), e nenhum dos inox de verdade teve a baixa. O aviso de estoque insuficiente também não apareceu: `_vendaEstoqueDisponivel` devolve "sem informação" para material que não existe, e a tela só avisa quando sabe o disponível. É o mesmo caminho da "latinha" de 23/11 (v266), que só tratou maiúsculas e minúsculas de um nome que já existia.

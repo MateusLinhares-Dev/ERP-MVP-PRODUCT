@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Database, Reference } from 'firebase-admin/database';
 import type { Identity } from '../../../shared/auth/identity.js';
-import { toISODate } from '../../../shared/domain/dates.js';
+import { toISODate, wrongYear } from '../../../shared/domain/dates.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
 import { AppError, fail } from '../../../shared/errors/app-error.js';
 import { acquireLease, releaseLease } from '../../../shared/firebase/rtdb-transaction.js';
@@ -153,6 +153,8 @@ function dateISO(value: unknown): string {
   ) {
     fail(422, 'INVALID_DATE', 'Data inválida.');
   }
+  const year = wrongYear(date, 'A data do pagamento');
+  if (year) fail(422, 'INVALID_DATE', year);
   return date;
 }
 

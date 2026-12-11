@@ -1,4 +1,5 @@
 import { isIsoDate, isoToBrazilianDate } from '../../../shared/domain/business-date.js';
+import { wrongYear } from '../../../shared/domain/dates.js';
 import { fail } from '../../../shared/errors/app-error.js';
 
 export const MAX_INSTALLMENTS = 36;
@@ -104,6 +105,8 @@ export function normalizeInstallments(raw: unknown, context: InstallmentContext)
     const vencimento = String(row.vencimento ?? '').trim();
     if (!isIsoDate(vencimento))
       fail(422, 'INVALID_INSTALLMENT_DATE', `Data de vencimento da parcela ${line} inválida.`);
+    const year = wrongYear(vencimento, `O vencimento da parcela ${line}`);
+    if (year) fail(422, 'INVALID_INSTALLMENT_DATE', year);
     const cents = index === lastIndex ? 0 : centsOf(row.valor, line);
     othersCents += cents;
     return {
