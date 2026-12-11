@@ -5563,12 +5563,16 @@ function _adtAvisoBancoDeTerceiro(rows){
   const r=rows.find(x=>x&&_adtBancoDeTerceiro(x.b));
   return r?'O cheque nº '+(r.n||'?')+' está no banco "'+r.b+'", que é de cheque de terceiro, mas o tipo está como cheque da empresa. Troque o tipo para "Cheque de terceiro" e salve de novo.':'';
 }
+function _adtAnoErrado(iso){
+  const ano=Number(String(iso||'').slice(0,4));
+  return Boolean(iso)&&!(ano>=2000&&ano<=2099);
+}
 function _adtChequeFalhas(rows,terceiro){
-  return rows.map((r,i)=>({i,campos:[!r.b&&'b',!/^[a-zA-Z0-9_-]{1,40}$/.test(r.n)&&'n',!(r.v>0)&&'v',!r.d&&'d',terceiro&&!r.cli&&'cli'].filter(Boolean)})).filter(x=>x.campos.length);
+  return rows.map((r,i)=>({i,campos:[!r.b&&'b',!/^[a-zA-Z0-9_-]{1,40}$/.test(r.n)&&'n',!(r.v>0)&&'v',(!r.d||_adtAnoErrado(r.d))&&'d',_adtAnoErrado(r.venc)&&'venc',terceiro&&!r.cli&&'cli'].filter(Boolean)})).filter(x=>x.campos.length);
 }
 function _adtChequeFalhaTexto(rows,falhas){
   const p=falhas[0], r=rows[p.i];
-  const o={b:'preencha o banco',n:r.n?'o número só pode ter letras e números':'preencha o número',v:'preencha o valor',d:'preencha a emissão',cli:'preencha o emitente (cheque de terceiro precisa do emitente)'};
+  const o={b:'preencha o banco',n:r.n?'o número só pode ter letras e números':'preencha o número',v:'preencha o valor',d:r.d?'a emissão está com o ano '+String(r.d).slice(0,4)+', confira a data':'preencha a emissão',venc:'o "bom para" está com o ano '+String(r.venc).slice(0,4)+', confira a data',cli:'preencha o emitente (cheque de terceiro precisa do emitente)'};
   const nome=r.n&&r.v>0?'Cheque nº '+r.n+' de R$ '+Number(r.v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'Cheque da linha '+(p.i+1);
   const marcados=falhas.reduce((s,x)=>s+x.campos.length,0);
   return nome+': '+p.campos.map(k=>o[k]).join('; ')+'.'+(falhas.length>1?' Há mais '+(falhas.length-1)+' cheque(s) para corrigir.':'')+(marcados>1?' Os campos estão marcados em vermelho.':' O campo está marcado em vermelho.');
@@ -10462,6 +10466,17 @@ async function salvarAdiantamento(){
     if(somaChq>0)valor=somaChq;
   }
   if(_ehCheque&&!_chqLista.length){alert('Adicione pelo menos um cheque na lista (banco, nº e valor).');return false;}
+  if(_ehCheque){
+    const _chqAnoErrado=[...document.querySelectorAll('#adt-chq-rows .adt-chq-row')].flatMap(function(r){ return ['.rd','.rvenc'].map(function(c){ return r.querySelector(c); }).filter(function(el){ return el&&_adtAnoErrado(el.value); }).map(function(el){ return {r:r,el:el}; }); });
+    if(_chqAnoErrado.length){
+      _chqAnoErrado.forEach(function(x){ x.el.style.outline='2px solid #c62828'; x.el.addEventListener('input',function(){ x.el.style.outline=''; },{once:true}); });
+      const p=_chqAnoErrado[0], num=(p.r.querySelector('.rn')?.value||'').trim();
+      p.el.scrollIntoView({block:'center'}); p.el.focus();
+      showToast((num?'Cheque nº '+num:'Um cheque')+': '+(p.el.classList.contains('rvenc')?'o "bom para"':'a data de lançamento')+' está com o ano '+String(p.el.value).slice(0,4)+'. Confira a data.'+(_chqAnoErrado.length>1?' Há mais '+(_chqAnoErrado.length-1)+' data(s) marcada(s) em vermelho.':''),'error',10000);
+      return false;
+    }
+  }
+  if(data&&_adtAnoErrado(data)){showToast('A data do adiantamento está com o ano '+String(data).slice(0,4)+'. Confira a data.','error',8000);const e=document.getElementById('adt-data');if(e){e.style.outline='2px solid #c62828';e.addEventListener('input',function(){ e.style.outline=''; },{once:true});e.focus();}return false;}
   if(forma==='Cheque'&&_adtAvisoBancoDeTerceiro(_chqLista)){showToast(_adtAvisoBancoDeTerceiro(_chqLista),'error',12000);const f=document.getElementById('adt-forma');if(f){f.style.outline='2px solid #c62828';f.focus();}return false;}
   if(!fornCod||!data||valor<=0){
     alert(fornBusca&&fornBusca.value.trim()&&!fornCod

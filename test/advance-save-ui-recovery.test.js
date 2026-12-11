@@ -7,7 +7,8 @@ import {createAdvance,getAdvanceOperationStatus} from '../server/modules/advance
 const code=readFileSync(new URL('../public/legacy/app-core.js',import.meta.url),'utf8');
 const start=code.indexOf('let _adtSalvamentoAtivo=false;');
 const end=code.indexOf('function gerarSerieCheques()',start);
-const snippet=code.slice(start,end);
+const helper=code.slice(code.indexOf('function _adtAnoErrado('),code.indexOf('function _adtChequeFalhas('));
+const snippet=helper+code.slice(start,end);
 const operationId='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
 function makeUI({post,getStatus,storage=new Map(),id=operationId}={}){

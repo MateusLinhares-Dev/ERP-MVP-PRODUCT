@@ -14,6 +14,11 @@ export function isISODate(value: unknown): value is string {
   return date.getMonth() === Number(match[2]) - 1 && date.getDate() === Number(match[3]);
 }
 
+export function plausibleYear(value: unknown): boolean {
+  const year = Number(toISODate(value).slice(0, 4));
+  return year >= 2000 && year <= 2099;
+}
+
 export function toISODate(value: unknown): string {
   const text = String(value ?? '').trim();
   if (!text) return '';

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Identity } from '../../../shared/auth/identity.js';
+import { plausibleYear } from '../../../shared/domain/dates.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
 import { AppError } from '../../../shared/errors/app-error.js';
 
@@ -85,7 +86,7 @@ export function amount(value: unknown): number {
   return cents / 100;
 }
 
-export function isoDate(value: unknown): string {
+export function isoDate(value: unknown, subject = 'A data'): string {
   const date = clean(value, 10);
   const parsed = new Date(date + 'T12:00:00.000Z');
   if (
@@ -95,6 +96,8 @@ export function isoDate(value: unknown): string {
   ) {
     failure(422, 'INVALID_DATE', 'Data inválida.');
   }
+  if (!plausibleYear(date))
+    failure(422, 'INVALID_DATE', `${subject} está com o ano ${date.slice(0, 4)}. Confira a data.`);
   return date;
 }
 
