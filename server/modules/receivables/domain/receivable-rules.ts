@@ -1,4 +1,4 @@
-import { isISODate, toBRDate, toISODate } from '../../../shared/domain/dates.js';
+import { isISODate, toBRDate, toISODate, wrongYear } from '../../../shared/domain/dates.js';
 import { parseDecimal } from '../../../shared/domain/decimal.js';
 import { fromCents, toCents } from '../../../shared/domain/money.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
@@ -72,6 +72,8 @@ export function cleanFields(
   if ('venc' in source) {
     const due = toISODate(source.venc);
     if (!due) return fail('INVALID_DATE', 'Informe o vencimento.');
+    const year = wrongYear(due, 'O vencimento');
+    if (year) return fail('INVALID_DATE', year);
     fields.venc = toBRDate(due);
   }
   if (requireAll) {
@@ -111,6 +113,8 @@ export function cleanCheques(input: unknown): { cheques: ChequeInput[]; problem?
         cheques: [],
         problem: { code: 'INVALID_CHEQUE', message: `Data "bom para" inválida no cheque ${index + 1}.` },
       };
+    const year = wrongYear(bomPara, `O "bom para" do cheque ${index + 1}`);
+    if (year) return { cheques: [], problem: { code: 'INVALID_CHEQUE', message: year } };
     cheques.push({ num, banco: text(row.banco, 60), valor, bomPara });
   }
   const repeated = cheques.find(

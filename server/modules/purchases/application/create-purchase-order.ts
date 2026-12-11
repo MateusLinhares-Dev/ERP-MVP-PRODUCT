@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from 'firebase-admin/database';
 import type { Identity } from '../../../shared/auth/identity.js';
+import { wrongYear } from '../../../shared/domain/dates.js';
 import { AppError, fail } from '../../../shared/errors/app-error.js';
 import { acquireLease, releaseLeases, type LeaseEntry } from '../../../shared/firebase/rtdb-transaction.js';
 import {
@@ -66,8 +67,10 @@ const entries = (value: unknown): [string, Row][] =>
       Boolean(entry[1]) && typeof entry[1] === 'object' && !Array.isArray(entry[1]),
   );
 
-function date(value: unknown): string {
+function date(value: unknown, subject: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) fail(422, 'INVALID_DATE', 'Data inválida.');
+  const year = wrongYear(value, subject);
+  if (year) fail(422, 'INVALID_DATE', year);
   return String(value);
 }
 
@@ -187,8 +190,8 @@ function normalizeTicket(
   });
   next.totalProdutos = money(products);
   next.totalGeral = money(total);
-  next.dataCompra = date(next.dataCompra || next.data);
-  next.vencimentoSaldo = date(next.vencimentoSaldo || next.dataCompra);
+  next.dataCompra = date(next.dataCompra || next.data, 'A data da compra');
+  next.vencimentoSaldo = date(next.vencimentoSaldo || next.dataCompra, 'O vencimento do saldo');
   next._consolidado = true;
   return { ticket: next, total };
 }

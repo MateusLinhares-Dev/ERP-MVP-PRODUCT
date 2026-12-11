@@ -19,6 +19,11 @@ export function plausibleYear(value: unknown): boolean {
   return year >= 2000 && year <= 2099;
 }
 
+export function wrongYear(value: unknown, subject: string): string {
+  const iso = toISODate(value);
+  return iso && !plausibleYear(iso) ? `${subject} está com o ano ${iso.slice(0, 4)}. Confira a data.` : '';
+}
+
 export function toISODate(value: unknown): string {
   const text = String(value ?? '').trim();
   if (!text) return '';

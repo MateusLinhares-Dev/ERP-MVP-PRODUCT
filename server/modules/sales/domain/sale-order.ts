@@ -1,5 +1,5 @@
 import { parseDecimal, toFieldText } from '../../../shared/domain/decimal.js';
-import { isISODate, toBRDate, toISODate } from '../../../shared/domain/dates.js';
+import { isISODate, toBRDate, toISODate, wrongYear } from '../../../shared/domain/dates.js';
 import { formatAmount, fromCents, toCents } from '../../../shared/domain/money.js';
 import { nameKey } from '../../../shared/domain/fold.js';
 import { MAX_INSTALLMENTS, parseCondition, planSize, splitPlan } from './installments.js';
@@ -493,6 +493,8 @@ export function matchMaterials(
 export function validateOrder(order: SaleOrder, available: readonly ClientCredit[]): string {
   if (!order.client.trim()) return 'Informe o cliente.';
   if (!isISODate(order.date)) return 'Informe a data da venda.';
+  const saleYear = wrongYear(order.date, 'A data da venda');
+  if (saleYear) return saleYear;
   const filled = order.items.filter((item) => numberOf(item.quantity) > 0);
   const missing = order.items.findIndex((item) => numberOf(item.quantity) > 0 && !item.material.trim());
   if (missing >= 0) return `Escolha o material da linha ${missing + 1}.`;
@@ -515,6 +517,8 @@ export function validateOrder(order: SaleOrder, available: readonly ClientCredit
   for (const [index, row] of rows.entries()) {
     const line = index + 1;
     if (!isISODate(row.dueDate)) return `Informe a data de vencimento da parcela ${line}.`;
+    const dueYear = wrongYear(row.dueDate, `A data da parcela ${line}`);
+    if (dueYear) return dueYear;
     if (toCents(numberOf(row.amount)) <= 0)
       return index === rows.length - 1 && rows.length > 1
         ? 'A soma das parcelas passa do saldo a receber. Ajuste os valores.'

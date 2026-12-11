@@ -1,4 +1,5 @@
 import { businessTodayISO } from '../../../shared/domain/business-date.js';
+import { wrongYear } from '../../../shared/domain/dates.js';
 import { installmentPayableIds, installmentPayables, type Installment } from './installments.js';
 import {
   cash,
@@ -137,6 +138,8 @@ export function assemble(original: PurchaseTicket, input: EditInput): AssembledT
   const date = String(incoming.dataCompra || '').trim();
   const due = String(incoming.vencimentoSaldo || '').trim();
   if (!ISO_DATE.test(date) || !ISO_DATE.test(due)) reject(422, 'INVALID_DATE', 'Data inválida.');
+  const year = wrongYear(date, 'A data da compra') || wrongYear(due, 'O vencimento do saldo');
+  if (year) reject(422, 'INVALID_DATE', year);
   const notes = String(incoming.observacoesPedido || '')
     .trim()
     .slice(0, 5000);
