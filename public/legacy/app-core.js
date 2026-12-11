@@ -1621,7 +1621,7 @@ function renderDashboard(){
     const saidas=(_totEst?(_totEst.sai.get(k)||0):getSaidasMaterial(g.mat))+g.saidas;
     const saldo=g.inicial+entradas-saidas;
     const s=Math.max(0,saldo);
-    totalEstoque+=s;
+    totalEstoque+=Math.abs(saldo)<0.05?0:saldo;
     estoqueMatData[g.mat]=s;
   });
 
@@ -9509,7 +9509,9 @@ function renderTickets(){
   Object.entries(ADT_POR_FORN).forEach(([cod,lista])=>{
     lista.filter(a=>a.forma==='Crédito'&&a.status==='Pendente').forEach(a=>{ creditosTodos.push(a); });
   });
-  const totalCompradoKpi=baseTodos.reduce((s,tk)=>s+(Number(tk.totalGeral)||0),0);
+  const mesKpi=_hojeISO().slice(0,7);
+  const baseMes=baseTodos.filter(tk=>toIso(String(tk.data||tk.dataCompra||'')).slice(0,7)===mesKpi);
+  const totalCompradoKpi=baseMes.reduce((s,tk)=>s+(Number(tk.totalGeral)||0),0);
   const totalAdtKpi=baseTodos.reduce((s,tk)=>s+_compraAdiantamentoAplicado(tk),0);
   const totalSaldoKpi=baseTodos.reduce((s,tk)=>s+Math.max(0,(Number(tk.saldoPagar)||0)),0)
                     - creditosTodos.reduce((s,c)=>s+Number(c.valor),0);
@@ -9517,7 +9519,7 @@ function renderTickets(){
     const kpiC=document.getElementById('kpi-total-compras');
     const kpiA=document.getElementById('kpi-total-adt');
     const kpiS=document.getElementById('kpi-saldo-pagar');
-    if(kpiT) kpiT.textContent=baseTodos.length;
+    if(kpiT) kpiT.textContent=baseMes.length;
     if(kpiC) kpiC.textContent='R$ '+fmt(totalCompradoKpi);
     if(kpiA) kpiA.textContent='R$ '+fmt(totalAdtKpi);
     if(kpiS) kpiS.textContent='R$ '+fmt(Math.max(0,totalSaldoKpi)); }
@@ -16894,7 +16896,7 @@ function _vendaAvisoBancoManual(lista){
   return (lista||[]).length?' Confira o extrato: '+lista.map(function(m){ return String(m.banco)+' R$ '+fmt(m.valor); }).join(', ')+' continua lançado no banco (lançamento antigo, sem vínculo).':'';
 }
 function _vendaNoBanco(v){
-  return CONTAS_RECEBER.some(function(cr){ return cr&&cr.vendaId===v.id&&cr.status==='Recebido'&&cr.forma!=='Adiantamento'&&cr.forma!=='Cheque'&&(cr.movBancoId||(cr.banco&&cr.banco!=='—')); });
+  return CONTAS_RECEBER.some(function(cr){ return cr&&cr.vendaId===v.id&&cr.status==='Recebido'&&cr.forma!=='Adiantamento'&&cr.forma!=='Cheque'&&Boolean(cr.movBancoId); });
 }
 function _vendaBaixaPrevista(v){
   const hojeISO=_hojeISO(), hoje=_fmtDataBR(hojeISO);

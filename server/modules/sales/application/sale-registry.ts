@@ -339,16 +339,38 @@ async function saveSale(context: Context, body: Raw) {
 
 const banked = (row: Raw): boolean => Boolean(text(row.banco)) && text(row.banco) !== '—';
 
-function manualBank(rows: readonly Raw[]): Array<{ banco: string; valor: number }> {
-  return rows
-    .filter(
-      (row) =>
-        text(row.status) === RECEIVED &&
-        !CREDIT_FORMS.has(text(row.forma)) &&
-        !text(row.movBancoId) &&
-        banked(row),
-    )
-    .map((row) => ({ banco: text(row.banco), valor: Number(row.valor) || 0 }));
+const cents = (value: unknown): number => Math.round((Number(value) || 0) * 100);
+
+async function manualBank(
+  db: Database,
+  sale: Raw,
+  rows: readonly Raw[],
+): Promise<Array<{ banco: string; valor: number }>> {
+  const loose = rows.filter(
+    (row) =>
+      text(row.status) === RECEIVED &&
+      !CREDIT_FORMS.has(text(row.forma)) &&
+      !text(row.movBancoId) &&
+      banked(row),
+  );
+  if (!loose.length) return [];
+  const refs = [text(sale.nf), text(sale.cliente)].map(nameKey).filter(Boolean);
+  const free = keyed(await read(db, 'erp/lancBanco')).filter(
+    (movement) =>
+      text(movement.tipo) === 'Entrada' &&
+      !text(movement.receivableId) &&
+      !text(movement.contaReceberId) &&
+      !text(movement.vendaId) &&
+      refs.some((ref) => nameKey(movement.descricao).includes(ref)),
+  );
+  const found: Array<{ banco: string; valor: number }> = [];
+  for (const row of loose) {
+    const index = free.findIndex((movement) => cents(movement.valor) === cents(row.valor));
+    if (index < 0) continue;
+    free.splice(index, 1);
+    found.push({ banco: text(row.banco), valor: Number(row.valor) || 0 });
+  }
+  return found;
 }
 
 function undoMovement(updates: Raw, row: Raw, undone: string[]): void {
@@ -401,7 +423,7 @@ async function deleteSale(context: Context, body: Raw) {
       cheques: restored.restored ? restored.cheques : null,
       restored: restored.restored,
       bankUndone: undone,
-      manualBank: manualBank(receivables),
+      manualBank: await manualBank(db, sale, receivables),
       unlinkWeighings: unlinked,
     });
   });
@@ -476,7 +498,7 @@ async function settleSale(context: Context, body: Raw, paid: boolean) {
       receivables: changed,
       bankMovements: movements,
       bankUndone: undone,
-      manualBank: paid ? [] : manualBank(receivables),
+      manualBank: paid ? [] : await manualBank(db, sale, receivables),
     });
   });
 }

@@ -281,6 +281,17 @@ test('"✔ Pago" baixa cada parcela com a data dela e lança no banco escolhido;
   assert.equal(await read('erp/lancBanco/' + movement.id), null);
 });
 
+test('reabrir: só avisa "continua lançado no banco" quando existe a entrada antiga sem vínculo no extrato', async () => {
+  await db.ref('erp/contasReceber/CRA').update({ status: 'Recebido', forma: 'PIX', banco: 'Itaú', dataReceb: '01/10/2026', vendaId: 'VD-OLD' });
+  const empty = await call({ action: 'reopen', saleId: 'VD-OLD' });
+  assert.deepEqual(empty.manualBank, [], 'pago pelo ✔ Pago antigo: nada foi lançado no banco');
+  await db.ref('erp/contasReceber/CRA').update({ status: 'Recebido', dataReceb: '01/10/2026' });
+  await db.ref('erp/lancBanco/LB-OLD').set({ id: 'LB-OLD', bancoCod: 'B1', data: '01/10/2026', tipo: 'Entrada', valor: 300, descricao: 'Recebto: TUPY NF V0007' });
+  await db.ref('erp/lancBanco/LB-OTHER').set({ id: 'LB-OTHER', bancoCod: 'B1', data: '01/10/2026', tipo: 'Entrada', valor: 300, descricao: 'Recebto: GERDAU', receivableId: 'CRX' });
+  const old = await call({ action: 'reopen', saleId: 'VD-OLD' });
+  assert.deepEqual(old.manualBank, [{ banco: 'Itaú', valor: 300 }]);
+});
+
 test('"✔ Pago" acha a conta pelo nome em parcela antiga sem código e respeita a data de corte do banco', async () => {
   await db.ref('erp/contasReceber/CRA').remove();
   await db.ref('erp/config/legacyRepairs/bankMovement/cutoffDate').set('2026-11-03');

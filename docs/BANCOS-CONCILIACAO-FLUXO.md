@@ -222,6 +222,42 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Aviso falso de "lançado no banco" ao reabrir venda; totais do Painel e da Compra de Sucata (11/12/2026, v321)
+
+**Compra de Sucata, cartões "Tickets (mês)" e "Total comprado (mês)".** Os dois somavam todas as compras desde o início do sistema. Em novembro isso não aparecia, porque o sistema começou em 17/11. Em dezembro, a tela mostrava 334 compras e R$ 20.620.445,20, e o Painel, 164 e R$ 9.004.955,73 para "Compras (mês)". Os dois cartões agora contam só as compras do mês corrente, com a data da compra nos dois formatos (DD/MM/AAAA e AAAA-MM-DD). "Total adiantado" e "Saldo a pagar" continuam com todas as compras, porque saldo em aberto não depende do mês. Conferido no navegador com a cópia: Painel e Compra de Sucata mostram 164 e R$ 9.004.955,73.
+
+**Reabrir ou excluir venda recebida.** Ao reabrir ou excluir uma venda recebida em PIX, TED ou dinheiro com banco escolhido, a tela perguntava "Os recebimentos que esta venda lançou no banco serão desfeitos." O servidor ainda avisava "Confira o extrato: ... continua lançado no banco (lançamento antigo, sem vínculo)". Os dois avisos olhavam só se a parcela tinha banco preenchido, não se existia lançamento no extrato.
+
+A V0031 e as LATASA 7358 foram recebidas com banco e sem entrada no extrato, então os dois avisos eram falsos. Isso aconteceu porque o recebimento foi antes da v317. Elaine via o aviso e podia achar que o extrato tinha entrada a apagar.
+
+Agora:
+
+- **Pergunta da tela:** só aparece quando alguma parcela tem lançamento ligado (`movBancoId`).
+- **Aviso do servidor:** só sai quando existe no extrato uma entrada sem vínculo, com o mesmo valor e com o número ou o cliente da venda na descrição. É o caso das vendas recebidas antes de o servidor ligar o recebimento ao extrato.
+
+A cópia de 11/12 não tem nenhuma entrada de venda sem vínculo. As quatro LB-CR da LATASA estão ligadas.
+
+Testes: `test/sale-registry.test.js` ("reabrir: só avisa ...") e `test/legacy-screen-totals.test.js`.
+
+**Total do estoque no Painel.** O Painel contava material com saldo negativo como zero, e a tela de Estoque soma o negativo. Por isso o Painel mostrava 621.321 kg e o Estoque, 606.580,6 kg (a diferença era o "inox" da V0042, −14.740 kg). O total do Painel agora soma igual ao Estoque e ignora resto menor que 0,05 kg. O gráfico continua sem barra negativa.
+
+Conferido no navegador com a cópia: Painel 606.581 kg, Estoque 606.580,6 kg.
+
+Conferido e sem defeito (cópia de 11/12, 15:52):
+
+- **Adiantamentos de cliente:** `erp/adtCli` está vazio porque os sete adiantamentos lançados (ANDERSON, BENDINI, EVANDRO) foram excluídos pela Elaine entre 23/11 e 02/12. O saldo anterior deles foi para a ficha (`fcLanc`).
+- **Contas a Receber:** em aberto R$ 11.328.405,87 (32), atrasado R$ 9.955.484,87 (21), recebido R$ 1.718.708,62 (22). Batem com a soma dos registros. Cada venda soma igual às suas contas, e não há conta sem venda.
+- **"Fornecedores sem entrega há mais de 30 dias" no Painel:** os 123 da lista não têm nenhuma compra, nem pelo código nem pelo nome.
+- **Datas AAAA-MM-DD:** só os `CP-AJUSTE-` de Contas a Pagar misturam os dois formatos, e as telas leem os dois.
+- **As 45 abas abertas com a cópia:** sem erro, NaN ou "undefined".
+- A aba antiga "Controle de cheques" (`tab-cheques`) mostra "Nenhum cheque", mas não está no menu. O menu usa "Cheques (Controle)".
+
+Dado digitado, sem mudança no sistema:
+
+- **V0041 (ALFUNDI, 10/12):** 300 kg de COBRE MEL a R$ 0,10/kg, total R$ 30,00. O preço do cobre mel nas outras vendas fica perto de R$ 68/kg, e nas compras perto de R$ 66/kg.
+- **V0020 (HEADER, 24/11):** 1.776,5 kg de ANTIMONIO (ZAMAK) a R$ 1,00/kg. Nas outras vendas o preço fica perto de R$ 7,90/kg.
+- Se o preço estiver errado, abrir a venda, corrigir o preço e salvar.
+
 ## Ano digitado errado em qualquer data financeira (11/12/2026, v320)
 
 A v318 passou a recusar ano fora de 2000 a 2099 nas datas de adiantamento e de cheque, por causa do cheque nº 850220 com "bom para" 06/09/0202. O campo de data é o mesmo nas outras telas, e digitar "202" no ano vira 0202 em qualquer uma. Antes, conta a pagar com vencimento 0202 entraria em "Atrasadas", e lançamento do extrato com ano 2206 iria para o fim da lista. A mesma conferência agora vale para:
