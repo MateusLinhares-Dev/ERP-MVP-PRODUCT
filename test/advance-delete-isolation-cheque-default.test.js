@@ -70,7 +70,7 @@ test('quando uma nova linha de cheque é inserida, herda o banco escolhido na ú
 test('adiantamento com cheques mantém proteção da trava global na exclusão',async()=>{
   const db=fakeDb();
   const created=await createAdvance(who,{...value,forma:'Cheque',bancoCod:'',valor:75,
-    cheques:[{b:'terceiro',n:'4321',v:75,d:'2026-11-06',cli:'Cliente Um'}]}, {db});
+    cheques:[{b:'Banco Azul',n:'4321',v:75,d:'2026-11-06',cli:'Cliente Um'}]}, {db});
   db.touched.length=0;
   const deleted=await changeAdvance(who,{action:'delete',operationId:'a0d00000-5555-4555-8555-555555555555',fornCod:'F1',adtCod:created.advance.cod,expected:created.advance},{db});
   assert.equal(deleted.removedCode,created.advance.cod);

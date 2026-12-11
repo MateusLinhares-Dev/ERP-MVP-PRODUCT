@@ -5555,6 +5555,13 @@ async function restaurarSnapshot(dataKey){
 function _adtTemChequesDoSistema(a){
   return Boolean(a)&&['Cheque','Cheque de Terceiro'].includes(a.forma)&&Array.isArray(a.chequeIds)&&a.chequeIds.length>0;
 }
+function _adtBancoDeTerceiro(banco){
+  return String(banco||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().indexOf('terceiro')>=0;
+}
+function _adtAvisoBancoDeTerceiro(rows){
+  const r=rows.find(x=>x&&_adtBancoDeTerceiro(x.b));
+  return r?'O cheque nº '+(r.n||'?')+' está no banco "'+r.b+'", que é de cheque de terceiro, mas o tipo está como cheque da empresa. Troque o tipo para "Cheque de terceiro" e salve de novo.':'';
+}
 function _adtChequeFalhas(rows,terceiro){
   return rows.map((r,i)=>({i,campos:[!r.b&&'b',!/^[a-zA-Z0-9_-]{1,40}$/.test(r.n)&&'n',!(r.v>0)&&'v',!r.d&&'d',terceiro&&!r.cli&&'cli'].filter(Boolean)})).filter(x=>x.campos.length);
 }
@@ -5618,6 +5625,7 @@ async function editarChequesAdiantamento(fornCod, adtCod){
   const tbody=body.querySelector('#ea-chq-rows');
   const formaEl=body.querySelector('#ea-chq-forma');
   formaEl?.addEventListener('change',()=>{
+    formaEl.style.outline='';
     terceiro=formaEl.value==='Cheque de Terceiro';
     tbody.querySelectorAll('input[data-f="cli"]').forEach(i=>{ i.placeholder=terceiro?'Obrigatório':'Opcional'; });
   });
@@ -5635,6 +5643,15 @@ async function editarChequesAdiantamento(fornCod, adtCod){
     });
     if(!rows.length){ showToast('O adiantamento precisa de pelo menos um cheque. Para tirar todos, exclua o adiantamento.','error',7000); return; }
     trs.forEach(tr=>tr.querySelectorAll('input').forEach(i=>{ i.style.outline=''; }));
+    if(formaEl) formaEl.style.outline='';
+    const avisoTerceiro=!terceiro&&formaEl&&!formaEl.disabled?_adtAvisoBancoDeTerceiro(rows):'';
+    if(avisoTerceiro){
+      formaEl.style.outline='2px solid #c62828';
+      formaEl.scrollIntoView({block:'center'});
+      formaEl.focus();
+      showToast(avisoTerceiro,'error',12000);
+      return;
+    }
     const falhas=_adtChequeFalhas(rows,terceiro);
     if(falhas.length){
       falhas.forEach(x=>x.campos.forEach(k=>{ const el=trs[x.i].querySelector('[data-f="'+k+'"]'); if(el) el.style.outline='2px solid #c62828'; }));
@@ -8183,6 +8200,7 @@ var _ADT_CHQ_BANCOS=[];
 var _adtChqDefBanco='';
 function _adtFormaChange(){
   const forma=document.getElementById('adt-forma')?.value||'';
+  const formaSel=document.getElementById('adt-forma'); if(formaSel) formaSel.style.outline='';
   const box=document.getElementById('adt-cheque-box');
   const ehCheque=(forma==='Cheque'||forma==='Cheque de Terceiro');
   if(box) box.style.display=ehCheque?'block':'none';
@@ -10443,6 +10461,7 @@ async function salvarAdiantamento(){
     if(somaChq>0)valor=somaChq;
   }
   if(_ehCheque&&!_chqLista.length){alert('Adicione pelo menos um cheque na lista (banco, nº e valor).');return false;}
+  if(forma==='Cheque'&&_adtAvisoBancoDeTerceiro(_chqLista)){showToast(_adtAvisoBancoDeTerceiro(_chqLista),'error',12000);const f=document.getElementById('adt-forma');if(f){f.style.outline='2px solid #c62828';f.focus();}return false;}
   if(!fornCod||!data||valor<=0){
     alert(fornBusca&&fornBusca.value.trim()&&!fornCod
       ? 'Fornecedor "'+fornBusca.value.trim()+'" não encontrado — escolha um nome da lista de sugestões.'
@@ -14415,6 +14434,7 @@ window.erpChequeControlSnapshot=function(){
     cheques:CHQ_CTRL,
     deleted:_chqDel,
     banks:bancos,
+    thirdPartyBank:String((ERP_BUSINESS_CONFIG&&ERP_BUSINESS_CONFIG.thirdPartyChequeBank)||'').trim(),
     clients:Array.isArray(CLIENTES)?CLIENTES:[],
     suppliers:typeof getFornAtivos==='function'?getFornAtivos():(Array.isArray(FORNECEDORES)?FORNECEDORES:[]),
     expenseSuppliers:typeof FORNECEDORES_DESPESA!=='undefined'&&Array.isArray(FORNECEDORES_DESPESA)?FORNECEDORES_DESPESA:[],
