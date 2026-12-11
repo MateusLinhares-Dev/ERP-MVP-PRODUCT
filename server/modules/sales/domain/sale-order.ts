@@ -465,6 +465,31 @@ export function stockIssues(
   return issues;
 }
 
+export function matchMaterials(
+  order: SaleOrder,
+  catalog: readonly unknown[],
+  saved: readonly unknown[] = [],
+): { order: SaleOrder; error: string } {
+  const known = new Map<string, string>();
+  for (const name of catalog) {
+    const clean = text(name).replace(/\s+/g, ' ');
+    if (clean && !known.has(nameKey(clean))) known.set(nameKey(clean), clean);
+  }
+  if (!known.size) return { order, error: '' };
+  const kept = new Set(saved.map(nameKey).filter(Boolean));
+  let error = '';
+  const items = order.items.map((item, index) => {
+    const typed = item.material.trim();
+    if (!typed) return item;
+    const name = known.get(nameKey(typed));
+    if (name) return name === item.material ? item : { ...item, material: name };
+    if (!error && !kept.has(nameKey(typed)))
+      error = `O material "${typed}" da linha ${index + 1} não está no cadastro. Escolha um material da lista ou cadastre-o antes em Estoque → Novo material.`;
+    return item;
+  });
+  return { order: { ...order, items }, error };
+}
+
 export function validateOrder(order: SaleOrder, available: readonly ClientCredit[]): string {
   if (!order.client.trim()) return 'Informe o cliente.';
   if (!isISODate(order.date)) return 'Informe a data da venda.';

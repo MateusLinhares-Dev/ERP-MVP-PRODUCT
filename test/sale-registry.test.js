@@ -146,6 +146,22 @@ test('salvar: pesagem de outra venda, abatimento já usado, banco inexistente e 
   assert.equal((await failure(changeSale({ ...identity, canSales: false }, { action: 'save', order: order() }, { db })))?.code, 'SALES_REQUIRED');
 });
 
+test('material fora do cadastro é recusado; grafia diferente vira o nome do cadastro; item já salvo na venda continua aceito', async () => {
+  await db.ref('erp/metais').set(['FERRO', 'INOX 304', 'COBRE MEL']);
+  await db.ref('erp/estoque').set({ 'INOX 304': { mat: 'INOX 304' }, ALUMINIO: { mat: 'ALUMINIO' } });
+  await db.ref('erp/estoqueDeleted').set(['cobre mel']);
+  const plain = (items) => order({ weighings: [], credits: [], items, installments: [{ dueDate: '2026-11-12', amount: '100', method: 'Boleto' }] });
+  const unknown = await failure(call({ action: 'save', order: plain([{ material: 'FERRO', quantity: '10', price: '5' }, { material: 'inox', quantity: '10', price: '5' }]) }));
+  assert.equal(unknown?.code, 'MATERIAL_NOT_FOUND');
+  assert.equal(unknown?.message, 'O material "inox" da linha 2 não está no cadastro. Escolha um material da lista ou cadastre-o antes em Estoque → Novo material.');
+  assert.equal((await failure(call({ action: 'save', order: plain([{ material: 'Cobre Mel', quantity: '20', price: '5' }]) })))?.code, 'MATERIAL_NOT_FOUND');
+  const saved = await call({ action: 'save', order: plain([{ material: 'inox  304', quantity: '10', price: '5' }, { material: 'alumínio', quantity: '10', price: '5' }]) });
+  assert.deepEqual(list((await read('erp/vendas/' + saved.sale.id)).itens).map((item) => item.mat), ['INOX 304', 'ALUMINIO']);
+  await db.ref('erp/vendas/VD-OLD/itens/0/mat').set('LATINHA');
+  const edit = { saleId: 'VD-OLD', client: 'TUPY', number: 'V0007', date: '2026-09-01', items: [{ material: 'LATINHA', quantity: '100', price: '4' }], installments: [{ receivableId: 'CRA', dueDate: '2026-10-01', amount: '400', method: 'Boleto' }] };
+  assert.equal((await call({ action: 'save', order: edit, expectedUpdate: 5 })).sale.total, 400);
+});
+
 test('editar venda antiga sem vínculo: liga a conta a receber existente, não cria outra; conflito é detectado', async () => {
   const edit = {
     saleId: 'VD-OLD', client: 'TUPY', number: 'V0007', date: '2026-09-01',

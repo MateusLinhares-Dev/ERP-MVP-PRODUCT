@@ -13,6 +13,7 @@ Tela React em `web/modules/sales/`, montada na aba **Vendas** por `web/erp/sales
 ## Regras do pedido
 
 - **Itens:** linha com quantidade precisa de material e preço. O preço vem da tabela de preços do cliente quando estiver vazio. Itens vindos de pesagem têm a quantidade travada; para tirar, remova a pesagem do pedido.
+- **Material:** precisa estar no cadastro do Estoque. Maiúsculas, acentos e espaços são acertados para o nome do cadastro; nome que não existe é recusado (v319). Item que já estava salvo na venda continua aceito.
 - **Estoque:** se a quantidade passar do disponível, a tela avisa e pede confirmação ao salvar (a venda pode deixar o estoque negativo, como antes).
 - **Total:** soma das linhas (em centavos) − desconto + frete/acréscimos.
 - **Número:** se ficar vazio, a venda recebe o próximo `V0001`, `V0002`...

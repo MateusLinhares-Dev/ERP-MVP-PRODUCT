@@ -19,6 +19,7 @@ import {
   buildCommit,
   creditKey,
   generateInstallments,
+  matchMaterials,
   nextSaleNumber,
   orderBalance,
   orderFromSale,
@@ -262,6 +263,19 @@ test('estoque: soma o mesmo material em linhas diferentes e avisa quando passa d
   assert.deepEqual(stockIssues(order, (mat) => stock[mat.toUpperCase()] ?? null), [
     { material: 'Ferro', requested: 1100, available: 1000 },
   ]);
+});
+
+test('material: grafia do cadastro, recusa o que não existe e aceita o que já estava salvo na venda', () => {
+  const sale = blankOrder(TODAY);
+  const withItems = (...names) => ({ ...sale, items: names.map((material, index) => ({ ...sale.items[0], key: 'k' + index, material, quantity: '1', price: '1' })) });
+  const catalog = ['INOX 304', 'ALUMÍNIO', 'FERRO'];
+  const fixed = matchMaterials(withItems('inox 304', 'aluminio'), catalog);
+  assert.equal(fixed.error, '');
+  assert.deepEqual(fixed.order.items.map((item) => item.material), ['INOX 304', 'ALUMÍNIO']);
+  const typed = withItems('FERRO', 'inox');
+  assert.equal(matchMaterials(typed, catalog).error, 'O material "inox" da linha 2 não está no cadastro. Escolha um material da lista ou cadastre-o antes em Estoque → Novo material.');
+  assert.equal(matchMaterials(typed, catalog, ['INOX']).error, '');
+  assert.equal(matchMaterials(typed, []).order, typed);
 });
 
 test('venda antiga sem vínculo nas contas a receber: acha pelo cliente, data e valor e liga ao salvar (sem duplicar)', () => {
