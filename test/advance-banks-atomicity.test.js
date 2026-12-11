@@ -293,7 +293,10 @@ test('regra da cliente: só não pode repetir o mesmo banco com o mesmo número'
   assert.equal(done.cheques[1].emitente,'RESTAURANTE RAÍZES CHOPERIA');
   const ownWithTerceiro={...chequeInput,operationId:'50d55897-08dc-44aa-a2f4-bfef8c79d55e',valor:300,
     cheques:[{b:'terceiro',n:'175',v:100,d:'2026-11-05',cli:'GN ALUMINIOS'},{b:'terceiro',n:'175',v:200,d:'2026-11-05',cli:'ALUMIL ESQUADRIAS'}]};
-  assert.equal((await createAdvance(finance,ownWithTerceiro,{db})).cheques.length,2,'caso do print: forma Cheque com banco "terceiro"');
+  await assert.rejects(()=>createAdvance(finance,ownWithTerceiro,{db}),
+    error=>error.code==='THIRD_PARTY_BANK_ON_COMPANY_CHEQUE'&&/nº 175/.test(error.message)&&/Cheque de Terceiro/.test(error.message),'caso do print: forma Cheque com banco "terceiro" pede para trocar o tipo');
+  assert.equal(Object.keys(db.state.erp.chequesControle||{}).length,2,'recusa não grava nenhum cheque');
+  assert.equal((await createAdvance(finance,{...ownWithTerceiro,forma:'Cheque de Terceiro'},{db})).cheques.length,2,'com o tipo certo, banco "terceiro" repetido passa');
   const otherBanks={...chequeInput,operationId:'6a0d5b2e-1111-4111-8111-111111111111',valor:300,
     cheques:[{b:'Sicredi',n:'150',v:100,d:'2026-11-05'},{b:'Itaú',n:'150',v:200,d:'2026-11-05'}]};
   assert.equal((await createAdvance(finance,otherBanks,{db})).cheques.length,2,'mesmo número em bancos diferentes é permitido');

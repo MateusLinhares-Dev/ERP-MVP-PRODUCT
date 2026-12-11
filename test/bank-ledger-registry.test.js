@@ -89,6 +89,10 @@ test('regras: valores em centavos, campos da conta e do lançamento, próximo c�
   assert.equal(chequeAutoDebit({ advanceCode: 'A1', tipoCheque: 'Cheque de Terceiro' }, []), false);
   assert.equal(chequeAutoDebit({ advanceCode: 'A1' }, [{ cod: 'A1', movBancoId: 'LB-X' }]), false);
   assert.equal(chequeAutoDebit({ advanceCode: 'A1' }, { 0: { cod: 'A1' } }), true);
+  assert.equal(chequeAutoDebit({ advanceCode: 'A1', tipoCheque: 'Cheque', b: 'terceiros' }, { 0: { cod: 'A1' } }), false, 'cheque de terceiro lançado como Cheque não tira saldo da conta "terceiros"');
+  assert.equal(chequeAutoDebit({ advanceCode: 'A1', tipoCheque: 'Cheque', b: 'Cheque Terceiros' }, { 0: { cod: 'A1' } }), false);
+  assert.equal(chequeAutoDebit({ b: 'Cheque de Terceiro' }, []), false, 'cheque avulso de terceiro também não');
+  assert.equal(chequeAutoDebit({ advanceCode: 'A1', tipoCheque: 'Cheque', b: 'caixa' }, { 0: { cod: 'A1' } }), true);
 });
 
 test('conta nova: próximo código, campos limpos, recusa repetida e perfil sem Bancos', async () => {
@@ -188,6 +192,17 @@ test('cheques: compensar lança a saída certa, respeita adiantamento e terceiro
   assert.equal(await viaSdk('erp/chequesControle/CC1'), null);
   assert.equal(await viaSdk('erp/chequesControle_del/CC1'), true);
   await assert.rejects(call({ action: 'reopen-cheque', id: 'CC1' }), { code: 'CHEQUE_NOT_FOUND' });
+});
+
+test('cheques: remessa do cartão de terceiro não tira saldo da conta "terceiros", mesmo com tipo Cheque', async () => {
+  srv.reset(baseData());
+  await db.ref('erp/chequesControle').update({
+    T1: { id: 'T1', n: '850230', b: 'terceiros', v: 4625, c: 'farpex', s: 'A', advanceCode: 'A2', fornCod: 'F001', tipoCheque: 'Cheque' },
+    T2: { id: 'T2', n: '29', b: 'Cheque de Terceiro', v: 2165, c: 'farpex', s: 'A' },
+  });
+  const cleared = await call({ action: 'clear-cheques', date: '2026-12-11', mode: 'remessa', cheques: [{ id: 'T1', bankCode: 'BC-001', debit: true }, { id: 'T2', bankCode: 'BC-001', debit: true }] });
+  assert.deepEqual([cleared.cleared.length, cleared.movements.length, cleared.warnings.length], [2, 0, 0]);
+  assert.deepEqual([(await viaSdk('erp/chequesControle/T1')).s, (await viaSdk('erp/chequesControle/T2')).s], ['C', 'C']);
 });
 
 test('cheques sem acesso a Bancos: compensa sem lançar e avisa; reabrir com saída exige Bancos', async () => {

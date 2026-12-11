@@ -245,9 +245,16 @@ export function entrySignature(movement: Row): string {
   ]);
 }
 
+const thirdPartyBankName = (bank: unknown): boolean =>
+  String(bank ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .includes('terceiro');
+
 export function chequeAutoDebit(cheque: Row, advances: unknown): boolean | null {
+  if (String(cheque.tipoCheque ?? '') === 'Cheque de Terceiro' || thirdPartyBankName(cheque.b)) return false;
   if (!cheque.advanceCode) return null;
-  if (String(cheque.tipoCheque ?? '') === 'Cheque de Terceiro') return false;
   const list = Array.isArray(advances) ? advances : isRow(advances) ? Object.values(advances) : [];
   const advance = list.find(
     (item): item is Row => isRow(item) && String(item.cod ?? '') === String(cheque.advanceCode),

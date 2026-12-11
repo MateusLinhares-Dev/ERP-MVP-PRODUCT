@@ -5,6 +5,7 @@ import { todayISO } from '../shared/domain/dates.js';
 import {
   destinationsOf,
   normalizeCheques,
+  THIRD_PARTY_CHEQUE,
   type ChequeBank,
   type Raw,
 } from '../modules/cheque-control/domain/control.js';
@@ -25,6 +26,7 @@ interface LegacyChequeData {
   cheques: unknown;
   deleted: unknown;
   banks: unknown[];
+  thirdPartyBank?: unknown;
   clients: unknown[];
   suppliers: unknown[];
   expenseSuppliers: unknown[];
@@ -134,6 +136,7 @@ export function installChequeControl(): void {
       ready: data?.ready === true,
       cheques: normalizeCheques(data?.cheques, data?.deleted),
       banks: banksOf(data?.banks ?? []),
+      thirdPartyBank: text(data?.thirdPartyBank) || THIRD_PARTY_CHEQUE,
       destinations: destinationsOf(
         rows(data?.clients),
         rows(data?.suppliers),

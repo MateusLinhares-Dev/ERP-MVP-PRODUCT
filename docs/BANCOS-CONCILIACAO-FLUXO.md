@@ -222,6 +222,30 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Cheques de terceiro num cartão só; cheque da empresa em banco de terceiro é recusado (11/12/2026, v315)
+
+Queixa de 11/12: "não está certo ainda" e "cada vez que a Thais lança cheques de terceiros aparece um novo banco em cima". Leitura da produção, só leitura, cópia de 11/12:
+
+- Os cartões do Controle de cheques vêm de três lugares: as contas de Bancos (menos aplicação e caixa), o banco de terceiro da configuração ("Cheque de Terceiro") e cada nome de banco digitado num cheque. Os cheques de terceiro estavam com quatro nomes: "terceiros", "cheque terceiros", "caixa" e "Cheque de Terceiro". Cada nome virava um cartão.
+- Dos 199 cheques, 163 estão com o tipo "Cheque" (cheque da empresa), mas 96 em "cheque terceiros", 51 em "terceiros" e 16 em "caixa", com emitente farpex e outros. São cheques de terceiro lançados como cheque da empresa (ver v311).
+- Os 140 avisos de "Atenções da numeração" vinham todos desses grupos de terceiro. Os bancos da empresa (Sicredi Mabor, Viacred Ailos Gratus) não têm nenhuma lacuna.
+- Nenhum tipo foi trocado em "Corrigir cheques" desde a v311. A única correção salva (SERJAO, 09/12) trocou só o nome do banco. Trocar o nome do banco não muda o tipo.
+
+O que mudou:
+
+- **Tela (Controle de cheques).** Um só cartão para cheque de terceiro, com o nome da configuração. Entra nele todo cheque com tipo "Cheque de Terceiro" ou com "terceiro" no nome do banco (sem acento e sem maiúscula). Os outros nomes de terceiro saem dos cartões e do filtro de banco. Filtrar por um deles mostra o mesmo grupo. O cheque de terceiro digitado no banco "caixa" vai para o cartão de terceiro, não para o "caixa". O depósito em lote do cartão de terceiro pega todos eles.
+- **Compensar.** Antes, compensar um cheque com banco "terceiros" e tipo "Cheque" lançava uma saída na conta de mesmo nome (BC-015, a de PIX de terceiros); com "cheque terceiros", na BC-016. Na cópia de 11/12 nenhum foi compensado assim: os 163 estão "A compensar". Agora cheque com "terceiro" no nome do banco nunca tira saldo de conta, como o de tipo "Cheque de Terceiro" (`chequeAutoDebit` no servidor, `autoDebit` na tela). A confirmação e o aviso da remessa só dizem "sai do saldo do banco" quando sai de fato.
+- **Numeração.** "Atenções da numeração" e o aviso ao digitar o número contam só cheque da empresa. Cheques de terceiro são de talões de outras pessoas: número repetido ou faltando não é erro. Pela regra da cliente (10/11), só não pode repetir o mesmo banco com o mesmo número, e banco genérico de terceiro não conta.
+- **Lançar ou corrigir cheque da empresa com banco de terceiro.** Com o tipo "Cheque" e um banco com "terceiro" no nome, a tela não salva. Ela marca o campo "Tipo do cheque" em vermelho e diz qual cheque está no banco de terceiro e que é preciso trocar o tipo. Vale no formulário do adiantamento e em "Corrigir cheques". O servidor recusa do mesmo jeito (`THIRD_PARTY_BANK_ON_COMPANY_CHEQUE`), no lançamento e na correção. Foi o que aconteceu com a ADRIANA em 09/12: banco "Cheque de Terceiro" com tipo "Cheque".
+
+Nenhum dado foi alterado. Para os cheques de terceiro saírem de "Cheques a compensar" como cheque da empresa, o escritório precisa trocar o tipo em cada adiantamento. Abra "Corrigir cheques" e troque "Tipo do cheque" para "Cheque de terceiro"; o banco não precisa mudar. Na simulação com a cópia de 11/12, a troca passa em todos os adiantamentos de terceiro. A exceção é o SERJAO ADTMX7O06EH5CEEAAFF, em que o cheque nº 5 está sem emitente. A tela marca esse campo.
+
+Adiantamentos a trocar: ADRIANA F006 (ADTMX4OH4P08DCB71EA, ADTMX7L1UIYD26AC307, ADTMXHHON6M6CC3B3F8), SERJAO F243 (ADTMWM3XD6170F55C97, ADTMX7O06EH5CEEAAFF), ALAN CACHIMBO F311 (ADTMWULB5CDEC15B225, ADTMWXRYU7R60C22C5F, ADTMX680YDD8EB99C02), FERRO VELHO BOA VISTA F611 (ADTMX4NZAPJ2C3FD975) e CICLO F619 (ADTMWKNSY9S7B746EA9, ADTMX4O6YMRC828753D, ADTMX7LF1Y967F5E425). Não trocar ELETRO MW F283, FERRO VELHO F611 de 19/11 nem FELIPE AF F632: são cheques da empresa, com número em sequência e banco da empresa.
+
+As contas "terceiros" (BC-015, 140 movimentos de PIX) e "caixa" (BC-014, 4 movimentos) continuam: têm movimento. A "cheque terceiros" (BC-016) não tem movimento. Depois da troca, pode ser excluída em Bancos se o escritório quiser.
+
+Testes: `test/cheque-control-web.test.js`, `test/advance-cheque-edit.test.js`, `test/advance-banks-atomicity.test.js` e `test/bank-ledger-registry.test.js`.
+
 ## Compra paga em parte voltava para "Pendente" ao salvar a edição; canhoto antigo com adiantamento já abatido (09/12/2026, v314)
 
 **Status da compra.** Seis compras do servidor estavam "Pendente" com parte já abatida por adiantamento em Contas a Pagar: T2492 (FERRO VELHO BOA VISTA), T2568 (RONALDO SANGALETTI), T2858 (HUMBERTO MESCH), T2957 (EDUARDO FAGUNDES DA VEIGA), T2963 (GLOBAL) e T2996 (BRUNO SUCATAS). Leitura da produção, só leitura: em todas, o Histórico mostra "Adiantamento usado" (a compra ficou "Parcial") e, segundos ou minutos depois, um novo "Pedido editado" que gravou "Pendente" com o saldo já reduzido. Os valores estavam certos; só o status estava errado.

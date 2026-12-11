@@ -21,6 +21,7 @@ import {
   clean,
   expectedMatches,
   failure,
+  isGenericChequeBank,
   isoDate,
   operationKeyOf,
   pathKey,
@@ -229,6 +230,14 @@ function parseCheques(input: Row, forma: string, date: string, value: number): C
   cheques.forEach((cheque, index) => {
     if (forma === 'Cheque de Terceiro' && !cheque.cli) {
       failure(422, 'CHEQUE_DRAWER_REQUIRED', 'Informe o dono/emitente de cada cheque de terceiro.');
+    }
+    if (forma === 'Cheque' && isGenericChequeBank(cheque.b)) {
+      failure(
+        422,
+        'THIRD_PARTY_BANK_ON_COMPANY_CHEQUE',
+        `O cheque nº ${cheque.n} está no banco "${cheque.b}", que é de cheque de terceiro, mas o tipo está como cheque da empresa. ` +
+          'Troque o tipo para "Cheque de Terceiro" e salve de novo.',
+      );
     }
     const identity = chequeIdentity(cheque.b, cheque.n);
     if (!identity) return;

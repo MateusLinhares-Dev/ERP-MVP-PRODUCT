@@ -11,6 +11,7 @@ export interface ChequeControlSnapshot {
   ready: boolean;
   cheques: ControlCheque[];
   banks: ChequeBank[];
+  thirdPartyBank: string;
   destinations: Destination[];
   loadDiscounts: Map<string, LoadDiscount>;
   advanceOwners: Map<string, string>;

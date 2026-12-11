@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   autoDebit,
+  bankOptions,
   bankSummaries,
   checkNumber,
   csvOf,
   depositLines,
   destinationsOf,
   gapLabel,
+  inBank,
+  isThirdPartyCheque,
   matchDestinations,
   normalizeCheques,
   parseAmount,
@@ -57,6 +60,12 @@ test('compensação: cheque próprio de adiantamento baixa o banco; de terceiro 
   assert.equal(autoDebit({ advanceCode: 'A1', supplierCode: 'F1', chequeType: 'Cheque de Terceiro' }, moved), false);
   assert.equal(autoDebit({ advanceCode: 'A2', supplierCode: 'F1', chequeType: 'Cheque' }, moved), false);
   assert.equal(autoDebit({ advanceCode: '', supplierCode: '', chequeType: '' }, moved), null);
+  assert.equal(autoDebit({ advanceCode: 'A1', supplierCode: 'F1', chequeType: 'Cheque', bank: 'cheque terceiros' }, moved), false, 'banco de terceiro com tipo errado não baixa conta');
+  assert.equal(autoDebit({ advanceCode: '', supplierCode: '', chequeType: '', bank: 'Cheque de Terceiro' }, moved), false);
+  assert.deepEqual(
+    depositLines(normalizeCheques({ T: { b: 'terceiros', n: '1', v: 10, s: 'A', advanceCode: 'A1', fornCod: 'F1', tipoCheque: 'Cheque' } }, {}), () => 'BC-015', moved).map((l) => l.debit),
+    [false],
+  );
 });
 
 test('depósito em lote: só os A compensar, com a conta do banco e se desconta (abate compra não desconta de novo)', () => {
@@ -135,6 +144,57 @@ test('numeração: lacunas por banco, salto grande sem listar milhões de númer
   assert.match(jump.confirm, /Números faltantes: 12–14/);
   assert.equal(checkNumber(list, 'Sicredi', '15', 'k0').confirm, '', 'editando não pergunta de novo');
   assert.match(checkNumber(list, 'Sicredi', '999999', '').confirm, /Salto de numeração/);
+});
+
+test('cheques de terceiro: um cartão só, qualquer que seja o nome do banco, e sem aviso de numeração', () => {
+  const realBanks = [
+    { name: 'SICREDI MABOR', slug: 'SIC', code: 'BC-001', color: '#c0392b', order: 1 },
+    { name: 'VIACRED AILOS GRATUS', slug: 'VIA', code: 'BC-002', color: '#2e7d32', order: 2 },
+    { name: 'caixa', slug: 'CAI', code: 'BC-014', color: '#555', order: 3 },
+    { name: 'terceiros', slug: 'TER', code: 'BC-015', color: '#777', order: 4 },
+    { name: 'cheque terceiros', slug: 'CHT', code: 'BC-016', color: '#999', order: 5 },
+    { name: 'Cheque de Terceiro', slug: 'CDT', code: '', color: '#6a1b9a', order: 6 },
+  ];
+  const list = normalizeCheques(
+    {
+      S1: { b: 'SICREDI MABOR', n: '100', v: 1000, s: 'A', tipoCheque: 'Cheque' },
+      S2: { b: 'SICREDI MABOR', n: '103', v: 50, s: 'C', tipoCheque: 'Cheque' },
+      T1: { b: 'terceiros', n: '850230', v: 4625, s: 'A', tipoCheque: 'Cheque', c: 'farpex' },
+      T2: { b: 'cheque terceiros', n: '29', v: 2165, s: 'A', tipoCheque: 'Cheque', c: 'farpex' },
+      T3: { b: 'Cheque de Terceiro', n: '175', v: 500, s: 'A', tipoCheque: 'Cheque de Terceiro', c: 'EMERSON' },
+      T4: { b: 'caixa', n: '4029', v: 300, s: 'A', tipoCheque: 'Cheque de Terceiro', c: 'farpex' },
+      T5: { b: 'Banco do Brasil', n: '7', v: 10, s: 'C', tipoCheque: 'Cheque de Terceiro', c: 'X' },
+      K1: { b: 'caixa', n: '21', v: 40, s: 'A', tipoCheque: 'Cheque', c: 'farpex' },
+    },
+    {},
+  );
+  assert.deepEqual(
+    bankSummaries(list, realBanks).map((b) => [b.bank, b.pendingCount, b.pendingValue, b.clearedValue]),
+    [
+      ['SICREDI MABOR', 1, 1000, 50],
+      ['caixa', 1, 40, 0],
+      ['Cheque de Terceiro', 4, 7590, 10],
+    ],
+  );
+  assert.deepEqual(bankOptions(realBanks), ['SICREDI MABOR', 'VIACRED AILOS GRATUS', 'caixa', 'Cheque de Terceiro']);
+  const filter = (bank) => visibleCheques(list, { situation: 'TODOS', bank, search: '' }, realBanks).map((c) => c.id).sort();
+  assert.deepEqual(filter('Cheque de Terceiro'), ['T1', 'T2', 'T3', 'T4', 'T5']);
+  assert.deepEqual(filter('terceiros'), ['T1', 'T2', 'T3', 'T4', 'T5'], 'nome antigo de banco de terceiro filtra o mesmo grupo');
+  assert.deepEqual(filter('caixa'), ['K1'], 'cheque de terceiro digitado no banco caixa não entra no caixa');
+  assert.deepEqual(pendingForDeposit(list, 'Cheque de Terceiro').map((c) => c.id).sort(), ['T1', 'T2', 'T3', 'T4']);
+  assert.deepEqual([inBank(list.find((c) => c.id === 'S1'), 'TODOS'), inBank(list.find((c) => c.id === 'T4'), 'caixa')], [true, false]);
+  assert.deepEqual(list.map((c) => isThirdPartyCheque(c)), [false, false, true, true, true, true, true, false]);
+  assert.deepEqual(
+    sequences(list).map((g) => [g.bank, g.gaps.length]),
+    [['SICREDI MABOR', 1], ['caixa', 0]],
+    'só cheque da empresa conta na numeração',
+  );
+  assert.deepEqual(bankSummaries(list, realBanks, 'TERCEIROS GERAL').at(-1).bank, 'TERCEIROS GERAL');
+  const typed = checkNumber(list, 'Cheque de Terceiro', '175', '');
+  assert.deepEqual([typed.duplicate, typed.confirm, typed.message], [false, '', ''], 'cheque de terceiro pode repetir número de outro emitente');
+  assert.equal(checkNumber(list, 'SICREDI MABOR', '100', '').duplicate, true);
+  const legacy = read('public/legacy/app-core.js');
+  assert.match(legacy, /thirdPartyBank:String\(\(ERP_BUSINESS_CONFIG&&ERP_BUSINESS_CONFIG\.thirdPartyChequeBank\)\|\|''\)\.trim\(\)/);
 });
 
 test('exportar: CSV com BOM, ponto e vírgula e situação por extenso', () => {

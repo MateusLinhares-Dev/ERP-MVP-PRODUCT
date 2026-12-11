@@ -4,6 +4,7 @@ import { formatBRL } from '../../../shared/domain/money.js';
 import { pageOf, Pager } from '../../../shared/ui/Pager.js';
 import {
   autoDebit,
+  bankOptions,
   bankSummaries,
   csvOf,
   depositLines,
@@ -64,7 +65,8 @@ export function ChequeControlWorkspace({
   const [modal, setModal] = useState<Modal | null>(null);
   const [busy, setBusy] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const { cheques, banks, destinations, loadDiscounts, advanceOwners, advanceMovements } = snapshot;
+  const { cheques, banks, thirdPartyBank, destinations, loadDiscounts, advanceOwners, advanceMovements } =
+    snapshot;
   const secretary = port.secretary;
 
   const hasMovement = useCallback(
@@ -94,8 +96,15 @@ export function ChequeControlWorkspace({
   );
 
   const totals = useMemo(() => totalsOf(cheques), [cheques]);
-  const cards = useMemo(() => bankSummaries(cheques, banks), [cheques, banks]);
-  const visible = useMemo(() => visibleCheques(cheques, filters, banks), [cheques, filters, banks]);
+  const cards = useMemo(
+    () => bankSummaries(cheques, banks, thirdPartyBank),
+    [cheques, banks, thirdPartyBank],
+  );
+  const visible = useMemo(
+    () => visibleCheques(cheques, filters, banks, thirdPartyBank),
+    [cheques, filters, banks, thirdPartyBank],
+  );
+  const filterBanks = useMemo(() => bankOptions(banks, thirdPartyBank), [banks, thirdPartyBank]);
   const review = useMemo(() => reviewOf(sequences(cheques)), [cheques]);
   const shown = pageOf(visible, page, size);
 
@@ -188,7 +197,9 @@ export function ChequeControlWorkspace({
           lines.length +
           ' cheque(s) na data ' +
           toBRDate(date) +
-          '? Eles viram Compensados e saem do saldo do banco (os de adiantamento não descontam de novo).',
+          (lines.some((line) => line.debit)
+            ? '? Eles viram Compensados e saem do saldo do banco (os de adiantamento não descontam de novo).'
+            : '? Eles viram Compensados. Cheque de terceiro não sai do saldo de nenhum banco.'),
       )
     )
       return;
@@ -199,7 +210,11 @@ export function ChequeControlWorkspace({
       const ids = new Set(list(result.cleared).map((row) => String(row.id ?? '')));
       const total = sumOf(selected.filter((cheque) => ids.has(cheque.id)));
       port.notify(
-        'Remessa depositada: ' + ids.size + ' cheque(s) · ' + formatBRL(total) + '. Saiu do saldo do banco.',
+        'Remessa depositada: ' +
+          ids.size +
+          ' cheque(s) · ' +
+          formatBRL(total) +
+          (Array.isArray(result.movements) && result.movements.length ? '. Saiu do saldo do banco.' : '.'),
         'success',
         6000,
       );
@@ -448,9 +463,9 @@ export function ChequeControlWorkspace({
           onChange={(event) => change({ bank: event.target.value })}
         >
           <option value="TODOS">Todos os bancos</option>
-          {banks.map((bank) => (
-            <option key={bank.name} value={bank.name}>
-              {bank.name}
+          {filterBanks.map((name) => (
+            <option key={name} value={name}>
+              {name}
             </option>
           ))}
         </select>
@@ -474,7 +489,7 @@ export function ChequeControlWorkspace({
             className="btn-add erp-cc-deposit"
             id="erp-cc-deposit"
             onClick={() => {
-              if (!pendingForDeposit(cheques, filters.bank).length)
+              if (!pendingForDeposit(cheques, filters.bank, thirdPartyBank).length)
                 return port.notify(
                   'Não há cheques "A compensar" para depositar' +
                     (filters.bank !== 'TODOS' ? ' nesse banco' : '') +
@@ -669,7 +684,7 @@ export function ChequeControlWorkspace({
       ) : null}
       {modal?.kind === 'deposit' ? (
         <DepositDialog
-          pending={pendingForDeposit(cheques, filters.bank)}
+          pending={pendingForDeposit(cheques, filters.bank, thirdPartyBank)}
           today={port.today()}
           busy={busy}
           onConfirm={deposit}

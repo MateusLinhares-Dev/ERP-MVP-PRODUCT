@@ -129,29 +129,65 @@ export interface BankSummary {
   clearedValue: number;
 }
 
+export const THIRD_PARTY_CHEQUE = 'Cheque de Terceiro';
+
+const genericBank = (name: string): boolean => searchKey(name).includes('terceiro');
+
+export const isThirdPartyCheque = (cheque: Pick<ControlCheque, 'bank' | 'chequeType'>): boolean =>
+  cheque.chequeType === THIRD_PARTY_CHEQUE || genericBank(cheque.bank);
+
+const isThirdPartyBank = (name: string, thirdPartyBank: string): boolean =>
+  name === thirdPartyBank || genericBank(name);
+
+export function inBank(cheque: ControlCheque, bank: string, thirdPartyBank = THIRD_PARTY_CHEQUE): boolean {
+  if (bank === 'TODOS') return true;
+  if (isThirdPartyBank(bank, thirdPartyBank)) return isThirdPartyCheque(cheque);
+  return cheque.bank === bank && !isThirdPartyCheque(cheque);
+}
+
+export function bankOptions(banks: readonly ChequeBank[], thirdPartyBank = THIRD_PARTY_CHEQUE): string[] {
+  return [
+    ...banks.map((bank) => bank.name).filter((name) => !isThirdPartyBank(name, thirdPartyBank)),
+    thirdPartyBank,
+  ];
+}
+
 export function bankSummaries(
   cheques: readonly ControlCheque[],
   banks: readonly ChequeBank[],
+  thirdPartyBank = THIRD_PARTY_CHEQUE,
 ): BankSummary[] {
-  return banks
-    .map((bank) => {
-      const own = cheques.filter((cheque) => cheque.bank === bank.name);
-      const sum = (situation: Situation) =>
-        Math.round(
-          own
-            .filter((cheque) => cheque.situation === situation)
-            .reduce((total, cheque) => total + cheque.value, 0) * 100,
-        ) / 100;
-      return {
-        bank: bank.name,
-        color: bank.color,
-        pendingCount: own.filter((cheque) => cheque.situation === 'A').length,
-        pendingValue: sum('A'),
-        clearedCount: own.filter((cheque) => cheque.situation === 'C').length,
-        clearedValue: sum('C'),
-      };
-    })
-    .filter((summary) => summary.pendingCount > 0 || summary.clearedCount > 0);
+  const summary = (bank: string, color: string, own: readonly ControlCheque[]): BankSummary => {
+    const sum = (situation: Situation) =>
+      Math.round(
+        own
+          .filter((cheque) => cheque.situation === situation)
+          .reduce((total, cheque) => total + cheque.value, 0) * 100,
+      ) / 100;
+    return {
+      bank,
+      color,
+      pendingCount: own.filter((cheque) => cheque.situation === 'A').length,
+      pendingValue: sum('A'),
+      clearedCount: own.filter((cheque) => cheque.situation === 'C').length,
+      clearedValue: sum('C'),
+    };
+  };
+  const company = banks
+    .filter((bank) => !isThirdPartyBank(bank.name, thirdPartyBank))
+    .map((bank) =>
+      summary(
+        bank.name,
+        bank.color,
+        cheques.filter((cheque) => inBank(cheque, bank.name, thirdPartyBank)),
+      ),
+    );
+  const third = summary(
+    thirdPartyBank,
+    banks.find((bank) => bank.name === thirdPartyBank)?.color ?? '#888',
+    cheques.filter(isThirdPartyCheque),
+  );
+  return [...company, third].filter((row) => row.pendingCount > 0 || row.clearedCount > 0);
 }
 
 export interface Filters {
@@ -169,12 +205,13 @@ export function visibleCheques(
   cheques: readonly ControlCheque[],
   filters: Filters,
   banks: readonly ChequeBank[],
+  thirdPartyBank = THIRD_PARTY_CHEQUE,
 ): ControlCheque[] {
   const wanted = searchKey(filters.search);
   const order = new Map(banks.map((bank) => [bank.name, bank.order]));
   return cheques
     .filter((cheque) => filters.situation === 'TODOS' || cheque.situation === filters.situation)
-    .filter((cheque) => filters.bank === 'TODOS' || cheque.bank === filters.bank)
+    .filter((cheque) => inBank(cheque, filters.bank, thirdPartyBank))
     .filter(
       (cheque) =>
         !wanted ||
@@ -192,11 +229,11 @@ export const sumOf = (cheques: readonly ControlCheque[]): number =>
   Math.round(cheques.reduce((total, cheque) => total + cheque.value, 0) * 100) / 100;
 
 export function autoDebit(
-  cheque: Pick<ControlCheque, 'advanceCode' | 'chequeType' | 'supplierCode'>,
+  cheque: Pick<ControlCheque, 'advanceCode' | 'bank' | 'chequeType' | 'supplierCode'>,
   advanceHasMovement: (supplierCode: string, advanceCode: string) => boolean,
 ): boolean | null {
+  if (isThirdPartyCheque(cheque)) return false;
   if (!cheque.advanceCode) return null;
-  if (cheque.chequeType === 'Cheque de Terceiro') return false;
   if (advanceHasMovement(cheque.supplierCode, cheque.advanceCode)) return false;
   return true;
 }
@@ -220,9 +257,13 @@ export function depositLines(
     });
 }
 
-export function pendingForDeposit(cheques: readonly ControlCheque[], bank: string): ControlCheque[] {
+export function pendingForDeposit(
+  cheques: readonly ControlCheque[],
+  bank: string,
+  thirdPartyBank = THIRD_PARTY_CHEQUE,
+): ControlCheque[] {
   return cheques
-    .filter((cheque) => cheque.situation === 'A' && (bank === 'TODOS' || cheque.bank === bank))
+    .filter((cheque) => cheque.situation === 'A' && inBank(cheque, bank, thirdPartyBank))
     .sort((a, b) => a.bank.localeCompare(b.bank, 'pt-BR') || numberOf(a.number) - numberOf(b.number));
 }
 
@@ -314,6 +355,7 @@ export interface BankSequence {
 export function sequences(cheques: readonly ControlCheque[]): BankSequence[] {
   const groups = new Map<string, Set<number>>();
   for (const cheque of cheques) {
+    if (isThirdPartyCheque(cheque)) continue;
     const value = Number.parseInt(cheque.number.replace(/\D/g, ''), 10);
     if (!Number.isSafeInteger(value) || value < 0) continue;
     const bank = cheque.bank || 'Sem banco';
@@ -406,6 +448,7 @@ export function checkNumber(
   numberText: string,
   editingId: string,
 ): NumberCheck {
+  if (genericBank(bank)) return { tone: '', message: '', duplicate: false, confirm: '' };
   const value = Number.parseInt(numberText.replace(/\D/g, ''), 10);
   const existing = cheques
     .filter((cheque) => cheque.id !== editingId && cheque.bank === bank)

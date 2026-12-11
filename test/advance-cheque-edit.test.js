@@ -160,7 +160,7 @@ test('"De quem veio?": trocar só a empresa do adiantamento grava no servidor e 
 
 test('lançado como Cheque, mas era de terceiro: troca o tipo mesmo já usado em compra, e compensar não tira do banco', async () => {
   srv.reset(baseData());
-  const { advance } = await create('F1', [{ b: 'cheque terceiros', n: '850230', v: 4625, cli: 'farpex' }, { b: 'cheque terceiros', n: '29', v: 2165, cli: 'farpex' }]);
+  const { advance } = await create('F1', [{ b: 'caixa', n: '850230', v: 4625, cli: 'farpex' }, { b: 'caixa', n: '29', v: 2165, cli: 'farpex' }]);
   const list = await viaSdk('erp/adiantamentos/F1');
   const index = list.findIndex((a) => a.cod === advance.cod);
   await db.ref('erp/adiantamentos/F1/' + index).update({ valor: 2790, valorOriginal: 6790, valorCompensado: 4000 });
@@ -170,6 +170,9 @@ test('lançado como Cheque, mas era de terceiro: troca o tipo mesmo já usado em
   const change = async (forma, rows) => mod.changeAdvance(identity, { action: 'cheques', operationId: randomUUID(), fornCod: 'F1', adtCod: advance.cod, expected: await advanceOf('F1', advance.cod), cheques: rows, forma }, { db });
   const rows = await rowsOf(before);
   await assert.rejects(change('Dinheiro', rows), { code: 'INVALID_PAYMENT_METHOD' });
+  const renamed = rows.map((row) => ({ ...row, b: 'cheque terceiros' }));
+  await assert.rejects(change('Cheque', renamed), (error) => error.code === 'THIRD_PARTY_BANK_ON_COMPANY_CHEQUE' && /nº 850230/.test(error.message) && /Troque o tipo/.test(error.message));
+  assert.deepEqual((await chequesOf(await advanceOf('F1', advance.cod))).map((c) => [c.b, c.tipoCheque]), [['caixa', 'Cheque'], ['caixa', 'Cheque']], 'trocar só o banco é recusado e nada muda');
   await change('Cheque de Terceiro', rows);
   const stored = await advanceOf('F1', advance.cod);
   assert.equal(stored.forma, 'Cheque de Terceiro');
@@ -245,4 +248,21 @@ test('trocar para Cheque de terceiro com um cheque sem emitente: a tela diz qual
   assert.doesNotMatch(core, /Confira a linha '\+\(ruim\+1\)/);
   assert.match(core, /const falhas=_adtChequeFalhas\(rows,terceiro\);/);
   assert.match(core, /primeiro\?\.scrollIntoView\(\{block:'center'\}\);/);
+});
+
+test('cheque da empresa num banco de terceiro: a tela pede para trocar o tipo antes de mandar ao servidor', async () => {
+  const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
+  const { runInNewContext } = await import('node:vm');
+  const start = core.indexOf('function _adtBancoDeTerceiro(');
+  const end = core.indexOf('function _adtChequeFalhas(', start);
+  const ctx = {};
+  runInNewContext(core.slice(start, end) + '\nthis.aviso=_adtAvisoBancoDeTerceiro;this.terceiro=_adtBancoDeTerceiro;', ctx);
+  assert.deepEqual(['cheque terceiros', 'terceiros', 'Cheque de Terceiro', 'TERCEIRO', 'caixa', 'SICREDI MABOR', ''].map((b) => ctx.terceiro(b)), [true, true, true, true, false, false, false]);
+  assert.equal(ctx.aviso([{ b: 'caixa', n: '4029' }, { b: 'SICREDI MABOR', n: '12' }]), '');
+  assert.equal(
+    ctx.aviso([{ b: 'caixa', n: '4029' }, { b: 'cheque terceiros', n: '850230' }]),
+    'O cheque nº 850230 está no banco "cheque terceiros", que é de cheque de terceiro, mas o tipo está como cheque da empresa. Troque o tipo para "Cheque de terceiro" e salve de novo.',
+  );
+  assert.match(core, /const avisoTerceiro=!terceiro&&formaEl&&!formaEl\.disabled\?_adtAvisoBancoDeTerceiro\(rows\):'';/);
+  assert.match(core, /if\(forma==='Cheque'&&_adtAvisoBancoDeTerceiro\(_chqLista\)\)\{showToast\(/);
 });
