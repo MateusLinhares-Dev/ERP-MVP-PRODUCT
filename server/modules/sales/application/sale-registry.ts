@@ -12,6 +12,7 @@ import { applyCredits, listOf, restoreCredits } from '../domain/sale-credits.js'
 import { orderInput, validId } from '../domain/sale-input.js';
 import {
   buildCommit,
+  matchMaterials,
   methodNeedsBank,
   orderFromSale,
   receivedOn,
@@ -141,6 +142,23 @@ function requireSaleId(value: unknown): string {
   return id;
 }
 
+const names = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : [])
+    .map(text)
+    .filter(Boolean);
+
+async function materialCatalog(db: Database): Promise<string[]> {
+  const [materials, stock, deleted] = await Promise.all([
+    read(db, 'erp/metais'),
+    read(db, 'erp/estoque'),
+    read(db, 'erp/estoqueDeleted'),
+  ]);
+  const gone = new Set(names(deleted).map(nameKey));
+  return [...names(materials), ...Object.keys(isRaw(stock) ? stock : {})].filter(
+    (name) => name.trim() && !gone.has(nameKey(name)),
+  );
+}
+
 async function existingSale(db: Database, id: string): Promise<Raw> {
   const sale = await read(db, 'erp/vendas/' + id);
   if (!isRaw(sale)) fail(404, 'SALE_NOT_FOUND', 'Venda não encontrada. Atualize a tela.');
@@ -214,6 +232,10 @@ async function saveSale(context: Context, body: Raw) {
       if ((linked && linked !== input.saleId) || (ticket.vendaArquivada === true && !before.includes(key)))
         fail(409, 'WEIGHING_USED', `A pesagem ${text(ticket.ticket) || key} já foi usada em outra venda.`);
     }
+    const saved = previous ? listOf(previous.itens).map((item) => text(item.mat) || text(item.matBase)) : [];
+    const matched = matchMaterials(order, await materialCatalog(db), saved);
+    if (matched.error) fail(422, 'MATERIAL_NOT_FOUND', matched.error);
+    order = matched.order;
     const credits = clientCredits(data, input.client);
     const message = validateOrder(order, credits);
     if (message) fail(422, 'SALE_INVALID', message);

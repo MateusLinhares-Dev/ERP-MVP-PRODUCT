@@ -4,6 +4,7 @@ import {
   addWeighing,
   balanceInstallments,
   blankOrder,
+  matchMaterials,
   orderFromSale,
   priceItems,
   stockIssues,
@@ -159,6 +160,19 @@ export function SalesWorkspace({ data, port, controller }: SalesWorkspaceProps) 
       port.notify(message, 'error');
       return;
     }
+    const stored = order.saleId
+      ? dataRef.current.sales.find((sale) => String(sale.id ?? '') === order.saleId)
+      : undefined;
+    const saved = (Array.isArray(stored?.itens) ? stored.itens : []).map((item: unknown) =>
+      item && typeof item === 'object' ? String((item as Record<string, unknown>).mat ?? '') : '',
+    );
+    const matched = matchMaterials(order, port.materials, saved);
+    if (matched.error) {
+      setError(matched.error);
+      port.notify(matched.error, 'error');
+      return;
+    }
+    const ready = matched.order;
     const number = order.number.trim().toLocaleUpperCase('pt-BR');
     const repeated = number
       ? dataRef.current.sales.find(
@@ -176,7 +190,7 @@ export function SalesWorkspace({ data, port, controller }: SalesWorkspaceProps) 
       )
     )
       return;
-    const issues = stockIssues(order, (material) => port.stockOf(material, order.saleId));
+    const issues = stockIssues(ready, (material) => port.stockOf(material, order.saleId));
     if (
       issues.length &&
       !port.confirm(
@@ -188,12 +202,9 @@ export function SalesWorkspace({ data, port, controller }: SalesWorkspaceProps) 
       return;
     setSaving(true);
     try {
-      const previous = order.saleId
-        ? dataRef.current.sales.find((sale) => String(sale.id ?? '') === order.saleId)
-        : undefined;
       const reply = await port.save(
-        order,
-        previous?.atualizadoEm != null ? Number(previous.atualizadoEm) : undefined,
+        ready,
+        stored?.atualizadoEm != null ? Number(stored.atualizadoEm) : undefined,
       );
       dirty.current = false;
       setOrder(null);

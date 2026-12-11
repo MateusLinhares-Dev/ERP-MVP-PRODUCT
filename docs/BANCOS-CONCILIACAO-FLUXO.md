@@ -222,6 +222,35 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Venda com material fora do cadastro criava material novo com estoque negativo (11/12/2026, v319)
+
+A Elaine lançou a V0042 (CRONIMET, 14.740 kg a R$ 2,50) com o material digitado "inox". Não existe material "inox" no cadastro, só INOX 201, INOX 304, CAVACO INOX 304 etc. A venda foi gravada assim, e a recuperação de materiais com movimento (`_recuperarMateriaisComMovimento`) cadastrou "inox" como material novo. O Estoque passou a mostrar a linha "inox" com −14.740 kg (NEGATIVO), e nenhum dos inox de verdade teve a baixa. O aviso de estoque insuficiente também não apareceu: `_vendaEstoqueDisponivel` devolve "sem informação" para material que não existe, e a tela só avisa quando sabe o disponível. É o mesmo caminho da "latinha" de 23/11 (v266), que só tratou maiúsculas e minúsculas de um nome que já existia.
+
+Agora, ao salvar a venda (tela e servidor, `matchMaterials` em `sale-order.ts`):
+
+- material igual a um do cadastro, mudando só maiúsculas, acentos ou espaços, é gravado com o nome do cadastro ("inox 304" vira "INOX 304");
+- material que não está no cadastro é recusado: 'O material "inox" da linha 1 não está no cadastro. Escolha um material da lista ou cadastre-o antes em Estoque → Novo material.';
+- item que já estava salvo na venda continua aceito, para não travar a edição de venda antiga com nome de material renomeado (V0016 com LATINHA);
+- o cadastro é `erp/metais` mais as chaves de `erp/estoque`, menos os excluídos (`erp/estoqueDeleted`). É o mesmo cadastro que a tela usa e a mesma regra do Lançamento rápido.
+
+Para acertar a V0042: abrir a venda, trocar o material da linha para o inox certo e salvar. Depois disso a linha "inox" do Estoque fica sem movimento e pode ser excluída. Enquanto ela estiver no cadastro, a venda aceita "inox".
+
+Testes:
+
+- `test/sales-web.test.js` (regra);
+- `test/sale-registry.test.js` (servidor: recusa, grafia do cadastro, excluído, item antigo);
+- teste de tela com a cópia da produção: "inox" é recusado sem chamar o servidor; "inox 304" é gravado como "INOX 304" e nenhum material novo é criado.
+
+Visto e não mudado nesta varredura (cópia de 11/12, 15:12):
+
+- **V0044 e V0045 (CRONIMET)** ficaram com data da venda 11/12, mas os recebimentos são de 23/11 a 01/12. Na ficha, entre 25/11 e 11/12, a CRONIMET aparece como "você deve" (até R$ 138.542,00); o saldo final (R$ 77.342,00) está certo. Nas outras três vendas lançadas na mesma hora a Elaine trocou a data. É jeito de usar: abrir a venda, mudar a Data para o dia da entrega e salvar. São as únicas vendas com recebimento antes da data da venda.
+- **V0031** foi reaberta e paga às 13:06–13:10, antes de a v317 entrar no ar (13:42). As 5 parcelas continuam com 11/12 e sem entrada no banco. Repetir "↩ Reabrir" e "✔ Pago" com a v317.
+- **LATASA NF 7358** (R$ 249.000,00 e complementar R$ 31.492,83): baixadas às 12:57, antes da v317, sem forma e sem conta. Ficaram com 11/12 e sem entrada no banco. Para acertar: "↩ Reabrir", ✏️ editar, colocar na parcela a Data em que o dinheiro entrou, Forma PIX e a Conta (as outras vendas da LATASA entraram no itau manuela), salvar e "✔ Pago". Simulado com a cópia: a conta fica recebida na data da parcela e a entrada vai para o banco escolhido.
+- As vendas da CRONIMET pagas depois da v317 (V0042 a V0046) entraram no banco com a data de cada parcela.
+- A Thais lançou a mesma compra do VICTOR duas vezes (T3472 e T3478) e excluiu a primeira. A T3444 (ADRIANA) teve o uso do adiantamento desfeito e refeito com o total novo, e o adiantamento fechou certo.
+- As contas de ajuste de compra (`CP-AJUSTE-…`) gravam datas em AAAA-MM-DD, e as outras contas da compra em DD/MM/AAAA. Contas a Pagar, Fluxo de caixa e a ficha do fornecedor leem os dois formatos.
+- Notinhas (332), fichas de fornecedor (257), fichas de cliente (36), extrato x contas a pagar e a receber e as 45 abas sem diferença ou erro.
+
 ## Data de cheque com ano digitado errado era aceita (11/12/2026, v318)
 
 O cheque nº 850220 (R$ 4.000, "farpex → CICLO", adiantamento ADTMWKNSY9S7B746EA9 de 17/11) ficou com "bom para" 06/09/0202. Em Cheques a compensar ele aparece como vencido há quase dois mil anos. É o único caso no sistema inteiro. Todos os outros cheques desse adiantamento vencem em setembro de 2026, então o certo deve ser 06/09/2026.
