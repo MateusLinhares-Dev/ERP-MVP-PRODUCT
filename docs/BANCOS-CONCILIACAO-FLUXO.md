@@ -222,6 +222,35 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Painel dizia que todos os fornecedores estavam sem entrega; ficha contava pagamento de outro cadastro com o mesmo nome (11/12/2026, v316)
+
+Varredura com a cópia da produção de 11/12, só leitura, rodando as telas de verdade no simulador. Bateram com os dados:
+
+- compra x contas a pagar x adiantamentos x extrato;
+- cheques x adiantamentos;
+- vendas x contas a receber;
+- as 320 notinhas (total, pago, saldo a pagar e saldo devedor do fornecedor);
+- o estoque (entradas e saídas iguais às compras e vendas);
+- 256 das 257 fichas de fornecedor.
+
+As 45 abas abriram sem erro de JavaScript e sem "NaN" ou "undefined". A única compra com status errado é a T2858, um dos seis casos da v314; ela se corrige no próximo pagamento.
+
+**Painel.** O aviso "fornecedor(es) sem entrega há mais de 30 dias" mostrava 257, que é o total de fornecedores ativos. `calcFornInativos` lia a data da compra como DD/MM/AAAA, mas as compras feitas pelo servidor gravam AAAA-MM-DD. Sem conseguir ler nenhuma data, contava todo fornecedor como "sem entrega registrada". Agora lê os dois formatos (`_fmtDataBR`). Com a cópia de 11/12 o aviso cai para 123, todos fornecedores cadastrados que não entregaram nada desde o início do sistema. Nenhum aparece como "mais de 30 dias", porque o sistema tem 32 dias de uso e as compras começaram depois.
+
+**Ficha do fornecedor.** Existem dois cadastros ativos "MAICON DO CARMO": F696, sem CPF, e F697, com CPF, ambos criados em 01/12. A ficha da F697 mostrava "Fornecedor deve R$ 1.140,30" sem ter compra nem adiantamento. Causa: os pagamentos de Contas a Pagar entravam na ficha quando a compra era do mesmo código **ou do mesmo nome**. O pagamento da T2035, que é da F696, aparecia também na F697. Agora vale a mesma regra das compras (`_ticketDoForn`): com código na compra, só o código decide; o nome, incluindo os nomes anteriores, só vale para compra antiga sem código. É o único caso hoje, porque nos outros nomes repetidos um dos cadastros está excluído. Os seis códigos repetidos com a mesma pessoa (F001, F010, F017, F024, F043 e F253) não são afetados, porque o código é o mesmo.
+
+Para o escritório: o cadastro certo da MAICON é um só. O ideal é pôr o CPF na F696, que tem a compra, e excluir a F697, que não tem nenhum movimento.
+
+Visto e não mudado:
+
+- A Thais costuma lançar a compra sem marcar o adiantamento e usar depois. Em 36 dos 106 "Adiantamento usado após o fechamento", o adiantamento já existia na hora do lançamento. O formulário mostra todos os adiantamentos pendentes (conferido nos 26 fornecedores que têm algum), mas eles vêm desmarcados. É jeito de usar.
+- Na T3160, a redução de R$ 160,70 voltou sozinha para o adiantamento. A Thais tirou e recolocou os adiantamentos e desfez a compensação para subir R$ 21,50. O sistema aceitaria só a diferença.
+- Os dois adiantamentos de R$ 70.000 do MOACIR (10/12, conta "terceiros") foram dois formulários separados, com 46 segundos de diferença. Repetem o PIX dividido de 25/11.
+- `CP-AJUSTE` grava vencimento AAAA-MM-DD. A tela de Contas a Pagar lê os dois formatos.
+- O histórico (`erp/historico`) de quem não tem a aba Compras não é gravado. A sincronização filtra pela permissão, sem aviso nenhum.
+
+Testes: `test/legacy-dashboard-and-ledger-supplier-match.test.js`.
+
 ## Cheques de terceiro num cartão só; cheque da empresa em banco de terceiro é recusado (11/12/2026, v315)
 
 Queixa de 11/12: "não está certo ainda" e "cada vez que a Thais lança cheques de terceiros aparece um novo banco em cima". Leitura da produção, só leitura, cópia de 11/12:
