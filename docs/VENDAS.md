@@ -41,7 +41,7 @@ Tudo passa por `POST /api/finance/sales` (`server/modules/sales`), com permissã
 |---|---|
 | `save` | Recebe o **pedido** (cliente, itens, parcelas, abatimentos escolhidos, pesagens). O servidor relê do banco o que já foi recebido, os adiantamentos e cheques do cliente, as contas bancárias e as pesagens; valida com a mesma regra da tela (`server/modules/sales/domain`) e grava numa operação só: venda, contas a receber (novas, alteradas e removidas), adiantamentos/cheques usados, lançamentos de banco (`LB-VD-…`, ligados à conta a receber por `movBancoId`) e o vínculo com a pesagem. Número `V0001`… vem de `salesNumberSeq`. |
 | `delete` | Devolve adiantamentos e cheques, apaga as contas a receber e os lançamentos de banco que a venda criou e solta a pesagem. |
-| `mark-paid` / `reopen` | Baixa ou reabre as parcelas (não mexe em adiantamento/cheque). Reabrir desfaz o lançamento de banco ligado. |
+| `mark-paid` / `reopen` | Baixa ou reabre as parcelas (não mexe em adiantamento/cheque). A baixa usa a Data de cada parcela (hoje, se ainda não chegou) e lança a entrada na conta da parcela; reabrir desfaz o lançamento de banco ligado. |
 | `archive-weighing` | "✓ Já lançada": tira a pesagem da fila. |
 
 - **Trava:** cada operação segura a venda e o cliente (`erpSalesLocks`) por até 2 minutos; uma segunda tela recebe "Outra operação desta venda ou deste cliente está em andamento".

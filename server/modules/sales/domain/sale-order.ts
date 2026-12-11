@@ -538,6 +538,12 @@ export interface SaleCommit {
 
 export const methodNeedsBank = (method: string): boolean => Boolean(method) && !NO_BANK.has(method);
 
+export function receivedOn(parcelDate: unknown, today: string, fallback: string): string {
+  const date = toISODate(parcelDate);
+  if (!date) return fallback;
+  return date <= today ? date : today;
+}
+
 function saleStatus(order: SaleOrder, rows: readonly OrderInstallment[], usesPermuta: boolean): string {
   const open = rows.filter((row) => !row.received);
   if (!open.length) return usesPermuta ? 'Permuta' : 'Pago';
@@ -598,13 +604,14 @@ export function buildCommit(order: SaleOrder, context: CommitContext): SaleCommi
     });
 
   const rows = balance.balanceCents > 0 ? order.installments : [];
-  const receiptDate = previous ? today : order.date;
+  const fallbackReceipt = previous ? today : order.date;
   const bankMovements: SaleCommit['bankMovements'] = [];
   for (const row of rows) {
     const old = row.receivableId ? linked.find((item) => text(item.id) === row.receivableId) : undefined;
     const value = fromCents(toCents(numberOf(row.amount)));
     const bank = methodNeedsBank(row.method) ? row.bank : '';
     const receivableId = old ? text(old.id) : context.newId('CR');
+    const receiptDate = receivedOn(row.dueDate, today, fallbackReceipt);
     const record: Raw = {
       ...(old ?? {}),
       id: receivableId,

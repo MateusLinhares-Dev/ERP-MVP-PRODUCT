@@ -776,8 +776,9 @@ export function SaleOrderForm({
                 </span>
               </div>
               <small className="erp-sales-hint">
-                Marque "Recebido" no que já entrou (dinheiro, PIX no ato). Com conta escolhida, o valor entra
-                no saldo do banco. O resto fica em Contas a Receber.
+                Marque "Recebido" no que já entrou (dinheiro, PIX no ato). A Data da parcela vira a data do
+                recebimento. Com conta escolhida, o valor entra no saldo do banco. O resto fica em Contas a
+                Receber.
               </small>
             </>
           )}
