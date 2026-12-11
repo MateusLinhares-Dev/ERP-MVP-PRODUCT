@@ -1372,8 +1372,9 @@ function calcFornInativos(){
       return;
     }
     const datas = tickets.map(tk => {
-      const p = tk.data ? tk.data.split('/') : null;
-      return p && p.length===3 ? new Date(+p[2], +p[1]-1, +p[0]) : null;
+      const p = _fmtDataBR(tk && (tk.data||tk.dataCompra)).split('/');
+      const d = p.length===3 ? new Date(+p[2], +p[1]-1, +p[0]) : null;
+      return d && !isNaN(d.getTime()) ? d : null;
     }).filter(Boolean);
     if(datas.length === 0){ inativos.push({nome: f.nome, cod: f.cod, dias: 'sem entrega registrada'}); return; }
     const ultima = new Date(Math.max(...datas.map(d=>d.getTime())));
@@ -18642,8 +18643,7 @@ function initDespesas(){
           if(!c||!Array.isArray(c.pagamentos)||!c.pagamentos.length) return false;
           if(!c.ticket) return c.origem==='compra_antiga'&&c.fornCod===cod;
           var tkPg=_ffCompraPorTicket(cod,c.ticket);
-          return tkPg &&
-            (tkPg.fornecedorCod===cod || tkPg.fornecedor===forn.nome);
+          return !!tkPg && _ticketDoForn(tkPg,forn,forn.nome);
         }).forEach(function(c){
           c.pagamentos.forEach(function(p,pIdx){
             const valorCash=Number(p&&p.valor||0);
