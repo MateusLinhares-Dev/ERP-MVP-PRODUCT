@@ -78,6 +78,9 @@ test('baixa: banco ou cheques (cheque zera a conta bancária), confere a soma do
   const base = { date: '2026-11-13', bank: 'B1', method: 'PIX', notes: ' ok ', cheques: [] };
   assert.deepEqual(receiveRequest(base, open).payload, { action: 'receive', id: 'CR1', date: '2026-11-13', bank: 'B1', method: 'PIX', notes: 'ok', cheques: [] });
   assert.equal(receiveRequest({ ...base, date: '' }, open).message, 'Informe a data do recebimento.');
+  assert.equal(receiveRequest({ ...base, bank: '' }, open).message, 'Escolha a conta bancária do recebimento. Sem conta, só para dinheiro em caixa.');
+  assert.equal(receiveRequest({ ...base, bank: '', method: 'Dinheiro' }, open).ok, true);
+  assert.equal(receiveRequest({ ...base, bank: '', method: 'Permuta' }, open).ok, true);
   const cheques = [{ num: ' 850 ', banco: 'Itaú', valor: '200', bomPara: '' }, { num: '851', banco: '', valor: '100,5', bomPara: '2026-12-01' }];
   const payload = receiveRequest({ ...base, cheques }, open).payload;
   assert.equal(payload.bank, '');

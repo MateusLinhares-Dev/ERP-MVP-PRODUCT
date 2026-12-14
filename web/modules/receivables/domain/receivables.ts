@@ -174,6 +174,11 @@ export function chequeDifference(
 export function receiveRequest(form: ReceiveForm, row: ReceivableRow): FormResult {
   if (!form.date) return { ok: false, message: 'Informe a data do recebimento.' };
   const withCheques = form.cheques.length > 0;
+  if (!withCheques && !form.bank && form.method !== 'Dinheiro' && form.method !== 'Permuta')
+    return {
+      ok: false,
+      message: 'Escolha a conta bancária do recebimento. Sem conta, só para dinheiro em caixa.',
+    };
   for (const [index, cheque] of form.cheques.entries()) {
     const value = parseDecimal(cheque.valor);
     if (!cheque.num.trim() || value == null || value <= 0)

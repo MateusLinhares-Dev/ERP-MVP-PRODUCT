@@ -35,6 +35,7 @@ interface Context {
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const KEY_CHARS = /[.#$/[\]]/;
 const BARTER = 'Permuta';
+const CASH = 'Dinheiro';
 const text = (value: unknown, max = 200): string =>
   String(value ?? '')
     .trim()
@@ -161,7 +162,16 @@ async function receiveInto(context: Context, updates: Row, row: Row, body: Row, 
       next.movBancoId = movement.id;
       updates['erp/lancBanco/' + text(movement.id)] = movement;
     }
-  } else if (text(body.method, 40)) next.forma = text(body.method, 40);
+  } else {
+    const method = text(body.method, 40) || text(row.forma, 40).replace(/^[—-]$/, '');
+    if (method !== CASH)
+      fail(
+        422,
+        'BANK_REQUIRED',
+        'Escolha a conta bancária do recebimento. Sem conta, só para dinheiro em caixa.',
+      );
+    next.forma = method;
+  }
   next.recebidoPor = actor(context.identity);
   return { next, movement, chequeRows };
 }

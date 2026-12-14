@@ -222,6 +222,28 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Recebimento de venda só com forma e banco (14/12/2026, v323)
+
+**Defeito.** O "✔ Pago" da venda e o "Receber" de Contas a Receber davam baixa em parcela sem forma de pagamento ou sem banco. A conta ficava "Recebido" e entrava nas entradas do Fluxo de caixa, mas não ia para nenhum extrato. As LATASA NF 7358 (R$ 249.000,00 e R$ 31.492,83) estão assim desde 11/12: forma "—", banco "—". Por isso, em dezembro, o Fluxo tem R$ 500.761 de entradas a mais que os extratos (essas duas mais a V0031).
+
+A v317 tinha mantido "parcela sem conta continua sem entrada no banco" para não travar o ✔ Pago. Os dados mostram que essa porta deixa recebimento sem destino. Na cópia de 14/12, 21 contas a receber em aberto estão com forma "—" e sem banco, e 4 em boleto sem banco.
+
+**Agora:**
+
+- **"✔ Pago" da venda:** recusa a baixa se alguma parcela em aberto estiver sem forma, "A prazo", ou em PIX/TED/boleto/cartão sem um banco cadastrado. A mensagem diz qual parcela: "A parcela de R$ 381.343,75 (vencimento 20/11/2026) está sem forma de recebimento. Edite a venda e escolha a forma e o banco da parcela, ou dê baixa em Contas a Receber → Receber." Nada é gravado até todas as parcelas estarem certas.
+- **"Receber" de Contas a Receber:** sem conta bancária, só aceita Dinheiro (a opção "— Sem conta (dinheiro em caixa) —"). PIX, boleto ou forma vazia sem conta são recusados na tela e no servidor.
+- **Sem mudança:** dinheiro em espécie e permuta continuam sem banco; adiantamento e cheque do cliente continuam como antes.
+- O ✔ Pago passou a filtrar as contas pela venda também depois da consulta (`saleReceivables`), sem depender só do filtro do Firebase.
+
+**Para a Elaine:** venda com parcela sem forma, como as da TRANSFORMA, MAVERICK e recycan, recebe de dois jeitos:
+
+- em Contas a Receber → Receber, escolhendo a forma e a conta;
+- ou editando a venda, preenchendo a forma e o banco da parcela, e depois ✔ Pago.
+
+As LATASA 7358 continuam como estão até alguém fazer "↩ Reabrir", editar a parcela e dar "✔ Pago", como descrito na v317.
+
+Testes: `test/sale-registry.test.js` ("✔ Pago recusa parcela sem forma ..."), `test/receivable-registry.test.js` ("baixa sem conta bancária só em dinheiro ...") e `test/receivables-web.test.js`.
+
 ## Ficha do cliente: "Entrega de metal" só com material do cadastro; ano errado nas datas da ficha (14/12/2026, v322)
 
 Na ficha do cliente, a "Entrega de metal" com Material e Peso já desconta do estoque desde antes da v293, tanto na tela (`_estoqueMovimentos`) quanto no servidor (`stockMovements`, lista `deliveries`). A tela avisa "Lançamento salvo! Descontado do estoque." Dois defeitos ficavam nesse caminho:

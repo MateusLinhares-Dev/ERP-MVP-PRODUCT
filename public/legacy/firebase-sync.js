@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-14-1000-v322-ficha-do-cliente-so-com-material-do-cadastro';
+  const _APP_BUILD = '2026-12-14-1100-v323-recebimento-so-com-forma-e-banco';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
