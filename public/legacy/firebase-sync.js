@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-14-1330-v326-ano-atual-fluxo-fiscal';
+  const _APP_BUILD = '2026-12-14-1500-v327-notinha-adiantamento-uma-vez';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

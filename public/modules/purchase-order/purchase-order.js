@@ -2768,6 +2768,18 @@ function supplierUnappliedAdvance(ticket){
   },0);
   return Math.round(amount*100)/100;
 }
+function printOncePerAdvance(rows,pick){
+  const perAdvance=new Map();
+  let cents=0;
+  rows.forEach(function(row){
+    const value=Math.round(Number(pick(row)||0)*100);
+    const code=row.kind==='Adiantamento'?String(row.ref||'').trim():'';
+    if(!code){cents+=value;return;}
+    perAdvance.set(code,Math.max(perAdvance.get(code)||0,value));
+  });
+  perAdvance.forEach(function(value){cents+=value;});
+  return cents/100;
+}
 function printHtml(key,ticket){
   const info=companyInfo();
   const supplier=supplierInfo(ticket);
@@ -2826,14 +2838,14 @@ function printHtml(key,ticket){
   };
   const carriedRows=allAdvanceRows.filter(isCarried);
   const carried=carriedRows.reduce(function(sum,row){return sum+Math.round(Number(row.amount||0)*100);},0)/100;
-  const carriedBefore=carriedRows.reduce(function(sum,row){
+  const carriedBefore=printOncePerAdvance(carriedRows,function(row){
     const available=row.available!=null?Number(row.available):row.pendingCents!=null?Number(row.amount||0)+row.pendingCents/100:Number(row.amount||0);
-    return sum+Math.round(Math.max(Number(row.amount||0),available)*100);
-  },0)/100;
+    return Math.max(Number(row.amount||0),available);
+  });
   const carriedPartial=carriedBefore-carried>0.005;
   const advanceRows=allAdvanceRows.filter(function(row){return !isCarried(row);});
   const knownAdvances=advanceRows.filter(function(row){return row.original!=null&&row.kind!=='Outros abatimentos aplicados';});
-  const advanceOriginal=knownAdvances.reduce(function(sum,row){return sum+Math.round(Number(row.original||0)*100);},0)/100;
+  const advanceOriginal=printOncePerAdvance(knownAdvances,function(row){return Number(row.original||0);});
   const usedBefore=knownAdvances.length&&knownAdvances.every(function(row){return row.usedBeforeCents!=null;})
     ?knownAdvances.reduce(function(sum,row){return sum+row.usedBeforeCents;},0)/100:0;
   const originalLabel=knownAdvances.some(function(row){return row.kind==='Cheque';})
