@@ -255,7 +255,7 @@ test('"✔ Pago" baixa cada parcela com a data dela e lança no banco escolhido;
       installments: [
         { dueDate: '2026-11-02', amount: '1000', method: 'PIX', bank: 'B1' },
         { dueDate: '2026-11-30', amount: '1000', method: 'PIX', bank: 'B1' },
-        { dueDate: '2026-11-03', amount: '1000', method: 'Boleto' },
+        { dueDate: '2026-11-03', amount: '1000', method: 'Dinheiro' },
       ],
     }),
   });
@@ -273,12 +273,33 @@ test('"✔ Pago" baixa cada parcela com a data dela e lança no banco escolhido;
     [movement.bancoCod, movement.data, movement.valor, movement.tipo, movement.vendaId, movement.origem],
     ['B1', '02/11/2026', 1000, 'Entrada', id, 'venda'],
   );
-  assert.equal(byDue('03/11/2026').movBancoId, undefined, 'boleto sem conta não entra no banco');
+  assert.equal(byDue('03/11/2026').movBancoId, undefined, 'dinheiro em caixa não entra no banco');
   assert.equal(paid.bankMovements.length, 2);
   const reopened = await call({ action: 'reopen', saleId: id });
   assert.equal(reopened.bankUndone.length, 2);
   assert.deepEqual(reopened.manualBank, []);
   assert.equal(await read('erp/lancBanco/' + movement.id), null);
+});
+
+test('"✔ Pago" recusa parcela sem forma, a prazo ou sem banco; nada é gravado até a parcela dizer para onde foi o dinheiro', async () => {
+  const pay = () => call({ action: 'mark-paid', saleId: 'VD-OLD' });
+  const refused = await failure(pay());
+  assert.equal(refused?.code, 'RECEIPT_METHOD_REQUIRED');
+  assert.equal(refused.message, 'A parcela de R$ 300,00 (vencimento 01/10/2026) está sem forma de recebimento. Edite a venda e escolha a forma e o banco da parcela, ou dê baixa em Contas a Receber → Receber.');
+  await db.ref('erp/contasReceber/CRA').update({ forma: 'A prazo' });
+  assert.equal((await failure(pay()))?.code, 'RECEIPT_METHOD_REQUIRED');
+  await db.ref('erp/contasReceber/CRA').update({ forma: 'Boleto', banco: '—' });
+  assert.match((await failure(pay()))?.message ?? '', /em Boleto está sem banco/);
+  await db.ref('erp/contasReceber/CRA').update({ forma: 'PIX', banco: 'Banco que não existe' });
+  assert.match((await failure(pay()))?.message ?? '', /em PIX está sem banco/);
+  assert.equal((await read('erp/contasReceber/CRA')).status, 'Pendente');
+  assert.equal((await read('erp/vendas/VD-OLD')).status, 'Pendente');
+  await db.ref('erp/contasReceber/CRA').update({ forma: 'Dinheiro', banco: '—' });
+  const cash = await pay();
+  assert.deepEqual([cash.sale.status, cash.bankMovements.length], ['Pago', 0]);
+  await call({ action: 'reopen', saleId: 'VD-OLD' });
+  await db.ref('erp/contasReceber/CRA').update({ forma: 'Permuta' });
+  assert.equal((await pay()).sale.status, 'Pago');
 });
 
 test('reabrir: só avisa "continua lançado no banco" quando existe a entrada antiga sem vínculo no extrato', async () => {

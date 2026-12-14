@@ -3,6 +3,7 @@ import type { Database } from 'firebase-admin/database';
 import { actorKey, type Identity } from '../../../shared/auth/identity.js';
 import { businessTodayISO } from '../../../shared/domain/business-date.js';
 import { toBRDate, toISODate } from '../../../shared/domain/dates.js';
+import { formatAmount } from '../../../shared/domain/money.js';
 import { nameKey } from '../../../shared/domain/person.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { customerLockPath, withLocks as lockAll } from '../../../shared/firebase/locks.js';
@@ -56,7 +57,9 @@ function keyed(value: unknown): Raw[] {
 async function saleReceivables(db: Database, sale: Raw): Promise<Raw[]> {
   const id = text(sale.id);
   const linked = id
-    ? keyed((await db.ref('erp/contasReceber').orderByChild('vendaId').equalTo(id).get()).val())
+    ? keyed((await db.ref('erp/contasReceber').orderByChild('vendaId').equalTo(id).get()).val()).filter(
+        (row) => text(row.vendaId) === id,
+      )
     : [];
   if (linked.length) return linked;
   const client = text(sale.cliente);
@@ -91,6 +94,17 @@ function receiptBank(banks: readonly BankOption[], row: Raw): string {
   if (code && banks.some((bank) => bank.cod === code)) return code;
   const name = nameKey(text(row.banco).replace(/^[—-]$/, ''));
   return name ? (banks.find((bank) => nameKey(bank.banco) === name)?.cod ?? '') : '';
+}
+
+function receiptGap(banks: readonly BankOption[], row: Raw): string {
+  const method = text(row.forma).replace(/^[—-]$/, '');
+  const parcel = `A parcela de R$ ${formatAmount(row.valor)} (vencimento ${toBRDate(row.venc) || '—'})`;
+  const where =
+    'Edite a venda e escolha a forma e o banco da parcela, ou dê baixa em Contas a Receber → Receber.';
+  if (!method || method === 'A prazo') return `${parcel} está sem forma de recebimento. ${where}`;
+  if (methodNeedsBank(method) && !receiptBank(banks, row))
+    return `${parcel} em ${method} está sem banco. ${where}`;
+  return '';
 }
 
 const withLocks = <T>(context: Context, paths: string[], work: () => Promise<T>): Promise<T> =>
@@ -428,6 +442,12 @@ async function settleSale(context: Context, body: Raw, paid: boolean) {
       : [null, ''];
     const banks = bankOptions(banksRaw);
     const cutoff = text(cutoffRaw);
+    if (paid)
+      for (const row of receivables) {
+        if (CREDIT_FORMS.has(text(row.forma)) || text(row.status) === RECEIVED) continue;
+        const gap = receiptGap(banks, row);
+        if (gap) fail(422, 'RECEIPT_METHOD_REQUIRED', gap);
+      }
     const updates: Raw = { 'erp/_ts': now() };
     const changed: Raw[] = [];
     const undone: string[] = [];

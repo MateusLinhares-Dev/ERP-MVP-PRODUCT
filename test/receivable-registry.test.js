@@ -96,6 +96,17 @@ test('dar baixa pelo banco e estornar: o lançamento do banco é criado e depois
   assert.equal((await read('erp/lancBancoDeletedV2'))[movementId], true);
 });
 
+test('baixa sem conta bancária só em dinheiro; PIX, boleto ou forma vazia sem conta são recusados', async () => {
+  for (const method of ['PIX', 'Boleto', '']) {
+    const refused = await failure(call({ action: 'receive', id: 'CR1', date: '2026-11-12', bank: '', method }));
+    assert.equal(refused?.code, 'BANK_REQUIRED', method);
+    assert.equal(refused.message, 'Escolha a conta bancária do recebimento. Sem conta, só para dinheiro em caixa.');
+  }
+  assert.equal((await read('erp/contasReceber/CR1')).status, 'Pendente');
+  const cash = await call({ action: 'receive', id: 'CR1', date: '2026-11-12', method: 'Dinheiro' });
+  assert.deepEqual([cash.receivable.status, cash.receivable.forma, cash.receivable.movBancoId, cash.bankMovements.length], ['Recebido', 'Dinheiro', undefined, 0]);
+});
+
 test('baixa em cheques: cheques vão para o cliente; estorno tira os pendentes e bloqueia se algum já foi compensado', async () => {
   await call({ action: 'receive', id: 'CR1', date: '2026-11-12', cheques: [{ num: '100', banco: 'BB', valor: 200, bomPara: '2026-12-10' }, { num: '101', banco: 'BB', valor: 100 }] });
   const row = await read('erp/contasReceber/CR1');
