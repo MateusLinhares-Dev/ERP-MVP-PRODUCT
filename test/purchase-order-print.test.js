@@ -393,3 +393,39 @@ test('notinha T3062: adiantamentos desvinculados e abatidos depois em Contas a P
   const noAccess=summaryRows(makePrint(ticket,[],{}).html);
   assert.ok(!noAccess.some(([label])=>/Saldo devedor do fornecedor/.test(label)),'sem a lista de adiantamentos não dá para afirmar o saldo do fornecedor');
 });
+
+test('notinha T2781: adiantamento dividido entre a conta da compra e a conta de ajuste entra uma vez só no valor total',()=>{
+  const ticket={...base,ticket:'T2781',dataCompra:'2026-12-07',totalProdutos:100000,totalGeral:100000,adiantamento:0,saldoPagar:20000,status:'Parcial'};
+  const payables=[
+    {id:'CPPO_T2781',ticket:'T2781',fornCod:'F1',status:'Pago',valor:60000,adtCompensado:60000,
+      pagamentos:[{data:'14/12/2026',valor:0,adt:60000,adtUsos:[{cod:'A50',valor:50000},{cod:'A15',valor:9852.06,parcial:'P1'},{cod:'A10',valor:147.94}]}]},
+    {id:'CP-AJUSTE-T2781-1',ticket:'T2781',fornCod:'F1',status:'Pendente',valor:20000,adtCompensado:20000,
+      pagamentos:[{data:'14/12/2026',valor:0,adt:20000,adtUsos:[{cod:'A15',valor:5147.94},{cod:'A10',valor:9852.06},{cod:'A5',valor:5000}]}]}];
+  const advances={F1:[
+    {cod:'A50',data:'07/12/2026',forma:'PIX',valor:50000,valorOriginal:50000,valorCompensado:50000,status:'Quitado',ticket:'T2781'},
+    {cod:'A15',data:'11/12/2026',forma:'PIX',valor:5147.94,valorOriginal:15000,valorCompensado:15000,status:'Quitado',ticket:'T2781'},
+    {cod:'A10',data:'11/12/2026',forma:'PIX',valor:10000,valorOriginal:10000,valorCompensado:10000,status:'Quitado',ticket:'T2781'},
+    {cod:'A5',data:'14/12/2026',forma:'PIX',valor:5000,valorOriginal:5000,valorCompensado:5000,status:'Quitado',ticket:'T2781'}]};
+  const {html}=makePrint(ticket,payables,advances);
+  const rows=summaryRows(html);
+  assert.deepEqual(rows.find(([label])=>/Valor total dos adiantamentos/.test(label)),['Valor total dos adiantamentos usados','R$ 80.000,00']);
+  assert.deepEqual(rows.find(([label])=>/Total pago/.test(label)),['Total pago / abatido','R$ 80.000,00']);
+  assert.deepEqual(rows.find(([label])=>label==='Saldo a pagar'),['Saldo a pagar','R$ 20.000,00']);
+  const detail=appliedAdvanceRows(html).filter(row=>row[0]==='11/12/2026');
+  assert.equal(detail.length,4,'cada uso continua numa linha da tabela');
+  assert.match(html,/Total de adiantamentos abatidos \(depois do fechamento\)<\/th><td class="numeric">R\$ 80\.000,00/);
+});
+
+test('notinha: saldo devedor anterior dividido entre duas contas da mesma compra aparece uma vez só',()=>{
+  const previous={ticket:'T100',fornecedorCod:'F1',dataCompra:'2026-12-01',totalGeral:40000,adiantamento:0,saldoPagar:0};
+  const ticket={...base,ticket:'T200',dataCompra:'2026-12-05',totalProdutos:50000,totalGeral:50000,adiantamento:0,saldoPagar:0,status:'Pago'};
+  const payables=[
+    {id:'CPPO_T100',ticket:'T100',fornCod:'F1',status:'Pago',valor:0,pagamentos:[{data:'02/12/2026',valor:0,adt:40000,adtUsos:[{cod:'OLD',valor:40000,parcial:'S1'}]}]},
+    {id:'CPPO_T200',ticket:'T200',fornCod:'F1',status:'Pago',valor:30000,pagamentos:[{data:'14/12/2026',valor:0,adt:30000,adtUsos:[{cod:'OLD',valor:30000}]}]},
+    {id:'CP-AJUSTE-T200-1',ticket:'T200',fornCod:'F1',status:'Pago',valor:20000,pagamentos:[{data:'14/12/2026',valor:0,adt:20000,adtUsos:[{cod:'OLD',valor:20000}]}]}];
+  const advances={F1:[
+    {cod:'OLD',data:'01/12/2026',forma:'PIX',valor:30000,valorOriginal:100000,valorCompensado:90000,status:'Pendente',ticket:''},
+    {cod:'S1',data:'02/12/2026',forma:'PIX',valor:40000,status:'Quitado',ticket:'T100',origem:'compensacao_cp',adiantamentoOrigem:'OLD'}]};
+  const rows=summaryRows(makePrint(ticket,payables,advances,{}, {T100:previous}).html);
+  assert.deepEqual(rows.slice(1,3),[['Saldo devedor anterior','R$ 60.000,00'],['Saldo devedor anterior descontado nesta compra','R$ 50.000,00']]);
+});

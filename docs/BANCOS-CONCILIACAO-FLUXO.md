@@ -222,6 +222,32 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Notinha somava duas vezes o adiantamento usado em mais de uma conta da compra (14/12/2026, v327)
+
+**Defeito.** No resumo "Situação financeira do pedido", a linha "Valor total do(s) adiantamento(s)" soma o valor total de cada adiantamento usado. Cada uso vira uma linha. Quando o mesmo adiantamento é usado em duas contas da mesma compra (conta da compra e conta de ajuste, ou duas parcelas), ou em dois pagamentos da mesma conta, o valor total entrava uma vez por uso. A linha "Saldo devedor anterior" tinha o mesmo erro.
+
+O defeito só aparecia nessas duas linhas; "Total pago / abatido" e "Saldo a pagar" estavam certos.
+
+**Notinhas da produção afetadas** (cópia de 14/12, 13h30, todas as 347 geradas com e sem a correção):
+
+| Compra | Linha | Antes | Agora |
+| --- | --- | --- | --- |
+| T2781 (GAUCHO) | Adiantamentos novos | R$ 747.495,70 | R$ 732.495,70 |
+| T2441 | Adiantamentos novos | R$ 244.456,80 | R$ 142.334,90 |
+| T2881 | Adiantamentos novos | R$ 257.386,00 | R$ 178.693,00 |
+| T507 | Adiantamentos novos | R$ 339.524,00 | R$ 322.051,00 |
+| T1678 | Adiantamentos novos | R$ 99.831,75 | R$ 89.831,75 |
+| T243 | Saldo devedor anterior / adiantamentos novos | R$ 199.093,31 / R$ 418.805,00 | só "descontado" R$ 90.039,31 / R$ 358.205,00 |
+| T1511 | Saldo devedor anterior | R$ 28.970,68 | só "descontado" R$ 14.485,34 |
+
+Em cada uma, a diferença é exatamente o valor de um adiantamento contado a mais. Na T243 e na T1511, a sobra anterior foi usada inteira; por isso a notinha agora mostra só a linha "Saldo devedor anterior descontado".
+
+**Agora:** `printOncePerAdvance()` soma o valor de cada adiantamento uma vez, pelo código. A tabela de detalhe continua com uma linha por uso, cada uma com o valor total daquele adiantamento.
+
+**Conferido:** nas 347 notinhas, total menos pago é igual ao saldo a pagar, e o saldo é igual ao da compra.
+
+**Teste:** `test/purchase-order-print.test.js` (dois casos novos).
+
 ## Fluxo de Caixa e Fiscal abriam no ano de 2026 mesmo em 2027 (14/12/2026, v326)
 
 **Defeito.** O campo "Ano" da Fluxo de Caixa vinha com `value="2026"` escrito no HTML. Com isso, `renderFluxo()` nunca trocava pelo ano atual, porque o campo nunca estava vazio. No Fiscal, `_popularAnosFiscais()` mantinha o ano que já estava no seletor, e o HTML marcava 2026 como escolhido. O seletor do mês fiscal já ia para o ano atual; os outros três não: Resumo anual (`fiscal-sel-ano-anual`), Impostos (`fiscal-imp-ano`) e Apuração (`apur-ano`). A partir de 1º/01/2027, essas telas abririam em 2026, e quem não reparasse veria os números do ano anterior.
