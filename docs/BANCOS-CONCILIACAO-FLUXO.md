@@ -222,6 +222,26 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Ficha do cliente: "Entrega de metal" só com material do cadastro; ano errado nas datas da ficha (14/12/2026, v322)
+
+Na ficha do cliente, a "Entrega de metal" com Material e Peso já desconta do estoque desde antes da v293, tanto na tela (`_estoqueMovimentos`) quanto no servidor (`stockMovements`, lista `deliveries`). A tela avisa "Lançamento salvo! Descontado do estoque." Dois defeitos ficavam nesse caminho:
+
+- **Material digitado à mão.** O campo Material aceitava qualquer texto. Um "inox" ou "estampa" virava material novo no Estoque, com saldo negativo. É o mesmo defeito que a v319 fechou em Vendas (V0042). Agora o servidor só aceita material do cadastro (`erp/metais` e `erp/estoque`, sem os excluídos) e grava a grafia do cadastro ("estamparia" vira "ESTAMPARIA", também no histórico padrão "Entrega de metal - ..."). Lançamento antigo com material que saiu do cadastro continua podendo ser editado.
+- **Peso sem material.** Entrega com peso e sem material era gravada e não saía do estoque, sem aviso. Agora é recusada com "Informe o material da entrega. Sem o material, o peso não sai do estoque." Entrega sem peso e sem material (como o "SALDO ANTERIOR DO SISTEMA" da BENDINI) continua aceita.
+
+A conferência de ano da v320 não cobria a ficha do cliente. Agora a data do lançamento, do adiantamento, do cheque (data e "bom para") e do saldo inicial da ficha recusam ano fora de 2000–2099, com a mesma mensagem.
+
+A lista de materiais do cadastro ficou num lugar só (`server/modules/inventory/domain/material-catalog.ts` e `application/material-catalog.ts`), usada por Vendas e pela ficha.
+
+Testes: `test/client-credits.test.js` ("entrega de metal só com material do cadastro ..." e "ano digitado errado ...").
+
+**Pedido da Elaine (14/12): lançar a venda direto na ficha e ver no total do mês.** Visto e não mudado:
+
+- Desconto do estoque pela ficha já existe; basta preencher Material e Peso. Na produção, a única tentativa com material foi a da FUNDIPECAS em 02/12: ESTAMPARIA, 3.294,9 kg, lançada às 15:24. Às 15:26 ela foi excluída e a mesma carga virou a V0028 em Vendas.
+- Fazer a entrega da ficha entrar em "Vendas (mês)" é regra nova, não defeito.
+- A ficha já mostra toda venda do cliente como "Entrega". A mesma carga lançada na ficha e em Vendas aparece duas vezes na ficha e sai duas vezes do estoque. Isso já aconteceu em 23/11 por outro caminho (ver Estoque e permissões, 30/11).
+- A entrega da ficha não cria conta a receber, não entra no Fluxo de caixa, não tem número de pedido e não lança recebimento no banco.
+
 ## Aviso falso de "lançado no banco" ao reabrir venda; totais do Painel e da Compra de Sucata (11/12/2026, v321)
 
 **Compra de Sucata, cartões "Tickets (mês)" e "Total comprado (mês)".** Os dois somavam todas as compras desde o início do sistema. Em novembro isso não aparecia, porque o sistema começou em 17/11. Em dezembro, a tela mostrava 334 compras e R$ 20.620.445,20, e o Painel, 164 e R$ 9.004.955,73 para "Compras (mês)". Os dois cartões agora contam só as compras do mês corrente, com a data da compra nos dois formatos (DD/MM/AAAA e AAAA-MM-DD). "Total adiantado" e "Saldo a pagar" continuam com todas as compras, porque saldo em aberto não depende do mês. Conferido no navegador com a cópia: Painel e Compra de Sucata mostram 164 e R$ 9.004.955,73.

@@ -2,6 +2,7 @@ import { parseDecimal, toFieldText } from '../../../shared/domain/decimal.js';
 import { isISODate, toBRDate, toISODate, wrongYear } from '../../../shared/domain/dates.js';
 import { formatAmount, fromCents, toCents } from '../../../shared/domain/money.js';
 import { nameKey } from '../../../shared/domain/fold.js';
+import { materialIndex } from '../../inventory/domain/material-catalog.js';
 import { MAX_INSTALLMENTS, parseCondition, planSize, splitPlan } from './installments.js';
 import { RECEIVED, amount, isRaw, planCredits, receivablesOf, text, weighingItems } from './sales.js';
 import type { ClientCredit, CreditUse, Raw, SalesData } from './sales.js';
@@ -470,11 +471,7 @@ export function matchMaterials(
   catalog: readonly unknown[],
   saved: readonly unknown[] = [],
 ): { order: SaleOrder; error: string } {
-  const known = new Map<string, string>();
-  for (const name of catalog) {
-    const clean = text(name).replace(/\s+/g, ' ');
-    if (clean && !known.has(nameKey(clean))) known.set(nameKey(clean), clean);
-  }
+  const known = materialIndex(catalog);
   if (!known.size) return { order, error: '' };
   const kept = new Set(saved.map(nameKey).filter(Boolean));
   let error = '';
