@@ -5914,7 +5914,7 @@ function verValesFunc(mat){
       vales.map((v,i)=>{
         const gi=VALES_DB.indexOf(v);
         const vid=encodeURIComponent(String(v.id||'')).replace(/'/g,'%27');
-        const ass=v.assinatura?'<span style="background:#e8f5e9;color:#2e7d32;border-radius:10px;padding:2px 7px;font-size:.72rem;font-weight:700">✅ Assinado</span>':'<span style="background:#fff3cd;color:#856404;border-radius:10px;padding:2px 7px;font-size:.72rem;font-weight:700">⏳ Pendente</span>';
+        const ass=_valeSeloAssinatura(v,'2px 7px');
         return '<tr style="border-bottom:1px solid #eee">'+
         '<td style="padding:6px 8px">'+esc(v.data||'—')+'</td>'+
         '<td style="padding:6px 8px">'+esc(v.mes||'—')+'</td>'+
@@ -6453,6 +6453,8 @@ async function valeSalvarAssinatura(idx,mat){
   if(!previous)return;
   const canvas=document.getElementById('vale-sig-canvas');
   const next={...previous,assinatura:canvas.toDataURL('image/png'),assinadoEm:_hojeISO()};
+  delete next.assinadoPapel;
+  delete next.assinadoPapelPor;
   try{await _valeAtualizarSeguro(previous,next);cm();renderVales();showToast('Assinatura confirmada no Firebase.','success');}
   catch(error){showToast('Não foi possível registrar a assinatura: '+error.message,'error',7000);}
 }
@@ -6512,7 +6514,7 @@ function valeGerarRecibo(idx){
     Declaro ter recebido a quantia acima referente a vale/adiantamento salarial.
   </p>
   <div class="ass-area">${assHtml}</div>
-  ${v.assinadoEm?`<p style="font-size:10px;text-align:center;color:#888;margin:4px 0">Assinado em: ${v.assinadoEm}</p>`:''}
+  ${v.assinadoEm?`<p style="font-size:10px;text-align:center;color:#888;margin:4px 0">${_valeAssinadoPapel(v)&&!v.assinatura?'Assinado no papel em':'Assinado em'}: ${esc(_fmtDataBR(v.assinadoEm))}</p>`:''}
   <div class="footer">Documento gerado pelo sistema ERP · ${new Date().toLocaleDateString('pt-BR')}</div>
   <div style="text-align:center;margin-top:12px"><button onclick="window.print()" style="background:#1a3a2a;color:#fff;border:none;border-radius:6px;padding:8px 20px;cursor:pointer;font-size:13px">🖨️ Imprimir</button></div>
   </body></html>`);
@@ -6586,7 +6588,7 @@ function _valeReciboHtml(v,compacto){
     '<div class="vale-recibo-total">R$ '+fmt(v.valor)+'</div>'+
     '<div class="vale-recibo-decl">Declaro ter recebido a quantia acima referente a vale/adiantamento salarial.</div>'+
     '<div class="vale-recibo-ass">'+assinatura+'</div>'+
-    (v.assinadoEm?'<div class="vale-recibo-assdata">Assinado em: '+esc(_fmtDataBR(v.assinadoEm))+'</div>':'')+
+    (v.assinadoEm?'<div class="vale-recibo-assdata">'+(_valeAssinadoPapel(v)&&!v.assinatura?'Assinado no papel em: ':'Assinado em: ')+esc(_fmtDataBR(v.assinadoEm))+'</div>':'')+
     '<div class="vale-recibo-rodape">Documento gerado pelo sistema ERP · '+new Date().toLocaleDateString('pt-BR')+'</div>'+
   '</section>';
 }
@@ -7100,9 +7102,11 @@ function renderVales(){
     const f=FUNCIONARIOS.find(function(x){return x.mat===v.mat;});
     const nome=f?f.nome:v.mat;
     const historico=!f||_erpHistoricoSomenteLeitura(f);
-    const assBadge=v.assinatura
-      ?'<span style="background:#e8f5e9;color:#2e7d32;border-radius:10px;padding:2px 8px;font-size:.72rem;font-weight:700">✅ Assinado</span>'
-      :'<span style="background:#fff3cd;color:#856404;border-radius:10px;padding:2px 8px;font-size:.72rem;font-weight:700">⏳ Pendente</span>';
+    const assBadge=_valeSeloAssinatura(v,'2px 8px');
+    const papel=_valeAssinadoPapel(v);
+    const botaoPapel=v.assinatura?'':papel
+      ?'<button class="btn-edit" style="font-size:.72rem;background:#fff;color:#6d4c00;border:1px solid #e0c36a" onclick="valeDesfazerPapelPorId(\''+vid+'\')" title="Voltar para Pendente">↩ Desfazer</button>'
+      :'<button class="btn-edit" style="font-size:.72rem;background:#fff8e1;color:#6d4c00;border:1px solid #e0c36a" onclick="valeAssinadoPapelPorId(\''+vid+'\')" title="O funcionário assinou o recibo impresso">📝 Papel</button>';
     const marcado=_VALES_SELECIONADOS.has(String(v.id||''));
     return '<tr'+(marcado?' class="vale-marcado"':'')+'>'+ 
       '<td class="vale-sel-col"><input type="checkbox" class="vale-sel" data-vale-id="'+vid+'"'+(marcado?' checked':'')+(v.id?'':' disabled')+' aria-label="Marcar vale para imprimir" onchange="valeAlternarSelecao(this)"></td>'+ 
@@ -7115,7 +7119,8 @@ function renderVales(){
       '<td style="font-size:.78rem">'+esc(v.obs||'—')+'</td>'+ 
       '<td style="white-space:nowrap;text-align:center">'+assBadge+
         '<br><div style="margin-top:4px;display:flex;gap:4px;justify-content:center">'+
-        '<button class="btn-edit" style="font-size:.72rem;background:#1565c0;color:#fff" onclick="valeAssinarPorId(\''+vid+'\')" title="Capturar assinatura">✍️ Assinar</button>'+ 
+        (papel?'':'<button class="btn-edit" style="font-size:.72rem;background:#1565c0;color:#fff" onclick="valeAssinarPorId(\''+vid+'\')" title="Capturar assinatura">✍️ Assinar</button>')+
+        botaoPapel+
         '<button class="btn-edit" style="font-size:.72rem;background:#2e7d32;color:#fff" onclick="valeGerarReciboPorId(\''+vid+'\')" title="Gerar recibo">📄 Recibo</button>'+ 
         '</div></td>'+ 
       '<td style="white-space:nowrap">'+(historico?'<span style="color:#66756e;font-size:.78rem">Somente leitura</span>':'<button class="btn-edit" onclick="editValePorId(\''+vid+'\')" title="Editar" style="margin-right:4px">✏️</button><button class="btn-edit-danger" onclick="excluirValePorId(\''+vid+'\')" title="Excluir">🗑️</button>')+'</td>'+ 
@@ -7137,6 +7142,12 @@ function _valeAtualizarSelecaoUI(){
   if(imprimir) imprimir.textContent=marcados?'Imprimir '+marcados+(marcados>1?' marcados':' marcado'):'Imprimir recibos em lote';
   const limpar=document.getElementById('vales-sel-limpar');
   if(limpar) limpar.hidden=!_VALES_SELECIONADOS.size;
+  const papel=document.getElementById('vales-papel-lote');
+  if(papel){
+    const pendentes=_valeSelecionadosNoFiltro(lista).filter(function(v){ return !v.assinatura&&!_valeAssinadoPapel(v); }).length;
+    papel.hidden=!pendentes;
+    papel.textContent='Marcar '+pendentes+(pendentes>1?' como assinados':' como assinado')+' no papel';
+  }
 }
 function valeAlternarSelecao(el){
   const id=decodeURIComponent(String(el&&el.getAttribute('data-vale-id')||''));
@@ -7162,6 +7173,57 @@ function valeLimparSelecao(){
 function valeIndicePorId(encoded){
   const id=decodeURIComponent(String(encoded||''));
   return VALES_DB.findIndex(v=>v&&String(v.id)===id);
+}
+function _valeAssinadoPapel(v){ return !!(v&&v.assinadoPapel===true); }
+function _valeSeloAssinatura(v,padding){
+  const base='border-radius:10px;padding:'+padding+';font-size:.72rem;font-weight:700';
+  if(v&&v.assinatura) return '<span style="background:#e8f5e9;color:#2e7d32;'+base+'">✅ Assinado</span>';
+  if(_valeAssinadoPapel(v)) return '<span style="background:#e8f5e9;color:#2e7d32;'+base+'" title="Marcado em '+esc(_fmtDataBR(v.assinadoEm)||'—')+(v.assinadoPapelPor?' por '+esc(v.assinadoPapelPor):'')+'">✅ Assinado no papel</span>';
+  return '<span style="background:#fff3cd;color:#856404;'+base+'">⏳ Pendente</span>';
+}
+function _valeComPapel(v){
+  return {...v,assinadoPapel:true,assinadoEm:_hojeISO(),assinadoPapelPor:(typeof cu!=='undefined'&&cu&&cu.name)||''};
+}
+async function valeAssinadoPapelPorId(id){
+  const i=valeIndicePorId(id);
+  if(i<0){showToast('Vale não encontrado. Atualize os registros.','error');return;}
+  const previous=VALES_DB[i];
+  if(previous.assinatura||_valeAssinadoPapel(previous)){showToast('Este vale já está assinado.','info');return;}
+  try{await _valeAtualizarSeguro(previous,_valeComPapel(previous));renderVales();showToast('Vale marcado como assinado no papel.','success');}
+  catch(error){showToast('Não foi possível marcar o vale: '+error.message,'error',7000);}
+}
+async function valeDesfazerPapelPorId(id){
+  const i=valeIndicePorId(id);
+  if(i<0){showToast('Vale não encontrado. Atualize os registros.','error');return;}
+  const previous=VALES_DB[i];
+  if(!_valeAssinadoPapel(previous))return;
+  if(!confirm('Voltar este vale para "Pendente"?'))return;
+  const next={...previous};
+  delete next.assinadoPapel;
+  delete next.assinadoPapelPor;
+  if(!next.assinatura) delete next.assinadoEm;
+  try{await _valeAtualizarSeguro(previous,next);renderVales();showToast('Vale voltou para Pendente.','success');}
+  catch(error){showToast('Não foi possível desfazer: '+error.message,'error',7000);}
+}
+async function valeMarcarPapelLote(){
+  const marcados=_valeSelecionadosNoFiltro();
+  if(!marcados.length){showToast('Marque na primeira coluna os vales que foram assinados no papel.','error');return;}
+  const pendentes=marcados.filter(function(v){ return !v.assinatura&&!_valeAssinadoPapel(v); });
+  if(!pendentes.length){showToast('Os vales marcados já estão assinados.','info');return;}
+  if(!confirm('Marcar '+pendentes.length+(pendentes.length>1?' vales como assinados':' vale como assinado')+' no papel?'))return;
+  const botao=document.getElementById('vales-papel-lote');
+  if(botao) botao.disabled=true;
+  let feitos=0;
+  const erros=[];
+  for(const v of pendentes){
+    const atual=VALES_DB.find(function(x){ return x&&x.id===v.id; })||v;
+    try{ await _valeAtualizarSeguro(atual,_valeComPapel(atual)); feitos++; _VALES_SELECIONADOS.delete(String(v.id)); }
+    catch(error){ erros.push(error.message); }
+  }
+  if(botao) botao.disabled=false;
+  renderVales();
+  if(erros.length) showToast(feitos+' marcado(s) como assinado no papel; '+erros.length+' não: '+erros[0],'error',9000);
+  else showToast(feitos+(feitos>1?' vales marcados como assinados':' vale marcado como assinado')+' no papel.','success');
 }
 function valeAssinarPorId(id){const i=valeIndicePorId(id);if(i<0){showToast('Vale não encontrado. Atualize os registros.','error');return;}valeAssinarModal(i,VALES_DB[i].mat);}
 function valeGerarReciboPorId(id){const i=valeIndicePorId(id);if(i<0){showToast('Vale não encontrado. Atualize os registros.','error');return;}valeGerarRecibo(i);}

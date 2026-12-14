@@ -222,6 +222,19 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Vale assinado no papel (14/12/2026, v325)
+
+**Pedido da Elaine (14/12).** Os funcionários assinam o recibo impresso, não o computador. O vale só saía de "⏳ Pendente" com assinatura desenhada na tela, então todos ficavam pendentes. O selo não muda valor nenhum: a Folha desconta o vale do mesmo jeito.
+
+**Agora:**
+
+- **Na linha do vale:** o botão "📝 Papel" marca o vale como assinado no papel. O selo vira "✅ Assinado no papel", e passar o mouse mostra a data e quem marcou. "↩ Desfazer" volta para Pendente, com confirmação.
+- **Vales marcados (a mesma marcação da impressão em lote):** o botão "Marcar N como assinados no papel" aparece quando há vale pendente marcado. Ele grava um por um, pela mesma transação da edição (`_valeAtualizarSeguro`), e pula os que já estão assinados. Se um vale falhar porque foi mudado em outro computador, o aviso diz quantos foram marcados, e o vale que falhou continua marcado.
+- **Campos gravados no vale:** `assinadoPapel: true`, `assinadoEm` (data de hoje) e `assinadoPapelPor` (usuário).
+- **Assinatura desenhada na tela** continua igual e tira a marca de papel. Na reimpressão, o recibo diz "Assinado no papel em dd/mm/aaaa".
+
+**Teste:** `test/vales-paper-signature.test.js`.
+
 ## Folha de Pagamento não descontava os vales; "Fechar Folha" lançava outro valor; reais com três casas (14/12/2026, v324)
 
 ### Vales fora da Folha
