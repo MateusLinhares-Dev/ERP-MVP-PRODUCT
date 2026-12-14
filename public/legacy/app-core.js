@@ -25298,7 +25298,8 @@ function _popularAnosFiscais(){
   const html=[...anos].sort(function(a,b){return a-b;}).map(function(a){return '<option value="'+a+'">'+a+'</option>';}).join('');
   ['fiscal-sel-ano','fiscal-sel-ano-anual','fiscal-imp-ano','apur-ano'].forEach(function(id){
     const el=document.getElementById(id); if(!el) return;
-    const anterior=el.value; el.innerHTML=html; el.value=anterior&&anos.has(Number(anterior))?anterior:String(atual);
+    const anterior=el.dataset.anosProntos?el.value:''; el.innerHTML=html; el.value=anterior&&anos.has(Number(anterior))?anterior:String(atual);
+    el.dataset.anosProntos='1';
   });
 }
 function fmtR(v){ return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }

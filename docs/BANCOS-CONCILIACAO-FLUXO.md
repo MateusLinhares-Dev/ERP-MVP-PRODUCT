@@ -222,6 +222,26 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Fluxo de Caixa e Fiscal abriam no ano de 2026 mesmo em 2027 (14/12/2026, v326)
+
+**Defeito.** O campo "Ano" da Fluxo de Caixa vinha com `value="2026"` escrito no HTML. Com isso, `renderFluxo()` nunca trocava pelo ano atual, porque o campo nunca estava vazio. No Fiscal, `_popularAnosFiscais()` mantinha o ano que já estava no seletor, e o HTML marcava 2026 como escolhido. O seletor do mês fiscal já ia para o ano atual; os outros três não: Resumo anual (`fiscal-sel-ano-anual`), Impostos (`fiscal-imp-ano`) e Apuração (`apur-ano`). A partir de 1º/01/2027, essas telas abririam em 2026, e quem não reparasse veria os números do ano anterior.
+
+**Agora:**
+
+- **Fluxo de Caixa:** o campo vem vazio no HTML e a tela preenche com o ano atual.
+- **Fiscal:** na primeira vez que a tela monta os anos, os quatro seletores vão para o ano atual (`dataset.anosProntos`). Depois disso, se a pessoa escolher outro ano, a escolha fica até recarregar a página.
+
+**Conferido no navegador** com a cópia da produção e o relógio em 05/01/2027: a Fluxo abre em 2027 ("TOTAL ENTRADAS 2027") e os quatro seletores do Fiscal em 2027. Antes da correção, anual, impostos e apuração abriam em 2026.
+
+**Teste:** `test/year-turnover-defaults.test.js`.
+
+**Varredura de 14/12, 12h15 (só leitura da produção):**
+
+- **T2858:** a compra que estava "Pendente" com parte paga foi acertada pela Thais: −231,5 kg de devolução e R$ 81.030,50 de adiantamento usado. Está "Pago", com R$ 151.030,50 abatidos.
+- **Contas e telas:** o saldo a pagar da Compra de Sucata (R$ 1.690.629,07) mais os saldos iniciais do SERJAO e do FELIPE AF é igual ao aberto de Contas a Pagar de sucata (R$ 1.777.430,40). O cartão "Pagas (dezembro)" bate com a soma de `valorPago` mais `adtCompensado`. O estoque do Painel bate com o da tela de Estoque.
+- **Navegador:** as 45 abas e 138 botões, agora com todas as permissões, inclusive Agenda de Entregas e Coordenação, rodaram sem erro.
+- **Ordenação de datas:** conferi as listas que ordenam a data como texto. Todas guardam a data como "aaaa-mm-dd", exceto a tabela antiga de manutenções (`renderManutencoes`), que fica escondida; a ficha do veículo ordena certo.
+
 ## Vale assinado no papel (14/12/2026, v325)
 
 **Pedido da Elaine (14/12).** Os funcionários assinam o recibo impresso, não o computador. O vale só saía de "⏳ Pendente" com assinatura desenhada na tela, então todos ficavam pendentes. O selo não muda valor nenhum: a Folha desconta o vale do mesmo jeito.
