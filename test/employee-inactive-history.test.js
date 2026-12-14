@@ -86,6 +86,8 @@ test('Ponto: ativo é padrão, inativo apenas no histórico do mês com registro
 test('Folha: inativos entram somente no filtro histórico e em modo de leitura',()=>{
   const {ctx,nodes}=makeContext({folha:{'2026-10-F002':{adicional:50,abono:0}}});
   vm.runInContext(between('function getFolhaMes(){','function setFolhaValor('),ctx);
+  vm.runInContext(between('function _valeMesChave(v){','function _valeMesFiltroAtual(){'),ctx);
+  vm.runInContext(between('function _valeMesReferencia(v){','function fecharFolha(){'),ctx);
   vm.runInContext(between('function renderFolha(){','function verCustoAnual(){'),ctx);
   vm.runInContext('renderFolha()',ctx);
   assert.match(nodes.get('tb-folha').innerHTML,/FUNC ATIVO/);

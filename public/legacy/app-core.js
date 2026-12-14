@@ -9,7 +9,7 @@ window.addEventListener('unhandledrejection',function(e){
 
 function _numFinito(v,fallback=0){ const n=Number(v); return Number.isFinite(n)?n:fallback; }
 function _fmtDataBR(v){ const s=String(v??'').trim(); if(!s) return ''; const iso=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/); if(iso) return iso[3]+'/'+iso[2]+'/'+iso[1]; if(/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s; return s; }
-const fmt = v => _numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+const fmt = v => _numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fmtDate = _fmtDataBR;
 
 let FORN_DELETED = new Set();
@@ -1637,7 +1637,7 @@ function renderDashboard(){
     });
   }catch(e){}
 
-  const fmtR=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmtR=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fmtKg=v=>Number(v).toLocaleString('pt-BR',{maximumFractionDigits:0})+' kg';
   const nomeMes=now.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
   const el=id=>document.getElementById(id);
@@ -2058,7 +2058,7 @@ function onCanhotFornChange(){
   const tickets=getTicketsPorForn(cod);
   tickets.forEach(_normalizarTicketFinanceiro);
   const tbTk=document.getElementById('canhoto-ticket-list');
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   if(tickets.length===0){
     tbTk.innerHTML=`<tr><td colspan="8" style="color:var(--gray);text-align:center;padding:12px">Nenhum ticket registrado</td></tr>`;
   } else {
@@ -2280,7 +2280,7 @@ function selecionarTicket(tNum){
   if(tk.fornecedorTel) document.getElementById('wpp-phone').value=tk.fornecedorTel;
 
   _normalizarTicketFinanceiro(tk);
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const itensHtml=(tk.itens||[]).map((it,i)=>
     `<tr><td style="padding:5px 8px">${i+1}</td><td>${it.mat}</td><td>${it.ident||''}</td>
      <td style="text-align:right">${_numFinito(it.pesoLiq,0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:3})} kg</td>
@@ -2339,7 +2339,7 @@ function getMsgTicket(){
   if(!tk) return null;
 
   const div='━━━━━━━━━━━━━━━━━━━━━━━━━';
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   let msg=`🏭 *${_empresaPrincipalLabel()}*\n`;
   msg+=`_${_empresaPrincipalRazao()}_\n`;
@@ -2390,7 +2390,7 @@ function gerarExtrato(){
   if(!cod){alert('Selecione um fornecedor primeiro.');return;}
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
 
   const adts=ADT_FILTRADO!==null?ADT_FILTRADO:(ADT_POR_FORN[cod]||[]);
@@ -2506,7 +2506,7 @@ function getMsgExtrato(){
   if(!cod) return null;
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const div='━━━━━━━━━━━━━━━━━━━━━━━━━';
   const adts=ADT_FILTRADO!==null?ADT_FILTRADO:(ADT_POR_FORN[cod]||[]);
@@ -2605,7 +2605,7 @@ function imprimirExtrato(){
   if(!cod){alert('Selecione um fornecedor primeiro.');return;}
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const adts=(ADT_POR_FORN[cod]||[]);
   const tickets=getTicketsPorForn(cod);
@@ -2775,7 +2775,7 @@ function filtrarPeriodo(){
   if(!cod) return;
   const de=document.getElementById('filtro-de').value;
   const ate=document.getElementById('filtro-ate').value;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   const dtDe = de ? new Date(de+'T00:00:00') : null;
   const dtAte = ate ? new Date(ate+'T23:59:59') : null;
@@ -2870,7 +2870,7 @@ function gerarFichaAdiantamentos(){
   if(adts.length===0&&cheqsFicha.length===0){alert('Nenhum lançamento para este fornecedor.');return;}
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const periodoLabel=(()=>{
     const de=document.getElementById('filtro-de').value;
@@ -2958,7 +2958,7 @@ function getMsgAdiantamentos(){
   if(adts.length===0) return null;
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const div='━━━━━━━━━━━━━━━━━━━━━━━━━';
 
@@ -3074,7 +3074,7 @@ function imprimirFichaAdiantamentos(){
   if(adts.length===0){alert('Nenhum adiantamento.');return;}
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const totalGeral=adts.reduce((s,a)=>s+Number(a.valor),0);
   const totalQuitado=adts.filter(a=>a.status==='Quitado').reduce((s,a)=>s+Number(a.valor),0);
@@ -3203,7 +3203,7 @@ function imprimirCanhoto(){
   const tk=TICKETS_DB[t];
   if(!tk){alert('Nenhum ticket selecionado.');return;}
 
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fornCod=tk.fornecedorCod||tk.fornCod||'';
 
   const sdRaw=SALDO_DEVEDOR_FORN[fornCod];
@@ -3303,7 +3303,7 @@ async function compartilharImagem(){
   btn.textContent='⏳ Gerando imagem...';
   btn.disabled=true;
 
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fornCod=tk.fornecedorCod||tk.fornCod||'';
 
   const sdRaw=SALDO_DEVEDOR_FORN[fornCod];
@@ -4579,7 +4579,7 @@ function renderCustoCasa(){
   if(mesEl&&!mesEl.value) mesEl.value=_hojeISO().slice(0,7);
   const mes=mesEl?.value||_hojeISO().slice(0,7);
   const todas=(CUSTO_CASA[mes]||[]);
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   if(_ccArea==='__resumo__'){
     const areas=_ccConfigAreas();
@@ -4785,7 +4785,7 @@ function _veicNome(id){ const v=VEICPESS_DB.find(x=>x.id===id); return v?(v.nome
 
 function renderVeicPess(){
   const tb=document.getElementById('tb-veicpess'); if(!tb) return;
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   
   const sel=document.getElementById('mnp-filtro-vei');
   if(sel){
@@ -4852,7 +4852,7 @@ function veicPessExcluir(id){
 
 function renderManutPess(){
   const tb=document.getElementById('tb-manutpess'); if(!tb) return;
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const tit=document.getElementById('mnp-titulo');
   if(tit) tit.textContent='🔧 Manutenções'+(_mnpFiltroVei?(' – '+_veicNome(_mnpFiltroVei)):'');
   let lista=_mnpFiltroVei?MANUTPESS_DB.filter(m=>m.veiId===_mnpFiltroVei):MANUTPESS_DB.slice();
@@ -5594,7 +5594,7 @@ async function editarChequesAdiantamento(fornCod, adtCod){
   let terceiro=a.forma==='Cheque de Terceiro';
   const algumCompensado=cheques.some(c=>c&&c.s==='C');
   const iso=d=>/^\d{2}\/\d{2}\/\d{4}$/.test(String(d||''))?String(d).split('/').reverse().join('-'):'';
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const nomeForn=(FORNECEDORES.find(f=>f.cod===fornCod)||{}).nome||fornCod;
   const linha=c=>{
     const comp=c&&c.s==='C';
@@ -5825,7 +5825,7 @@ async function salvarEditAdiantamento(fornCod, adtCod){
     const result=await _adtCommitTransacional({action:'edit',fornCod,adtCod,newFornCod,expected:previous,
       data,valor,forma,status,bancoCod,empresa,ticket,obs},button);
     const sourceName=(FORNECEDORES.find(f=>f.cod===result.newFornCod)||{}).nome||result.newFornCod;
-    try{registrarHistorico('Adiantamento','Editado',sourceName+' '+adtCod+' — R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2}),previous,{fornCod:result.newFornCod,cod:adtCod});}catch(e){}
+    try{registrarHistorico('Adiantamento','Editado',sourceName+' '+adtCod+' — R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),previous,{fornCod:result.newFornCod,cod:adtCod});}catch(e){}
     cm();
     try{onCanhotFornChange();}catch(e){}
     showToast('Adiantamento e movimento bancário confirmados no Firebase.','success');
@@ -5898,7 +5898,7 @@ function verValesFunc(mat){
   const f=FUNCIONARIOS.find(x=>x.mat===mat);
   const nome=f?f.nome:mat;
   const vales=VALES_DB.filter(v=>v.mat===mat);
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const total=vales.reduce((s,v)=>s+Number(v.valor),0);
   const body=document.getElementById('modal-body');
   body.className='modal';
@@ -5914,7 +5914,7 @@ function verValesFunc(mat){
       vales.map((v,i)=>{
         const gi=VALES_DB.indexOf(v);
         const vid=encodeURIComponent(String(v.id||'')).replace(/'/g,'%27');
-        const ass=v.assinatura?'<span style="background:#e8f5e9;color:#2e7d32;border-radius:10px;padding:2px 7px;font-size:.72rem;font-weight:700">✅ Assinado</span>':'<span style="background:#fff3cd;color:#856404;border-radius:10px;padding:2px 7px;font-size:.72rem;font-weight:700">⏳ Pendente</span>';
+        const ass=_valeSeloAssinatura(v,'2px 7px');
         return '<tr style="border-bottom:1px solid #eee">'+
         '<td style="padding:6px 8px">'+esc(v.data||'—')+'</td>'+
         '<td style="padding:6px 8px">'+esc(v.mes||'—')+'</td>'+
@@ -6377,7 +6377,7 @@ function valeAssinarModal(idx, mat){
   if(!v) return;
   const f=FUNCIONARIOS.find(x=>x.mat===v.mat);
   const nome=f?f.nome:v.mat;
-  const fmt=n=>_numFinito(n,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=n=>_numFinito(n,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   om('valeAssinar');
   const body=document.getElementById('modal-body');
   body.style.maxWidth='520px';
@@ -6453,6 +6453,8 @@ async function valeSalvarAssinatura(idx,mat){
   if(!previous)return;
   const canvas=document.getElementById('vale-sig-canvas');
   const next={...previous,assinatura:canvas.toDataURL('image/png'),assinadoEm:_hojeISO()};
+  delete next.assinadoPapel;
+  delete next.assinadoPapelPor;
   try{await _valeAtualizarSeguro(previous,next);cm();renderVales();showToast('Assinatura confirmada no Firebase.','success');}
   catch(error){showToast('Não foi possível registrar a assinatura: '+error.message,'error',7000);}
 }
@@ -6512,7 +6514,7 @@ function valeGerarRecibo(idx){
     Declaro ter recebido a quantia acima referente a vale/adiantamento salarial.
   </p>
   <div class="ass-area">${assHtml}</div>
-  ${v.assinadoEm?`<p style="font-size:10px;text-align:center;color:#888;margin:4px 0">Assinado em: ${v.assinadoEm}</p>`:''}
+  ${v.assinadoEm?`<p style="font-size:10px;text-align:center;color:#888;margin:4px 0">${_valeAssinadoPapel(v)&&!v.assinatura?'Assinado no papel em':'Assinado em'}: ${esc(_fmtDataBR(v.assinadoEm))}</p>`:''}
   <div class="footer">Documento gerado pelo sistema ERP · ${new Date().toLocaleDateString('pt-BR')}</div>
   <div style="text-align:center;margin-top:12px"><button onclick="window.print()" style="background:#1a3a2a;color:#fff;border:none;border-radius:6px;padding:8px 20px;cursor:pointer;font-size:13px">🖨️ Imprimir</button></div>
   </body></html>`);
@@ -6586,7 +6588,7 @@ function _valeReciboHtml(v,compacto){
     '<div class="vale-recibo-total">R$ '+fmt(v.valor)+'</div>'+
     '<div class="vale-recibo-decl">Declaro ter recebido a quantia acima referente a vale/adiantamento salarial.</div>'+
     '<div class="vale-recibo-ass">'+assinatura+'</div>'+
-    (v.assinadoEm?'<div class="vale-recibo-assdata">Assinado em: '+esc(_fmtDataBR(v.assinadoEm))+'</div>':'')+
+    (v.assinadoEm?'<div class="vale-recibo-assdata">'+(_valeAssinadoPapel(v)&&!v.assinatura?'Assinado no papel em: ':'Assinado em: ')+esc(_fmtDataBR(v.assinadoEm))+'</div>':'')+
     '<div class="vale-recibo-rodape">Documento gerado pelo sistema ERP · '+new Date().toLocaleDateString('pt-BR')+'</div>'+
   '</section>';
 }
@@ -6733,7 +6735,7 @@ function renderFluxo(){
   const tbody=document.getElementById('tb-fluxo-body');
   if(!tbody) return;
   const ano=parseInt(document.getElementById('fluxo-ano')?.value)||new Date().getFullYear();
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const mNomes=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
   const totaisAno=_fluxoTotaisAno(ano,{contasPagar:CONTAS_PAGAR,contasReceber:CONTAS_RECEBER,adiantamentos:ADT_POR_FORN,closingUses:_ffClosingAdvanceUses()});
@@ -6805,6 +6807,55 @@ function renderFluxo(){
     '<div class="kpi '+(resultG>=0?'g':'r')+'"><div class="kpi-lbl">Resultado '+ano+'</div><div class="kpi-val">R$ '+fmt(resultG)+'</div><div class="kpi-sub">'+(resultG>=0?'Superávit':'Déficit')+'</div></div>';
 }
 
+function _valeMesReferencia(v){
+  const ref=String(v&&v.mes||'').trim();
+  if(ref){
+    let m=ref.match(/(\d{4})-(\d{2})/);
+    if(m) return m[1]+'-'+m[2];
+    m=ref.match(/(\d{1,2})\/(\d{4})/);
+    if(m&&Number(m[1])>=1&&Number(m[1])<=12) return m[2]+'-'+m[1].padStart(2,'0');
+    const nomes=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+    const limpo=ref.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+    m=limpo.match(/([a-z]+)\s*\/\s*(\d{4})/);
+    const i=m?nomes.indexOf(m[1]):-1;
+    if(i>=0) return m[2]+'-'+String(i+1).padStart(2,'0');
+  }
+  return _valeMesChave(v);
+}
+
+function _folhaCalculo(f,mes){
+  const noMes=data=>{const d=String(data||'');return (d.includes('/')?d.split('/').reverse().join('-'):d).startsWith(mes);};
+  const fd=FOLHA_DB[mes+'-'+f.mat]||{};
+  const lancPonto=PONTO_DB.filter(p=>p.mat===f.mat&&(!p.data||noMes(p.data)));
+  const valesM=VALES_DB.filter(v=>v.mat===f.mat&&((!v.mes&&!v.data)||_valeMesReferencia(v)===mes));
+  const vales=valesM.reduce((s,v)=>s+Number(v.valor),0);
+  const viagensM=VIAGEM_DB.filter(v=>v.motorista===f.nome&&v.data&&noMes(v.data));
+  const qtdViagens=viagensM.length;
+  const totalDiarias=viagensM.reduce((s,v)=>s+Number(v.totalDiarias!==undefined?v.totalDiarias:(v.diaria||0)*(v.numDiarias||1)),0);
+  const faltas=lancPonto.filter(p=>p.tipo==='Falta').length;
+  const atestados=lancPonto.filter(p=>p.tipo==='Atestado').length;
+  const heHoras=lancPonto.filter(p=>p.tipo==='HE').reduce((s,p)=>s+Number(p.horas||0),0);
+  const valorHora=f.sal/220;
+  const heValor=heHoras*valorHora;
+  const descFaltas=(faltas*8)*valorHora;
+  const adicional=Number(fd.adicional||0);
+  const abono=(faltas===0&&atestados===0)?Number(fd.abono||0):0;
+  const bruto=f.sal-descFaltas+heValor+adicional+abono+totalDiarias;
+  const inss=bruto*0.075;
+  let irrf=0;
+  if(bruto>4664.68) irrf=bruto*0.275-869.36;
+  else if(bruto>3751.05) irrf=bruto*0.225-636.13;
+  else if(bruto>2826.66) irrf=bruto*0.15-354.80;
+  else if(bruto>2259.20) irrf=bruto*0.075-169.44;
+  if(irrf<0) irrf=0;
+  const vtDesc=Math.min(Number(f.sal||0)*0.06, Number(f.valeTransporte||0));
+  const desc=inss+irrf+vales+vtDesc;
+  const liq=bruto-desc>0?bruto-desc:0;
+  const provDec=Number(fd.decTerceiro!==undefined?fd.decTerceiro:bruto/12);
+  const provFer=Number(fd.ferias!==undefined?fd.ferias:(bruto*(4/3))/12);
+  return {fd,faltas,atestados,heValor,bruto,inss,irrf,vales,vtDesc,desc,liq,provDec,provFer,qtdViagens,totalDiarias};
+}
+
 function fecharFolha(){
   if(_erpSituacaoFiltro('folha-situacao')!=='ativos'){ showToast('Selecione Ativos para fechar a folha. A consulta de inativos é somente histórica.','error'); return; }
 
@@ -6813,50 +6864,11 @@ function fecharFolha(){
   const [ano,mn]=mes.split('-');
   const meses=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const nomeMes=meses[parseInt(mn)-1]+'/'+ano;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   let totalLiq=0;
   const lista=FUNCIONARIOS.filter(_erpFuncionarioAtivo);
-  lista.forEach(f=>{
-    const key=mes+'-'+f.mat;
-    const fd=FOLHA_DB[key]||{};
-    const lancPonto=PONTO_DB.filter(p=>{
-      if(p.mat!==f.mat) return false;
-      const d=p.data&&p.data.includes('/')?p.data.split('/').reverse().join('-'):p.data;
-      return d&&d.startsWith(mes);
-    });
-    const valesM=VALES_DB.filter(v=>{
-      if(v.mat!==f.mat) return false;
-      const d=v.data&&v.data.includes('/')?v.data.split('/').reverse().join('-'):v.data;
-      return d&&d.startsWith(mes);
-    });
-    const vales=valesM.reduce((s,v)=>s+Number(v.valor),0);
-    const faltas=lancPonto.filter(p=>p.tipo==='Falta').length;
-    const atestados=lancPonto.filter(p=>p.tipo==='Atestado').length;
-    const heHoras=lancPonto.filter(p=>p.tipo==='HE').reduce((s,p)=>s+Number(p.horas||0),0);
-    const valorHora=f.sal/220;
-    const heValor=heHoras*valorHora;
-    const descFaltas=(faltas*8)*valorHora;
-    const adicional=Number(fd.adicional||0);
-    const abono=(faltas===0&&atestados===0)?Number(fd.abono||0):0;
-    const viagensM=VIAGEM_DB.filter(v=>{
-      if(v.motorista!==f.nome) return false;
-      const d=v.data&&v.data.includes('/')?v.data.split('/').reverse().join('-'):v.data;
-      return d&&d.startsWith(mes);
-    });
-    const totalDiarias=viagensM.reduce((s,v)=>s+Number(v.totalDiarias!==undefined?v.totalDiarias:(v.diaria||0)*(v.numDiarias||1)),0);
-    const bruto=f.sal-descFaltas+heValor+adicional+abono+totalDiarias;
-    const inss=bruto*0.075;
-    let irrf=0;
-    if(bruto>4664.68) irrf=bruto*0.275-869.36;
-    else if(bruto>3751.05) irrf=bruto*0.225-636.13;
-    else if(bruto>2826.66) irrf=bruto*0.15-354.80;
-    else if(bruto>2259.20) irrf=bruto*0.075-169.44;
-    if(irrf<0) irrf=0;
-    const desc=inss+irrf+vales;
-    const liq=Math.max(0,bruto-desc);
-    totalLiq+=liq;
-  });
+  lista.forEach(f=>{ totalLiq+=_folhaCalculo(f,mes).liq; });
 
   if(totalLiq<=0){alert('Nenhum valor a lançar na folha de '+nomeMes+'.');return;}
   const jaExiste=CONTAS_PAGAR.find(c=>c&&(c.folhaMes===mes||(c.cat==='Folha de Pagamento'&&c.obs&&c.obs.includes(nomeMes))));
@@ -6877,7 +6889,7 @@ function renderFolha(){
   
   try{ if(_syncPonto.limparDuplicatasExatas()){ saveDB(); } }catch(e){}
   const mes=getFolhaMes();
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const meses=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const [ano,mn]=mes.split('-');
   const nomeMes=meses[parseInt(mn)-1]+'/'+ano;
@@ -6898,55 +6910,7 @@ function renderFolha(){
   let totalBruto=0,totalInss=0,totalLiq=0,totalDec=0,totalFer=0,totalDiariasAll=0;
   tbFolha.innerHTML=lista.map(f=>{
     const historico=_erpHistoricoSomenteLeitura(f);
-    const key=mes+'-'+f.mat;
-    const fd=FOLHA_DB[key]||{};
-    
-    const lancPonto=PONTO_DB.filter(p=>{
-      if(p.mat!==f.mat) return false;
-      if(!p.data) return true;
-      const d=p.data.includes('/')?p.data.split('/').reverse().join('-'):p.data;
-      return d.startsWith(mes);
-    });
-    const valesM=VALES_DB.filter(v=>{
-      if(v.mat!==f.mat) return false;
-      if(v.mes) return v.mes===nomeMes||v.mes.includes(mn+'/'+ano)||v.mes.includes(nomeMes);
-      if(!v.data) return true;
-      const d=v.data.includes('/')?v.data.split('/').reverse().join('-'):v.data;
-      return d.startsWith(mes);
-    });
-    const vales=valesM.reduce((s,v)=>s+Number(v.valor),0);
-    
-    const viagensM=VIAGEM_DB.filter(v=>{
-      if(v.motorista!==f.nome) return false;
-      if(!v.data) return false;
-      const d=v.data.includes('/')?v.data.split('/').reverse().join('-'):v.data;
-      return d.startsWith(mes);
-    });
-    const qtdViagens=viagensM.length;
-    
-    const totalDiarias=viagensM.reduce((s,v)=>s+Number(v.totalDiarias!==undefined?v.totalDiarias:(v.diaria||0)*(v.numDiarias||1)),0);
-    const faltas=lancPonto.filter(p=>p.tipo==='Falta').length;
-    const atestados=lancPonto.filter(p=>p.tipo==='Atestado').length;
-    const heHoras=lancPonto.filter(p=>p.tipo==='HE').reduce((s,p)=>s+Number(p.horas||0),0);
-    const valorHora=f.sal/220;
-    const heValor=heHoras*valorHora;
-    const descFaltas=(faltas*8)*valorHora;
-    const adicional=Number(fd.adicional||0);
-    const abono=(faltas===0&&atestados===0)?Number(fd.abono||0):0;
-    const bruto=f.sal-descFaltas+heValor+adicional+abono+totalDiarias;
-    const inss=bruto*0.075;
-    let irrf=0;
-    if(bruto>4664.68) irrf=bruto*0.275-869.36;
-    else if(bruto>3751.05) irrf=bruto*0.225-636.13;
-    else if(bruto>2826.66) irrf=bruto*0.15-354.80;
-    else if(bruto>2259.20) irrf=bruto*0.075-169.44;
-    if(irrf<0) irrf=0;
-
-    const vtDesc=Math.min(Number(f.sal||0)*0.06, Number(f.valeTransporte||0));
-    const desc=inss+irrf+vales+vtDesc;
-    const liq=bruto-desc>0?bruto-desc:0;
-    const provDec=Number(fd.decTerceiro!==undefined?fd.decTerceiro:bruto/12);
-    const provFer=Number(fd.ferias!==undefined?fd.ferias:(bruto*(4/3))/12);
+    const {fd,faltas,atestados,heValor,bruto,inss,irrf,vales,vtDesc,desc,liq,provDec,provFer,qtdViagens,totalDiarias}=_folhaCalculo(f,mes);
     totalBruto+=bruto; totalInss+=inss; totalLiq+=liq; totalDec+=provDec; totalFer+=provFer; totalDiariasAll+=totalDiarias;
     const inpStyle='width:70px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:.82rem;text-align:right';
     const inpStyleDec='width:75px;padding:2px 4px;border:1px solid #f0c040;border-radius:4px;font-size:.82rem;text-align:right;background:#fffbea';
@@ -6989,7 +6953,7 @@ function renderFolha(){
 function verCustoAnual(){
   
   try{ if(_syncPonto.limparDuplicatasExatas()){ saveDB(); } }catch(e){}
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const mes=getFolhaMes();
   const ano=mes.split('-')[0];
   const meses=['01','02','03','04','05','06','07','08','09','10','11','12'];
@@ -7008,12 +6972,7 @@ function verCustoAnual(){
         const d=p.data.includes('/')?p.data.split('/').reverse().join('-'):p.data;
         return d.startsWith(mesRef);
       });
-      const valesM=VALES_DB.filter(v=>{
-        if(v.mat!==f.mat) return false;
-        if(!v.data) return false;
-        const d=v.data.includes('/')?v.data.split('/').reverse().join('-'):v.data;
-        return d.startsWith(mesRef);
-      });
+      const valesM=VALES_DB.filter(v=>v.mat===f.mat&&_valeMesReferencia(v)===mesRef);
       const vales=valesM.reduce((s,v)=>s+Number(v.valor),0);
     
     const viagensM=VIAGEM_DB.filter(v=>{
@@ -7143,9 +7102,11 @@ function renderVales(){
     const f=FUNCIONARIOS.find(function(x){return x.mat===v.mat;});
     const nome=f?f.nome:v.mat;
     const historico=!f||_erpHistoricoSomenteLeitura(f);
-    const assBadge=v.assinatura
-      ?'<span style="background:#e8f5e9;color:#2e7d32;border-radius:10px;padding:2px 8px;font-size:.72rem;font-weight:700">✅ Assinado</span>'
-      :'<span style="background:#fff3cd;color:#856404;border-radius:10px;padding:2px 8px;font-size:.72rem;font-weight:700">⏳ Pendente</span>';
+    const assBadge=_valeSeloAssinatura(v,'2px 8px');
+    const papel=_valeAssinadoPapel(v);
+    const botaoPapel=v.assinatura?'':papel
+      ?'<button class="btn-edit" style="font-size:.72rem;background:#fff;color:#6d4c00;border:1px solid #e0c36a" onclick="valeDesfazerPapelPorId(\''+vid+'\')" title="Voltar para Pendente">↩ Desfazer</button>'
+      :'<button class="btn-edit" style="font-size:.72rem;background:#fff8e1;color:#6d4c00;border:1px solid #e0c36a" onclick="valeAssinadoPapelPorId(\''+vid+'\')" title="O funcionário assinou o recibo impresso">📝 Papel</button>';
     const marcado=_VALES_SELECIONADOS.has(String(v.id||''));
     return '<tr'+(marcado?' class="vale-marcado"':'')+'>'+ 
       '<td class="vale-sel-col"><input type="checkbox" class="vale-sel" data-vale-id="'+vid+'"'+(marcado?' checked':'')+(v.id?'':' disabled')+' aria-label="Marcar vale para imprimir" onchange="valeAlternarSelecao(this)"></td>'+ 
@@ -7158,7 +7119,8 @@ function renderVales(){
       '<td style="font-size:.78rem">'+esc(v.obs||'—')+'</td>'+ 
       '<td style="white-space:nowrap;text-align:center">'+assBadge+
         '<br><div style="margin-top:4px;display:flex;gap:4px;justify-content:center">'+
-        '<button class="btn-edit" style="font-size:.72rem;background:#1565c0;color:#fff" onclick="valeAssinarPorId(\''+vid+'\')" title="Capturar assinatura">✍️ Assinar</button>'+ 
+        (papel?'':'<button class="btn-edit" style="font-size:.72rem;background:#1565c0;color:#fff" onclick="valeAssinarPorId(\''+vid+'\')" title="Capturar assinatura">✍️ Assinar</button>')+
+        botaoPapel+
         '<button class="btn-edit" style="font-size:.72rem;background:#2e7d32;color:#fff" onclick="valeGerarReciboPorId(\''+vid+'\')" title="Gerar recibo">📄 Recibo</button>'+ 
         '</div></td>'+ 
       '<td style="white-space:nowrap">'+(historico?'<span style="color:#66756e;font-size:.78rem">Somente leitura</span>':'<button class="btn-edit" onclick="editValePorId(\''+vid+'\')" title="Editar" style="margin-right:4px">✏️</button><button class="btn-edit-danger" onclick="excluirValePorId(\''+vid+'\')" title="Excluir">🗑️</button>')+'</td>'+ 
@@ -7180,6 +7142,12 @@ function _valeAtualizarSelecaoUI(){
   if(imprimir) imprimir.textContent=marcados?'Imprimir '+marcados+(marcados>1?' marcados':' marcado'):'Imprimir recibos em lote';
   const limpar=document.getElementById('vales-sel-limpar');
   if(limpar) limpar.hidden=!_VALES_SELECIONADOS.size;
+  const papel=document.getElementById('vales-papel-lote');
+  if(papel){
+    const pendentes=_valeSelecionadosNoFiltro(lista).filter(function(v){ return !v.assinatura&&!_valeAssinadoPapel(v); }).length;
+    papel.hidden=!pendentes;
+    papel.textContent='Marcar '+pendentes+(pendentes>1?' como assinados':' como assinado')+' no papel';
+  }
 }
 function valeAlternarSelecao(el){
   const id=decodeURIComponent(String(el&&el.getAttribute('data-vale-id')||''));
@@ -7205,6 +7173,57 @@ function valeLimparSelecao(){
 function valeIndicePorId(encoded){
   const id=decodeURIComponent(String(encoded||''));
   return VALES_DB.findIndex(v=>v&&String(v.id)===id);
+}
+function _valeAssinadoPapel(v){ return !!(v&&v.assinadoPapel===true); }
+function _valeSeloAssinatura(v,padding){
+  const base='border-radius:10px;padding:'+padding+';font-size:.72rem;font-weight:700';
+  if(v&&v.assinatura) return '<span style="background:#e8f5e9;color:#2e7d32;'+base+'">✅ Assinado</span>';
+  if(_valeAssinadoPapel(v)) return '<span style="background:#e8f5e9;color:#2e7d32;'+base+'" title="Marcado em '+esc(_fmtDataBR(v.assinadoEm)||'—')+(v.assinadoPapelPor?' por '+esc(v.assinadoPapelPor):'')+'">✅ Assinado no papel</span>';
+  return '<span style="background:#fff3cd;color:#856404;'+base+'">⏳ Pendente</span>';
+}
+function _valeComPapel(v){
+  return {...v,assinadoPapel:true,assinadoEm:_hojeISO(),assinadoPapelPor:(typeof cu!=='undefined'&&cu&&cu.name)||''};
+}
+async function valeAssinadoPapelPorId(id){
+  const i=valeIndicePorId(id);
+  if(i<0){showToast('Vale não encontrado. Atualize os registros.','error');return;}
+  const previous=VALES_DB[i];
+  if(previous.assinatura||_valeAssinadoPapel(previous)){showToast('Este vale já está assinado.','info');return;}
+  try{await _valeAtualizarSeguro(previous,_valeComPapel(previous));renderVales();showToast('Vale marcado como assinado no papel.','success');}
+  catch(error){showToast('Não foi possível marcar o vale: '+error.message,'error',7000);}
+}
+async function valeDesfazerPapelPorId(id){
+  const i=valeIndicePorId(id);
+  if(i<0){showToast('Vale não encontrado. Atualize os registros.','error');return;}
+  const previous=VALES_DB[i];
+  if(!_valeAssinadoPapel(previous))return;
+  if(!confirm('Voltar este vale para "Pendente"?'))return;
+  const next={...previous};
+  delete next.assinadoPapel;
+  delete next.assinadoPapelPor;
+  if(!next.assinatura) delete next.assinadoEm;
+  try{await _valeAtualizarSeguro(previous,next);renderVales();showToast('Vale voltou para Pendente.','success');}
+  catch(error){showToast('Não foi possível desfazer: '+error.message,'error',7000);}
+}
+async function valeMarcarPapelLote(){
+  const marcados=_valeSelecionadosNoFiltro();
+  if(!marcados.length){showToast('Marque na primeira coluna os vales que foram assinados no papel.','error');return;}
+  const pendentes=marcados.filter(function(v){ return !v.assinatura&&!_valeAssinadoPapel(v); });
+  if(!pendentes.length){showToast('Os vales marcados já estão assinados.','info');return;}
+  if(!confirm('Marcar '+pendentes.length+(pendentes.length>1?' vales como assinados':' vale como assinado')+' no papel?'))return;
+  const botao=document.getElementById('vales-papel-lote');
+  if(botao) botao.disabled=true;
+  let feitos=0;
+  const erros=[];
+  for(const v of pendentes){
+    const atual=VALES_DB.find(function(x){ return x&&x.id===v.id; })||v;
+    try{ await _valeAtualizarSeguro(atual,_valeComPapel(atual)); feitos++; _VALES_SELECIONADOS.delete(String(v.id)); }
+    catch(error){ erros.push(error.message); }
+  }
+  if(botao) botao.disabled=false;
+  renderVales();
+  if(erros.length) showToast(feitos+' marcado(s) como assinado no papel; '+erros.length+' não: '+erros[0],'error',9000);
+  else showToast(feitos+(feitos>1?' vales marcados como assinados':' vale marcado como assinado')+' no papel.','success');
 }
 function valeAssinarPorId(id){const i=valeIndicePorId(id);if(i<0){showToast('Vale não encontrado. Atualize os registros.','error');return;}valeAssinarModal(i,VALES_DB[i].mat);}
 function valeGerarReciboPorId(id){const i=valeIndicePorId(id);if(i<0){showToast('Vale não encontrado. Atualize os registros.','error');return;}valeGerarRecibo(i);}
@@ -7526,7 +7545,7 @@ function _cliChequeAt(cliNome,num,banco,idx){
 
 let _fcAba='extrato';
 let _fcCliente='';
-function _fcMoneyFmt(v){ return 'R$ '+_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2}); }
+function _fcMoneyFmt(v){ return 'R$ '+_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function _fcNomeKey(v){ return String(v||'').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' '); }
 function _fcMesmoNome(a,b){ return _fcNomeKey(a)===_fcNomeKey(b); }
 function _fcData2Ord(d){ if(!d) return '00000000'; if(d.indexOf('/')>=0){ const p=d.split('/'); return (p[2]||'0000')+(p[1]||'00')+(p[0]||'00'); } return d.replace(/-/g,''); }
@@ -7801,13 +7820,13 @@ async function salvarAdiantamentoCli(){
     }});
   }catch(error){ showToast('Adiantamento não registrado: '+error.message,'error',9000); return; }
   cm();
-  showToast((forma==='Permuta'?'✅ Crédito em permuta de ':'✅ Adiantamento de ')+cliNome+' registrado! R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2}),'success');
+  showToast((forma==='Permuta'?'✅ Crédito em permuta de ':'✅ Adiantamento de ')+cliNome+' registrado! R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),'success');
 }
 
 function renderAdtCli(){
   const tbody=document.getElementById('tb-adtcli-list');
   if(!tbody) return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const all=[];
   Object.entries(ADT_CLI).forEach(([cliNome,lista])=>{
     lista.forEach((a,i)=>all.push({...a,cliNome,_idx:i}));
@@ -7829,7 +7848,7 @@ function renderAdtCli(){
   }
   const pend=all.filter(a=>a.status!=='Aplicado'&&a.status!=='Quitado');
   const aplic=all.filter(a=>a.status==='Aplicado'||a.status==='Quitado');
-  const fmt2=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt2=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const k0=document.getElementById('adtcli-kpi-total');
   const k1=document.getElementById('adtcli-kpi-pend');
   const k2=document.getElementById('adtcli-kpi-quit');
@@ -7873,7 +7892,7 @@ async function salvarChequeCli(){
 function renderChequesCli(){
   const tbody=document.getElementById('tb-cheques-cli-list');
   if(!tbody) return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const all=[];
   Object.entries(CHEQUES_CLI).forEach(([cliNome,lista])=>{
     lista.forEach((c,i)=>all.push({...c,cliNome,_idx:i}));
@@ -8028,7 +8047,7 @@ function _adtIso(d){
 function renderAdiantamentos(){
   const tbody=document.getElementById('tb-adiantamentos-list');
   if(!tbody)return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const empCor={}; _cfgFinanceCompanies().forEach(function(n){ empCor[n]=_cfgFinanceCompanyColor(n); });
   const all=[];
   Object.entries(ADT_POR_FORN).forEach(([cod,lista])=>{
@@ -8047,7 +8066,7 @@ function _adtEhPagamentoCarga(a){
 function _renderAdiantamentosLista(all, _qtdCargaOculta){
   const tbody=document.getElementById('tb-adiantamentos-list');
   if(!tbody)return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const empCor={}; _cfgFinanceCompanies().forEach(function(n){ empCor[n]=_cfgFinanceCompanyColor(n); });
   if(all.length===0){
     tbody.innerHTML=`<tr><td colspan="9" style="color:var(--gray);text-align:center;padding:20px">Nenhum adiantamento lançado ainda</td></tr>`;
@@ -8265,7 +8284,7 @@ function _adtChqGerarSeq(){
   const vencBase=document.getElementById('adt-seq-venc')?.value||'';
   const intervalo=parseInt(document.getElementById('adt-seq-int')?.value)||0;
   if(ini<1){ showToast('Preencha o nº do 1º cheque na sequência','error'); return; }
-  const valStr = val>0 ? val.toLocaleString('pt-BR',{minimumFractionDigits:2}) : '';
+  const valStr = val>0 ? val.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}) : '';
   for(let i=0;i<qtd;i++){
     let venc=vencBase;
     if(vencBase && intervalo>0){ const dt=new Date(vencBase+'T00:00:00'); dt.setDate(dt.getDate()+i*intervalo); venc=dt.toISOString().slice(0,10); }
@@ -8306,7 +8325,7 @@ function _adtChqCalc(){
   const vEl=document.getElementById('adt-valor'); if(vEl && total>0) vEl.value=total.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const el=document.getElementById('adt-chq-prev'); if(!el) return;
   if(!lista.length){ el.textContent='Nenhum cheque na lista ainda.'; return; }
-  el.textContent='📋 '+lista.length+' cheque(s) na lista · Total do adiantamento: R$ '+total.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  el.textContent='📋 '+lista.length+' cheque(s) na lista · Total do adiantamento: R$ '+total.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 function _adtParseVal(s){
   s=String(s||'').trim().replace(/[^0-9.,-]/g,'');
@@ -8644,7 +8663,7 @@ async function excluirCheque(cheqId){
   const _removido=r.removed||alvo.cheque;
   const _forn=FORNECEDORES.find(f=>f.cod===alvo.cod);
   registrarHistorico('Cheque','Excluído',
-    (_forn?_forn.nome:alvo.cod)+' — cheque nº '+(_removido.num||'')+' — R$ '+Number(_removido.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2}),
+    (_forn?_forn.nome:alvo.cod)+' — cheque nº '+(_removido.num||'')+' — R$ '+Number(_removido.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),
     _removido, {fornCod:alvo.cod});
   showToast('Cheque excluído.','success');
   return true;
@@ -8670,7 +8689,7 @@ function abrirBaixaCheque(cheqId){
   if(!cheq){ showToast('Cheque não encontrado','error'); return; }
   document.getElementById('baixa-cheq-id').value=cheqId;
   document.getElementById('baixa-cheq-info').innerHTML=
-    `<b>Nº ${cheq.num}</b> — <b>R$ ${Number(cheq.valor).toLocaleString('pt-BR',{minimumFractionDigits:2})}</b><br>`+
+    `<b>Nº ${cheq.num}</b> — <b>R$ ${Number(cheq.valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><br>`+
     `Bom Para: ${cheq.bomPara||'—'} · Banco: ${cheq.banco||'—'}<br>`+
     `Fornecedor: ${(Object.entries(CHEQUES_POR_FORN).find(([k,l])=>l.includes(cheq))||[])[0]||'—'}`;
   
@@ -8765,7 +8784,7 @@ function cheqTab(t){
 
 function renderCheqHistorico(){
   const el=document.getElementById('cheq-hist-body'); if(!el) return;
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const all=[];
   Object.entries(CHEQUES_POR_FORN).forEach(([cod,lista])=>{
     const forn=FORNECEDORES.find(f=>f.cod===cod);
@@ -8871,7 +8890,7 @@ async function marcarDescontadoFornecedor(fornCod){
   const alvo=lista.map((c,i)=>({c,i})).filter(x=>_cheqDescPend(x.c));
   if(alvo.length===0) return;
   const total=alvo.reduce((s,x)=>s+Number(x.c.valor||0),0);
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   if(!confirm('Descontar TODOS os '+alvo.length+' cheque(s) deste fornecedor (R$ '+fmt(total)+') na carga?')) return;
   try{
     for(let k=0;k<alvo.length;k+=200){
@@ -8895,7 +8914,7 @@ async function reativarCheque(cheqId){
 }
 function renderDescontoForn(){
   const box=document.getElementById('desconto-forn-body'); if(!box) return;
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const grupos=[]; let totalGeral=0;
   Object.keys(CHEQUES_POR_FORN).forEach(cod=>{
     const lista=CHEQUES_POR_FORN[cod]||[];
@@ -8947,7 +8966,7 @@ function renderDescontoForn(){
 function renderCheques(){
   const tbody=document.getElementById('tb-cheques-list');
   if(!tbody)return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const isSecretaria=cu&&(cuKey==='thais'||cu.role?.includes('Secretária'));
   const banner=document.getElementById('cheq-secretaria-banner');
   if(banner) banner.style.display=isSecretaria?'block':'none';
@@ -9193,7 +9212,7 @@ function abrirDetalheCompra(dbKey){
   _dcDbKey=dbKey;
   const modal=document.getElementById('modal-detalhe-compra');
   if(!modal) return;
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const titulo=document.getElementById('dc-titulo');
   const info=document.getElementById('dc-info');
   if(titulo) titulo.textContent='🧾 Detalhes da Compra — Ticket '+(t.ticket||dbKey);
@@ -9312,7 +9331,7 @@ function editarAdiantamentoCompra(){
   const ed=document.getElementById('dc-adt-editor');
   if(!ed) return;
   const atual=Number(t.adiantamento||0);
-  const atualTxt=atual.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const atualTxt=atual.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   ed.innerHTML='<div style="margin-top:10px;padding:12px 14px;background:#fff8e1;border:1px solid #f0c36d;border-radius:8px">'
     +'<div style="font-size:.82rem;font-weight:700;color:#856404;margin-bottom:8px">✏️ Corrigir o adiantamento desta compra</div>'
     +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
@@ -9337,7 +9356,7 @@ function salvarAdiantamentoCompra(){
   if(novo<0){ alert('Valor inválido.'); return; }
   const antigo=Number(t.adiantamento||0);
   if(Math.abs(novo-antigo)<0.005){ document.getElementById('dc-adt-editor').innerHTML=''; return; }
-  if(!confirm('Trocar o adiantamento desta compra de R$ '+antigo.toLocaleString('pt-BR',{minimumFractionDigits:2})+' para R$ '+novo.toLocaleString('pt-BR',{minimumFractionDigits:2})+'?\n\nIsso recalcula o Saldo a Pagar e a Conta a Pagar desta compra.')) return;
+  if(!confirm('Trocar o adiantamento desta compra de R$ '+antigo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' para R$ '+novo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'?\n\nIsso recalcula o Saldo a Pagar e a Conta a Pagar desta compra.')) return;
   t.adiantamento=novo;
   
   var _cpAd=CONTAS_PAGAR.find(function(c){ return c.ticket===t.ticket && c.status!=='Pago'; });
@@ -9349,7 +9368,7 @@ function salvarAdiantamentoCompra(){
     if(_cpAd){ _cpAd.valor=Math.max(Number(t.saldoPagar||0),0); if(_cpAd.valor<=0.01){ _cpAd.status='Pago'; if(!_cpAd.dataPgto) _cpAd.dataPgto=t.data||''; } _cpAd._upd=Date.now(); saveContasPagar(); try{ renderContasPagar(); }catch(e){} }
   }catch(e){}
   saveDB();
-  try{ registrarHistorico('Compra','Adiantamento corrigido',(t.fornecedor||'')+' — Ticket '+(t.ticket||'')+' — adiant. de R$ '+antigo.toLocaleString('pt-BR',{minimumFractionDigits:2})+' → R$ '+novo.toLocaleString('pt-BR',{minimumFractionDigits:2}), null, {ticket:t.ticket}); }catch(e){}
+  try{ registrarHistorico('Compra','Adiantamento corrigido',(t.fornecedor||'')+' — Ticket '+(t.ticket||'')+' — adiant. de R$ '+antigo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' → R$ '+novo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}), null, {ticket:t.ticket}); }catch(e){}
   try{ renderTickets(); }catch(e){}
   try{ renderComprasSucata(); }catch(e){}
   try{ renderFluxo(); renderDashboard(); }catch(e){}
@@ -9417,7 +9436,7 @@ function lancarValorCompra(sinal){
 
   _cpAjustarCompraAntiga(t,v>0?{valor:v,desc:'Valor extra – Ticket '+t.ticket+' – '+(t.fornecedor||''),obs:'Valor extra adicionado à compra'+(obs?(' – '+obs):'')}:null);
   saveDB();
-  showToast((v<0?'➖ Valor de R$ '+Math.abs(v).toLocaleString('pt-BR',{minimumFractionDigits:2})+' tirado da compra!':'✅ Valor de R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2})+' adicionado à compra!'),'success');
+  showToast((v<0?'➖ Valor de R$ '+Math.abs(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' tirado da compra!':'✅ Valor de R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' adicionado à compra!'),'success');
   if(vEl) vEl.value=''; if(oEl) oEl.value='';
   abrirDetalheCompra(_dcDbKey);
   try{ renderTickets(); }catch(e){}
@@ -9429,7 +9448,7 @@ function removerAcrescimoCompra(idx){
   if(!t||!Array.isArray(t.acrescimos)||!t.acrescimos[idx]) return;
   if(_compraConfirmadaNoServidor(t)){ _avisarCompraDoServidor(); return; }
   const a=t.acrescimos[idx];
-  if(!confirm('Remover o valor extra de R$ '+Number(a.v||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+(a.obs?(' ('+a.obs+')'):'')+' desta compra?')) return;
+  if(!confirm('Remover o valor extra de R$ '+Number(a.v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+(a.obs?(' ('+a.obs+')'):'')+' desta compra?')) return;
   t.acrescimos.splice(idx,1);
   t.acrescimo=t.acrescimos.reduce(function(s,x){ return s+Number(x.v||0); },0);
   _recalcTotaisCompra(t);
@@ -9482,7 +9501,7 @@ function renderTickets(){
     const n=Number(v);
     return Number.isFinite(n)?n:(fallback==null?0:fallback);
   };
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   const filtStatus=(document.getElementById('filt-compra-status')?.value)||'todos';
   const filtDe=document.getElementById('filt-compra-de')?.value||'';
@@ -9669,7 +9688,7 @@ async function excluirEntradaCompra(ticket,jaConfirmado){
         if(!confirm('A compra '+id+' já tem pagamento registrado:\n'+window.erpPaymentsSummary(pagos)+'\n\n'+
           'Para excluir a compra, primeiro isso precisa ser desfeito:\n'+
           '• compensação de adiantamento: o valor volta para o adiantamento;\n'+
-          (dinheiro>0.005?'• pagamento em dinheiro: a saída de R$ '+Number(dinheiro).toLocaleString('pt-BR',{minimumFractionDigits:2})+' sai do extrato do banco;\n':'')+
+          (dinheiro>0.005?'• pagamento em dinheiro: a saída de R$ '+Number(dinheiro).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' sai do extrato do banco;\n':'')+
           '\nDesfazer e excluir a compra agora?')) return;
         const erro=await window.erpUndoPayments(pagos);
         if(erro){ showToast('Nada foi excluído: '+erro,'error',9000); return; }
@@ -9706,7 +9725,7 @@ async function excluirEntradaCompra(ticket,jaConfirmado){
     try{renderTickets();renderContasPagar();}catch(_error){}
     try{if(document.getElementById('tb-canhotos'))renderCanhotos();}catch(_error){}
     const _devolvido=result.advanceRefund&&Number(result.advanceRefund.valor)>0
-      ?' R$ '+Number(result.advanceRefund.valor).toLocaleString('pt-BR',{minimumFractionDigits:2})+' voltou como saldo do(s) adiantamento(s) '+(result.advanceRefund.adiantamentos||[]).map(a=>a.cod).join(', ')+'.'
+      ?' R$ '+Number(result.advanceRefund.valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' voltou como saldo do(s) adiantamento(s) '+(result.advanceRefund.adiantamentos||[]).map(a=>a.cod).join(', ')+'.'
       :'';
     const _pesagens=_liberadas.length?' A pesagem '+_liberadas.join(', ')+' voltou para "Aguardando preço": o material continua no estoque até você lançar a notinha de novo ou excluir a pesagem.':'';
     showToast('Compra '+id+' excluída com segurança.'+_devolvido+_pesagens,'success',(_devolvido||_pesagens)?10000:4500);
@@ -9795,7 +9814,7 @@ function getPrecosFornMsg(){
   const precos=PRECOS_FORN_DATA[cod]||{};
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const div='━━━━━━━━━━━━━━━━━━━━━━━━━';
   const itens=_precosOrdenados(precos);
@@ -9842,7 +9861,7 @@ async function compartilharImagemPrecosForn(){
   if(itens.length===0){alert('Nenhum preço definido para este fornecedor.');return;}
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
 
   const box=document.getElementById('pf-img-box');
@@ -9903,7 +9922,7 @@ function imprimirPrecosForn(){
   const precos=PRECOS_FORN_DATA[cod]||{};
   const forn=FORNECEDORES.find(f=>f.cod===cod);
   const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const itens=_precosOrdenados(precos);
   if(itens.length===0){alert('Nenhum preço definido.');return;}
@@ -10021,7 +10040,7 @@ function precoDesativarLinha(el,prefix){
 function renderPrecosFornTab(){
   const div=document.getElementById('precos-forn-container');
   if(!div)return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const cod=document.getElementById('pf-forn-sel')?.value;
   const shareBar=document.getElementById('pf-share-btns');
   if(!cod){
@@ -10189,7 +10208,7 @@ function salvarCompra(forcar, ignorarFaltantes){
     return;
   }
   const totalGeral=_r2(itens.reduce((s,it)=>s+it.total,0) + valorExtra);
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const dataFmt=data?data.split('-').reverse().join('/'):'';
 
   if(!forcar){
@@ -10600,12 +10619,12 @@ async function salvarAdiantamento(){
     try{renderAdiantamentos();renderFluxo();renderDashboard();}catch(e){console.warn('Adiantamento confirmado, atualização visual pendente',e);}
     try{
       const nome=(FORNECEDORES.find(f=>f.cod===fornCod)||window.__ERP_ADVANCE_SUPPLIER_OPTIONS__?.find(f=>f.cod===fornCod)||{}).nome||fornCod;
-      registrarHistorico('Adiantamento','Criado',nome+' — R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2})+' — '+dataFmt+' — '+(result.advance.bancoNome||forma),null,{fornCod,cod:result.advance.cod});
+      registrarHistorico('Adiantamento','Criado',nome+' — R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' — '+dataFmt+' — '+(result.advance.bancoNome||forma),null,{fornCod,cod:result.advance.cod});
     }catch(e){}
     _adtLimparPendente(user.uid,opId);
     _adtLiberarInteracao();
     cm();
-    showToast('Adiantamento confirmado no Firebase! R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2})+' | '+(_ehCheque?result.cheques.length+' cheque(s)':result.advance.bancoNome),'success',6000);
+    showToast('Adiantamento confirmado no Firebase! R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' | '+(_ehCheque?result.cheques.length+' cheque(s)':result.advance.bancoNome),'success',6000);
     return true;
   }catch(error){
     console.warn('adiantamento.gravacao',error);
@@ -10839,7 +10858,7 @@ function calcCheqTotal(){
     bar.style.display=totalRows>0?'flex':'none';
     bar.style.gap='12px';
     bar.style.flexWrap='wrap';
-    const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+    const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
     document.getElementById('cheq-total-val').textContent='R$ '+fmt(total);
     document.getElementById('cheq-qtde').textContent=totalRows+' cheque(s)';
   }
@@ -10881,7 +10900,7 @@ async function salvarCheques(){
   catch(e){ showToast('Cheques não salvos: '+e.message,'error',9000); return; }
   const _forn=FORNECEDORES.find(f=>f.cod===fornCod);
   (r.cheques||[]).filter(c=>(r.created||[]).includes(c.id)).forEach(function(c){
-    registrarHistorico('Cheque','Criado',(_forn?_forn.nome:fornCod)+' — cheque nº '+c.num+' — R$ '+Number(c.valor).toLocaleString('pt-BR',{minimumFractionDigits:2})+(c.finalidade?' — '+c.finalidade:''),null,{fornCod,id:c.id});
+    registrarHistorico('Cheque','Criado',(_forn?_forn.nome:fornCod)+' — cheque nº '+c.num+' — R$ '+Number(c.valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+(c.finalidade?' — '+c.finalidade:''),null,{fornCod,id:c.id});
   });
   cm();
   const pagosCount=cheques.filter(c=>c.status==='Compensado').length;
@@ -10923,7 +10942,7 @@ function calcCheqCliTotal(){
   const totalRows=document.querySelectorAll('#cheqcli-rows tr').length;
   if(bar){
     bar.style.display=totalRows>0?'flex':'none'; bar.style.gap='12px'; bar.style.flexWrap='wrap';
-    const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+    const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
     const tv=document.getElementById('cheqcli-total-val'); if(tv) tv.textContent='R$ '+fmt(total);
     const tq=document.getElementById('cheqcli-qtde'); if(tq) tq.textContent=totalRows+' cheque(s)';
   }
@@ -12210,7 +12229,7 @@ function onFornChange(){
 
   if(!infoDiv||!cod){ return; }
 
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const adts=(ADT_POR_FORN[cod]||[]);
   const cheqs=(CHEQUES_POR_FORN[cod]||[]);
 
@@ -12303,7 +12322,7 @@ function recalcAdtSelecionado(){
   const adtInput=document.getElementById('c-adt');
   if(adtInput){ adtInput.value=totalDesconto>0?totalDesconto.toFixed(2):'0'; calcCompra(); }
   const totalEl=document.getElementById('c-total-descontar-val');
-  if(totalEl) totalEl.textContent='R$ '+Number(totalDesconto).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  if(totalEl) totalEl.textContent='R$ '+Number(totalDesconto).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 
 function calcCompra(){
@@ -12404,7 +12423,7 @@ function populatePrecosCliSel(){
 function renderPrecosCliTab(){
   const div=document.getElementById('precos-cli-container');
   if(!div) return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const cliNome=document.getElementById('pc-cli-sel')?.value;
   const shareBar=document.getElementById('pc-share-btns');
   if(!cliNome){
@@ -12501,7 +12520,7 @@ function salvarPrecosCli(cliNome,mat,val){
 function salvarPrecosCliInline(cliNome,mat,el){
   if(!PRECOS_CLI_DATA[cliNome]) PRECOS_CLI_DATA[cliNome]={};
   const n=parseFloat(el.value)||0;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   if(n>0) PRECOS_CLI_DATA[cliNome][mat]=n;
   else delete PRECOS_CLI_DATA[cliNome][mat];
   saveDB();
@@ -12514,7 +12533,7 @@ function getPrecosCliMsg(cliNome){
   const precos=PRECOS_CLI_DATA[cliNome]||{};
   const itens=_precosOrdenados(precos);
   if(itens.length===0){alert('Nenhum preço definido para este cliente.');return null;}
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const div='━━━━━━━━━━━━━━━━━━━━━━━━━';
   let msg=`🏭 *${_empresaPrincipalRazao()}*
@@ -12569,7 +12588,7 @@ function imprimirPrecosCli(){
   const precos=PRECOS_CLI_DATA[cliNome]||{};
   const itens=_precosOrdenados(precos);
   if(itens.length===0){alert('Nenhum preço definido.');return;}
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const linhas=itens.map(([mat,val],i)=>`
     <tr style="${i%2===0?'background:#f9f9f9':''}">
@@ -12612,7 +12631,7 @@ async function compartilharImagemPrecosCli(){
   const precos=PRECOS_CLI_DATA[cliNome]||{};
   const itens=_precosOrdenados(precos);
   if(itens.length===0){alert('Nenhum preço definido para este cliente.');return;}
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const hoje=new Date().toLocaleDateString('pt-BR');
   const box=document.getElementById('pc-img-box');
   box.style.display='block';
@@ -12823,7 +12842,7 @@ function importarFornecedores(input){
 }
 
 function atualizarKpisFuncionarios(){
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const ativos=FUNCIONARIOS.filter(_erpFuncionarioAtivo);
   const inativos=FUNCIONARIOS.filter(f=>!_erpFuncionarioAtivo(f));
   const gerentes=ativos.filter(f=>(f.cargo||'').toLowerCase().includes('gerente'));
@@ -12872,7 +12891,7 @@ function _funcRow(x){
     '<td>'+esc(x.mat)+'</td><td><b>'+esc(x.nome)+'</b></td>'+
     '<td><span class="b b-'+esc(status.toLowerCase())+'">'+esc(status)+'</span></td>'+
     '<td>'+esc(x.cargo)+'</td>'+
-    '<td>'+(x.sal!==''&&x.sal!=null&&Number.isFinite(sal)?'R$ '+sal.toLocaleString('pt-BR',{minimumFractionDigits:2}):'—')+'</td>'+
+    '<td>'+(x.sal!==''&&x.sal!=null&&Number.isFinite(sal)?'R$ '+sal.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—')+'</td>'+
     '<td>'+esc(x.empresa||'—')+'</td>'+
     '<td style="font-size:.78rem">'+esc(x.cpf||'—')+'</td>'+
     '<td style="white-space:nowrap">'+
@@ -13266,7 +13285,7 @@ function _relToggle(){
 }
 function funcGerarRelatorio(){
   const empHdr=(typeof CFG_EMPRESA!=='undefined'&&CFG_EMPRESA.nome)||_empresaPrincipalLabel();
-  const fmtR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmtR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const dBR=iso=>iso?String(iso).split('-').reverse().join('/'):'';
   const aniv=iso=>{ if(!iso) return ''; const p=String(iso).split('-'); return p.length===3?(p[2]+'/'+p[1]):dBR(iso); };
   const head='<style>body{font-family:Arial,sans-serif;font-size:12px;padding:20px;color:#111}h1{font-size:18px;color:#1a3a2a;margin:0 0 2px}.sub{color:#666;font-size:12px;margin-bottom:10px}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #ccc;padding:5px 7px;font-size:11px;text-align:left}th{background:#eee}h2{font-size:14px;color:#1a5c35;margin:14px 0 4px}.tot td{font-weight:800;background:#f3f7f4}</style>';
@@ -14151,7 +14170,7 @@ function renderEstoque(){
     tbE.innerHTML='<tr><td colspan="9" style="padding:16px;text-align:center;color:#666">'+aviso+'</td></tr>';
     return;
   }
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const _isEl=_usuarioAtualEhAdmin() || window.erpCanAccessTab?.('estoque')===true;
   const materiais=_semNomesAntigos((METAIS||[]).filter(function(m){ return !!m && !_estoqueMaterialExcluido(m); })).slice().sort((a,b)=>String(a).localeCompare(String(b),'pt-BR',{sensitivity:'base'}));
   const totaisEstoque=_estoqueTotaisPorChave();
@@ -15271,7 +15290,7 @@ window['frotaAbrirManutencoes']=frotaAbrirManutencoes;
 function renderManutencoes(filtroVei){
   const tbody=document.getElementById('tb-manutencoes');
   if(!tbody) return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   let lista = filtroVei
     ? MANUTENCAO_DB.filter(m=>m.veiId===filtroVei)
     : MANUTENCAO_DB;
@@ -15303,7 +15322,7 @@ function frotaFicha(veiId){
   const v=FROTA_DB.find(x=>x&&x.id===veiId);
   if(!v){ showToast('Veículo não encontrado.','error'); return; }
   const vIdx=FROTA_DB.indexOf(v);
-  const fmt=function(n){ return Number(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2}); };
+  const fmt=function(n){ return Number(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
   const manuts=MANUTENCAO_DB.filter(m=>m&&m.veiId===veiId).slice()
     .sort(function(a,b){
       const ka=String(a.data||'').split('/').reverse().join(''), kb=String(b.data||'').split('/').reverse().join('');
@@ -15473,7 +15492,7 @@ function abrirNovaManutencao(veiIdOverride){
   nmItensInit([]);
 }
 
-function _nmFmt(v){ return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2}); }
+function _nmFmt(v){ return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function nmItensInit(itens){
   const box=document.getElementById('nm-itens'); if(!box) return;
   box.innerHTML='';
@@ -15924,11 +15943,11 @@ function ctPreviewParc(){
   if(!prev) return;
   if(!mesVal||nparc<1||valor<=0){prev.style.display='none';return;}
   const [anoI,mesI]=mesVal.split('-').map(Number);
-  const total=(valor*nparc).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const total=(valor*nparc).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   let m=mesI+nparc-1; let a=anoI+Math.floor((m-1)/12); m=((m-1)%12)+1;
   const ult=String(dia).padStart(2,'0')+'/'+String(m).padStart(2,'0')+'/'+a;
   prev.style.display='block';
-  prev.textContent=nparc+'x de R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2})+' → Total R$ '+total+' | Última parcela: '+ult;
+  prev.textContent=nparc+'x de R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' → Total R$ '+total+' | Última parcela: '+ult;
 }
 
 function _nomesContratoEmpresa(){
@@ -16033,7 +16052,7 @@ async function salvarContrato(){
 function renderContratos(){
   const tb=document.getElementById('tb-contratos');
   if(!tb) return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fmtDate=s=>s?s.split('-').reverse().join('/'):'—';
   const hoje=_hojeISO();
   if(!CONTRATOS_DB.length){
@@ -16444,7 +16463,7 @@ window.erpPayablesApply=function(kind,result){
   if(Array.isArray(result.advanceEntries)&&result.fornCod){ ADT_POR_FORN[result.fornCod]=result.advanceEntries; try{ renderAdiantamentos(); }catch(e){} }
   if(result.ticket&&result.ticketKey&&typeof TICKETS_DB!=='undefined'){ TICKETS_DB[result.ticketKey]=result.ticket; try{ renderTickets(); }catch(e){} }
   if(kind==='reversal'&&payable){
-    try{ registrarHistorico('Contas a Pagar','Pagamento excluído',(payable.cred||payable.desc||payable.id)+' — R$ '+Number(result.reversedAmount||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+(payable.ticket?' | Ticket '+payable.ticket:''),payable,{cpId:payable.id}); }catch(e){}
+    try{ registrarHistorico('Contas a Pagar','Pagamento excluído',(payable.cred||payable.desc||payable.id)+' — R$ '+Number(result.reversedAmount||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+(payable.ticket?' | Ticket '+payable.ticket:''),payable,{cpId:payable.id}); }catch(e){}
   }
   try{ const serialized=JSON.stringify(CONTAS_PAGAR); if(serialized.length<1024*1024) localStorage.setItem('mm_cp',serialized); }catch(e){}
   try{ renderContasPagar(); }catch(e){}
@@ -16483,7 +16502,7 @@ window.erpPaymentsSummary=function(rows){
   return (rows||[]).map(function(r){
     const tipo=r.advance>0.005&&r.cash<=0.005?'compensação de adiantamento':r.barter?'pagamento em permuta':r.advance>0.005?'pagamento com adiantamento':'pagamento';
     const data=r.date?(String(r.date).indexOf('-')>=0?String(r.date).split('-').reverse().join('/'):r.date):'';
-    return '• '+(r.ticket?'Pedido '+r.ticket:(r.desc||'Conta '+r.payableId))+': '+tipo+' de R$ '+Number(r.amount).toLocaleString('pt-BR',{minimumFractionDigits:2})+(data?' em '+data:'');
+    return '• '+(r.ticket?'Pedido '+r.ticket:(r.desc||'Conta '+r.payableId))+': '+tipo+' de R$ '+Number(r.amount).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+(data?' em '+data:'');
   }).join('\n');
 };
 window.erpUndoPayments=async function(rows){
@@ -16793,7 +16812,7 @@ function verCRdaVenda(vendaId){
   const crList=CONTAS_RECEBER.filter(c=>c.vendaId===vendaId);
   if(crList.length===0){alert('Nenhum lançamento em Contas a Receber vinculado a esta venda.');return;}
   
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const linhas=crList.map((c,i)=>`
     <tr style="border-bottom:1px solid #eee">
       <td style="padding:6px 8px">${c.forma||'—'}</td>
@@ -16892,7 +16911,7 @@ async function _vendaApiEnviar(payload){
 }
 window.erpSalesRequest=_vendaApi;
 function _vendaAvisoBancoManual(lista){
-  const fmt=function(x){ return Number(x||0).toLocaleString('pt-BR',{minimumFractionDigits:2}); };
+  const fmt=function(x){ return Number(x||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
   return (lista||[]).length?' Confira o extrato: '+lista.map(function(m){ return String(m.banco)+' R$ '+fmt(m.valor); }).join(', ')+' continua lançado no banco (lançamento antigo, sem vínculo).':'';
 }
 function _vendaNoBanco(v){
@@ -16916,7 +16935,7 @@ function _vendaBaixaPrevista(v){
 }
 async function marcarVendaPaga(idx){
   const v=VENDAS_DB[idx]; if(!v) return false;
-  if(!confirm('Marcar a venda de '+v.cliente+' — R$ '+Number(v.total||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+' como PAGA?'+_vendaBaixaPrevista(v))) return false;
+  if(!confirm('Marcar a venda de '+v.cliente+' — R$ '+Number(v.total||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' como PAGA?'+_vendaBaixaPrevista(v))) return false;
   try{ await _vendaApi({action:'mark-paid',saleId:v.id}); showToast('Venda marcada como paga!','success'); return true; }
   catch(error){ showToast('Não foi possível marcar como paga: '+error.message,'error',9000); return false; }
 }
@@ -16938,7 +16957,7 @@ async function excluirVenda(btnOrIdx){
   if(vid){ const porId=_vendaIdx(vid); if(porId>=0) idx=porId; }
   const v=VENDAS_DB[idx];
   if(!v){ alert('Venda não encontrada.'); return false; }
-  if(!confirm('Excluir venda de '+v.cliente+' — R$ '+Number(v.total||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+'?\nEsta ação não pode ser desfeita.'+(_vendaNoBanco(v)?'\nOs recebimentos que esta venda lançou no banco também serão desfeitos.':''))) return false;
+  if(!confirm('Excluir venda de '+v.cliente+' — R$ '+Number(v.total||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'?\nEsta ação não pode ser desfeita.'+(_vendaNoBanco(v)?'\nOs recebimentos que esta venda lançou no banco também serão desfeitos.':''))) return false;
   try{
     const r=await _vendaApi({action:'delete',saleId:v.id});
     try{ cm(); }catch(e){}
@@ -17134,7 +17153,7 @@ const EMP_COLORS = {};
 function saveDespDB(){ localStorage.setItem('mm_desp_grupo', JSON.stringify(DESP_DB)); try{fbSalvar();}catch(e){} }
 function loadDespDB(){ if(window.__FB_DATA_READY__===true) return; try{ const v=localStorage.getItem('mm_desp_grupo'); if(v){ DESP_DB.length=0; JSON.parse(v).forEach(x=>DESP_DB.push(x)); } }catch(e){} }
 
-function despFmt(v){ return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2}); }
+function despFmt(v){ return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
 function getMes(){
   const el=document.getElementById('fil-mes');
@@ -17436,7 +17455,7 @@ function salvarDespesa(){
   renderDashboard();
   if(gerarCP){
     const vencFmtShow=venc?venc.split('-').reverse().join('/'):'(mesma data)';
-    const valorFmt=Number(valor).toLocaleString('pt-BR',{minimumFractionDigits:2});
+    const valorFmt=Number(valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
     showToast('Despesa salva! Conta a Pagar gerada · '+forn.toUpperCase()+' · R$ '+valorFmt+' · Venc: '+vencFmtShow,'success',4000);
   } else {
     showToast('Despesa salva com sucesso!','success');
@@ -17483,7 +17502,7 @@ function exportarPDF(){
       <td>${d.descricao||'—'}</td>
       <td>${d.banco||'—'}</td>
       <td>${d.forma}</td>
-      <td style="text-align:right;font-weight:700;color:#c0392b">R$ ${Number(d.valor).toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
+      <td style="text-align:right;font-weight:700;color:#c0392b">R$ ${Number(d.valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
     </tr>`).join('');
   const html=`<!DOCTYPE html><html><head><meta charset="UTF-8">
   <title>Extrato ${emp||'Geral'} – ${nomeMes}</title>
@@ -17503,7 +17522,7 @@ function exportarPDF(){
   <table>
     <thead><tr><th>Data</th><th>Empresa</th><th>Categoria</th><th>Fornecedor</th><th>Descrição</th><th>Banco</th><th>Forma</th><th>Valor R$</th></tr></thead>
     <tbody>${rows}</tbody>
-    <tfoot><tr><td colspan="7" style="text-align:right">TOTAL</td><td style="text-align:right;color:#c0392b">R$ ${total.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td></tr></tfoot>
+    <tfoot><tr><td colspan="7" style="text-align:right">TOTAL</td><td style="text-align:right;color:#c0392b">R$ ${total.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr></tfoot>
   </table>
   <script>window.onload=()=>window.print()<\/script>
   </body></html>`;
@@ -17705,7 +17724,7 @@ function initDespesas(){
         const thead = document.getElementById('custo-mot-thead');
         const tbody = document.getElementById('custo-mot-body');
         if(!thead||!tbody) return;
-        const fmtR = v => 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2});
+        const fmtR = v => 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
         const ano = (document.getElementById('vg-custo-ano')||{}).value || new Date().getFullYear().toString();
 
         if(_custoAnualMode){
@@ -18442,7 +18461,7 @@ function initDespesas(){
         if(saldo >= -0.05){ showToast('Este cliente já está no zero (ou você é que deve). Nada a quitar.','info'); return; }
         var valor = Math.round(Math.abs(saldo)*100)/100;
         var hoje = new Date().toLocaleDateString('pt-BR');
-        var fmtBR = function(n){ return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2}); };
+        var fmtBR = function(n){ return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
         if(!confirm('Quitar o saldo de '+_fcCliAtual+'?\n\nVou lançar um REEMBOLSO (crédito) de R$ '+fmtBR(valor)+' com a data de hoje ('+hoje+'), deixando a ficha no ZERO.\n\nIsso NÃO apaga nada — é um lançamento que você pode editar ou excluir depois.')) return;
         var cliente=_fcCliAtual;
         _cliCreditoApi({action:'save-entry',cliente:cliente,entry:{data:hoje,tipo:'reembolso',peso:0,valorkg:0,material:'',num:'',emitente:'',destino:'',valor:valor,hist:'Quitação — reembolso (cheques devolvidos conferidos)'}})
@@ -18592,7 +18611,7 @@ function initDespesas(){
       }
 
       function ffRenderFicha(cod, filtDe, filtAte){
-        var fmt=function(v){ return _numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2}); };
+        var fmt=function(v){ return _numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
         var fmtD=function(d){ return _fmtDataBR(d)||'-'; };
         var toIso=function(d){
           if(!d) return '';
@@ -19095,7 +19114,7 @@ function initDespesas(){
           if(!_alvoCh){ showToast('Cheque não encontrado. Atualize a tela.','error'); return; }
           _chequeFornApi(_chequeFornPedido(_alvoCh,{action:'delete'})).then(function(r){
             var _rm=r.removed||_alvoCh.cheque;
-            registrarHistorico('Cheque','Excluído','Ficha do fornecedor — cheque nº '+(_rm.num||'')+' — R$ '+Number(_rm.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2}),_rm,{fornCod:fornCod});
+            registrarHistorico('Cheque','Excluído','Ficha do fornecedor — cheque nº '+(_rm.num||'')+' — R$ '+Number(_rm.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),_rm,{fornCod:fornCod});
             _ffDepois();
             showToast('Cheque excluído.','success');
           }).catch(function(e){ showToast('Cheque não excluído: '+e.message,'error',9000); });
@@ -19104,7 +19123,7 @@ function initDespesas(){
           _saldoFornApi({action:'clear',fornCod:fornCod,expected:_saldoFornEsperado(fornCod)}).then(function(r){
             var _rm=r.removed||{};
             registrarHistorico('Fornecedor',tipo==='credito_fornecedor'?'Crédito cancelado':'Saldo devedor cancelado',
-              'Ficha do fornecedor — R$ '+Number(_rm.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+(_rm.ticket?' (compra '+_rm.ticket+')':''),_rm,{fornCod:fornCod});
+              'Ficha do fornecedor — R$ '+Number(_rm.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+(_rm.ticket?' (compra '+_rm.ticket+')':''),_rm,{fornCod:fornCod});
             _ffDepois();
             showToast(tipo==='credito_fornecedor'?'Crédito do fornecedor cancelado.':'Saldo devedor cancelado.','success');
           }).catch(function(e){ showToast('Saldo não cancelado: '+e.message,'error',9000); });
@@ -19125,11 +19144,11 @@ function initDespesas(){
         if(!cod||!(valor>0)){ showToast('Saldo não encontrado. Atualize a Ficha.','error'); return; }
         var forn=FORNECEDORES.find(function(f){ return f.cod===cod; });
         var nome=forn?forn.nome:cod;
-        if(!confirm('Levar o saldo devedor de R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2})+' para Contas a Pagar?\n\n'
+        if(!confirm('Levar o saldo devedor de R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' para Contas a Pagar?\n\n'
           +'Vira uma conta a pagar para '+nome+', com vencimento hoje (dá para mudar depois em Contas a Pagar).\n'
           +'O valor continua na Ficha, agora como conta a pagar.')) return;
         _saldoFornApi({action:'to-payable',fornCod:cod,expected:_saldoFornEsperado(cod)}).then(function(r){
-          registrarHistorico('Fornecedor','Saldo devedor levado para Contas a Pagar',nome+' — R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2})+' — conta '+((r.payable||{}).id||''),r.removed||null,{fornCod:cod});
+          registrarHistorico('Fornecedor','Saldo devedor levado para Contas a Pagar',nome+' — R$ '+valor.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' — conta '+((r.payable||{}).id||''),r.removed||null,{fornCod:cod});
           ffRenderFicha(cod,(document.getElementById('ff-de')||{}).value||'',(document.getElementById('ff-ate')||{}).value||'');
           showToast('Saldo devedor lançado em Contas a Pagar.','success',6000);
         }).catch(function(e){ showToast('Saldo não levado para Contas a Pagar: '+e.message,'error',9000); });
@@ -19147,14 +19166,14 @@ function initDespesas(){
         if(s.indexOf(',')>=0){ s=s.replace(/\./g,'').replace(',','.'); }
         var v=parseFloat(s)||0;
         if(v<=0){ showToast('Valor inválido.','error'); return; }
-        var euDevo=confirm('Esse saldo inicial de R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2})+' é:\n\n'
+        var euDevo=confirm('Esse saldo inicial de R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' é:\n\n'
           +'▶ Clique OK  se VOCÊ DEVE a '+nome+' (ele tem a receber de você)\n'
           +'▶ Clique CANCELAR  se '+nome.toUpperCase()+' TE DEVE (você tem a receber dele)');
         if(euDevo){
           var valorCp=Math.round(v*100)/100;
           _cpApi({action:'create',payable:{desc:'Saldo inicial — '+nome,cred:nome,cat:'Compra de Sucata',tipoForn:'compra',venc:_hojeISO(),valor:valorCp,obs:'Saldo inicial lançado pela Ficha do fornecedor',origem:'compra_antiga',fornCod:cod}})
             .then(function(){
-              showToast('Saldo inicial de R$ '+valorCp.toLocaleString('pt-BR',{minimumFractionDigits:2})+' lançado em Contas a Pagar para '+nome+'.','success',7000);
+              showToast('Saldo inicial de R$ '+valorCp.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' lançado em Contas a Pagar para '+nome+'.','success',7000);
               ffRenderFicha(cod,(document.getElementById('ff-de')||{}).value||'',(document.getElementById('ff-ate')||{}).value||'');
             })
             .catch(function(e){ showToast('Saldo inicial não lançado: '+e.message,'error',9000); });
@@ -19644,7 +19663,7 @@ function initDespesas(){
           
           var _fL=0,_fR=0;
           list.forEach(function(c){ _fL+=Number(c.litros)||0; _fR+=Number(c.total)||0; });
-          cnt.textContent='('+list.length+' de '+COMBUSTIVEL_DB.length+' registros · '+_fL.toLocaleString('pt-BR',{maximumFractionDigits:1})+' L · R$ '+_fR.toLocaleString('pt-BR',{minimumFractionDigits:2})+')';
+          cnt.textContent='('+list.length+' de '+COMBUSTIVEL_DB.length+' registros · '+_fL.toLocaleString('pt-BR',{maximumFractionDigits:1})+' L · R$ '+_fR.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+')';
         }
         if(!list.length){
           tb.innerHTML='<tr><td colspan="14" style="text-align:center;color:#aaa;padding:20px">'+(COMBUSTIVEL_DB.length?'Nenhum resultado para os filtros aplicados.':'Nenhum abastecimento registrado.')+'</td></tr>';
@@ -21812,7 +21831,7 @@ function csCarregarForn(forceName){
   const cheqs=[..._cheqsBase.filter(c=>!c._aplicadoTicket), ...adtCheqs];
   const _sdRaw=SALDO_DEVEDOR_FORN&&SALDO_DEVEDOR_FORN[fornCod];
   const saldoDev=_sdRaw?(typeof _sdRaw==='object'?(_sdRaw.valor||0):Number(_sdRaw||0)):0;
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   const byMat={};
   tickets.forEach(([k,t])=>{
@@ -21946,7 +21965,7 @@ function csCalc(){
   const body=document.getElementById('cs-lanc-body'); if(!body) return;
   const n=parseInt(body.dataset.itensCount)||0;
   const itens=JSON.parse(body.dataset.itensData||'[]');
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   let total=0;
   for(let i=0;i<n;i++){
     const pr=parseFloat(document.getElementById('cspr-'+i)?.value||0);
@@ -21985,7 +22004,7 @@ async function csConfirmarEntrada(fornNome){
   const adts=JSON.parse(body.dataset.adtsData||'[]');
   const ticketKeys=JSON.parse(body.dataset.ticketKeys||'[]');
   const fornCod=body.dataset.fornCod||'';
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   let total=0;
   const itensFinal=itens.map((it,i)=>{
@@ -25042,7 +25061,7 @@ function csAbrirImpureza(dbKey){
       <td style="text-align:right"><input type="number" id="imp-preco-${i}" value="${preco}" min="0" step="0.01"
         oninput="csRecalcRow(${i},${liqOrig})" title="Corrigir o preço por kg desta linha"
         style="width:90px;padding:4px;border:1.5px solid #f0a500;border-radius:5px;text-align:right;background:#fff8e1"></td>
-      <td style="text-align:right;font-weight:700" id="imp-tot-${i}">R$ ${(liqAjust*preco).toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
+      <td style="text-align:right;font-weight:700" id="imp-tot-${i}">R$ ${(liqAjust*preco).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
     </tr>`;
     }).join('');
   modal.style.display='flex';
@@ -25061,7 +25080,7 @@ function csRecalcRow(i,liqOrig,preco){
 
   const liqAjust=Math.max(liqOrig-imp,0);
   if(liqEl) liqEl.textContent=liqAjust.toFixed(3);
-  if(totEl) totEl.textContent='R$ '+(liqAjust*preco).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  if(totEl) totEl.textContent='R$ '+(liqAjust*preco).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 
 function csAplicarGlobal(){
@@ -25282,7 +25301,7 @@ function _popularAnosFiscais(){
     const anterior=el.value; el.innerHTML=html; el.value=anterior&&anos.has(Number(anterior))?anterior:String(atual);
   });
 }
-function fmtR(v){ return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2}); }
+function fmtR(v){ return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
 function fiscalChave(){
   const m=document.getElementById('fiscal-sel-mes')?.value||'01';
@@ -25329,7 +25348,7 @@ function fiscalExportarPDF(){
   const {ano,label,empNome}=_fiscalPeriodoInfo();
   const {ent,sai}=_fiscalNotasDoMes();
   if(!ent.length && !sai.length){ showToast('Nenhuma nota neste mês para exportar.','info'); return; }
-  const fmtR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmtR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const linhas=(lista,quem)=>lista.map(n=>{
     const valor=n.valorTotal||n.itens.reduce((a,i)=>a+(i.valor||0),0);
     const kg=n.itens.reduce((a,i)=>a+(Number(i.kg)||0),0);
@@ -25424,7 +25443,7 @@ function fiscalRenderApuracao(){
   const _ak=_apurKey(ano);
   if(!FISCAL_APUR[_ak]) FISCAL_APUR[_ak]={estIni0:0,m:{}};
   const tbl=document.getElementById('apur-tabela'); if(!tbl) return;
-  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const inp=(mm,campo,val)=>'<input value="'+fmt(val)+'" onchange="apurEdit(\''+mm+'\',\''+campo+'\',this)" style="width:92px;text-align:right;border:1.5px solid #9ec5f0;background:#f2f8ff;color:#1565c0;font-weight:700;border-radius:5px;padding:3px 5px;font-size:.76rem">';
   const numTd=(v,bold,cor)=>'<td style="text-align:right;padding:4px 6px;white-space:nowrap'+(bold?';font-weight:800':'')+(cor?';color:'+cor:'')+'">'+fmt(v)+'</td>';
   const numTdA=(x,v,bold,cor)=> x.ativo ? numTd(v,bold,cor) : '<td style="text-align:right;padding:4px 6px;color:#ccc">—</td>';
@@ -25669,7 +25688,7 @@ function fiscalRenderEstoqueFaixa(){
   if(!tb) return;
   const margem=parseFloat((document.getElementById('fiscal-est-margem')||{}).value)||0;
   const fmtKg=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:1})+' kg';
-  const fmtR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmtR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const _dIso=d=>{ if(!d)return''; d=String(d); if(d.indexOf('/')>=0){var p=d.split('/');return (p[2]||'')+'-'+(p[1]||'')+'-'+(p[0]||'');} return d; };
 
   const porProduto={};
@@ -25774,7 +25793,7 @@ function fiscalAbrirVendaRapida(prod, precoCompra, precoSugerido, disponivel){
   if(!_fiscalGateLock('registrar venda')) return;
   _vrCtx={prod, precoCompra, disponivel:Number(disponivel)||0};
   const today=_hojeISO();
-  const fmtR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmtR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fmtKg=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:1})+' kg';
   const body=document.getElementById('modal-body');
   body.className='modal';
@@ -25805,7 +25824,7 @@ function fiscalCalcVendaRapidaTotal(){
   const kg=parseFloat(document.getElementById('vr-kg')?.value)||0;
   const preco=parseFloat(document.getElementById('vr-preco')?.value)||0;
   const el=document.getElementById('vr-total');
-  if(el) el.textContent=(kg*preco).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  if(el) el.textContent=(kg*preco).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const aviso=document.getElementById('vr-aviso');
   if(aviso) aviso.style.display=(_vrCtx && kg>(_vrCtx.disponivel+0.001))?'block':'none';
 }
@@ -25850,7 +25869,7 @@ function fiscalCarregarMes(){
   document.getElementById('fiscal-mes-label').textContent=_MESES_NOME[mes]+' / '+ano;
   const d=FISCAL_DB[chave]||{};
   const r=d.resumo||{};
-  const fmtV=v=>v?Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2}):'';
+  const fmtV=v=>v?Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
   document.getElementById('fi-fat').value  =fmtV(r.faturamento);
   document.getElementById('fi-comp').value =fmtV(r.compras);
   document.getElementById('fi-desp').value =fmtV(r.despesas);
@@ -25900,7 +25919,7 @@ function fiscalCalcResumo(){
   const ef=_parseFiscalNum('fi-ef');
   const custo=comp+desp+(ei-ef);
   const res=fat-custo;
-  const fmt=v=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   document.getElementById('fi-custo').value=fmt(custo);
   document.getElementById('fi-res').value=fmt(res);
   
@@ -26010,7 +26029,7 @@ function _fiscalNorm(e, tipoDefault){
 function _fiscalRenderTabela(lista, tbId, totalElId, tipoDefault, corValor, fnExcluir, filtroFn=null, tipoArr='saidas', showPagamento=false){
   const tb=document.getElementById(tbId);
   if(!tb)return;
-  const fmtR=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmtR=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fmtKg=v=>v?Number(v).toLocaleString('pt-BR',{minimumFractionDigits:3})+' kg':'—';
   if(!lista.length){
     tb.innerHTML=`<tr><td colspan="6" style="text-align:center;color:#aaa;padding:16px">Nenhum lançamento neste mês</td></tr>`;
@@ -26224,7 +26243,7 @@ function fiscalAbrirPagamento(tipoArr,nfIdx){
   const jaoPago=pgts.reduce((s,p)=>s+Number(p.valor||0),0);
   const saldo=Math.max(0,vNF-jaoPago);
   const today=_hojeISO();
-  const fmtR=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmtR=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const body=document.getElementById('modal-body');
   body.className='modal';
   body.innerHTML=`
@@ -26394,7 +26413,7 @@ function fiscalAddItemModal(prefixo){
 function fiscalCalcTotal(prefixo){
   const tot=[...document.querySelectorAll('#'+prefixo+'-itens-body .'+prefixo+'-val')].reduce((s,i)=>s+(parseFloat(i.value)||0),0);
   const el=document.getElementById(prefixo+'-total');
-  if(el) el.textContent=tot.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  if(el) el.textContent=tot.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 
 function _nomesFiscais(tipo){
@@ -26458,7 +26477,7 @@ function fiscalAbrirEditar(tipoArr, idx){
 function fiscalEditCalcTotal(){
   const tot=[...document.querySelectorAll('#fe-itens-body .fe-val')].reduce((s,i)=>s+(parseFloat(i.value)||0),0);
   const el=document.getElementById('fe-total');
-  if(el) el.textContent=tot.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  if(el) el.textContent=tot.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 
 function fiscalEditAddItem(){
@@ -26929,7 +26948,7 @@ function _fiscalImportarLista(files){
       let ok=0; const resumo=[];
       xmlList.forEach(function(item){
         const res=fiscalParsearXMLNFe(item.text);
-        if(res&&res.ok){ ok++; resumo.push('✅ '+res.tipo+' — NF '+(res.nNF||'?')+' — '+(res.nome||'')+' — R$ '+Number(res.vNF||0).toLocaleString('pt-BR',{minimumFractionDigits:2})); }
+        if(res&&res.ok){ ok++; resumo.push('✅ '+res.tipo+' — NF '+(res.nNF||'?')+' — '+(res.nome||'')+' — R$ '+Number(res.vNF||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})); }
         else { resumo.push('❌ '+item.name+': '+((res&&res.erro)||'não é NF-e')); }
       });
       if(statusEl){ statusEl.style.color=ok?'#27ae60':'#e74c3c';
@@ -27285,7 +27304,7 @@ function fiscalAdicionarLinha(isEntrada, obj){
 
 function fiscalRenderAnual(){
   const ano=document.getElementById('fiscal-sel-ano-anual')?.value||_anoAtual();
-  const fmt=v=>'R$ '+_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>'R$ '+_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const trimestres=[
     {label:'1º Tri (jan-mar)', meses:['01','02','03']},
     {label:'2º Tri (abr-jun)', meses:['04','05','06']},
@@ -27321,8 +27340,8 @@ function fiscalRenderAnual(){
       const m=String(i+1).padStart(2,'0');
       const v=(FISCAL_DB[_fPfx()+ano+'-'+m]?.resumo?.folha)||0;
       totalFolha+=v;
-      return `<div style="background:#fff;border:1.5px solid #ddd;border-radius:8px;padding:10px;text-align:center"><div style="font-size:.8rem;color:#666">${nm}</div><div style="font-weight:700;font-size:.95rem">${v?'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2}):'—'}</div></div>`;
-    }).join('')+`<div style="background:#e8f5e9;border:2px solid #27ae60;border-radius:8px;padding:10px;text-align:center"><div style="font-size:.8rem;color:#27ae60;font-weight:700">TOTAL ANO</div><div style="font-weight:800;font-size:.95rem;color:#27ae60">R$ ${Number(totalFolha).toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>`;
+      return `<div style="background:#fff;border:1.5px solid #ddd;border-radius:8px;padding:10px;text-align:center"><div style="font-size:.8rem;color:#666">${nm}</div><div style="font-weight:700;font-size:.95rem">${v?'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</div></div>`;
+    }).join('')+`<div style="background:#e8f5e9;border:2px solid #27ae60;border-radius:8px;padding:10px;text-align:center"><div style="font-size:.8rem;color:#27ae60;font-weight:700">TOTAL ANO</div><div style="font-weight:800;font-size:.95rem;color:#27ae60">R$ ${Number(totalFolha).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</div></div>`;
   }
 }
 
@@ -27377,7 +27396,7 @@ function fiscalRenderImpostos(){
   const a=document.getElementById('fiscal-imp-ano')?.value||_anoAtual();
   const chave=_fPfx()+a+'-'+m;
   const imp=(FISCAL_DB[chave]?.impostos)||{};
-  const fmtV=v=>v?Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2}):'';
+  const fmtV=v=>v?Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
   const _si=id=>{ const el=document.getElementById(id); if(el) el.value=fmtV(imp[id.replace('imp-','')]); };
   _si('imp-irpj'); _si('imp-csll'); _si('imp-cofins'); _si('imp-pis');
   _si('imp-juros'); _si('imp-multas');
@@ -27395,7 +27414,7 @@ function _parseImpNum(id){
 
 function fiscalCalcImpostos(){
   const regime=_fiscalRegimeAtual();
-  const fmt=v=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt=v=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   let total=0;
   if(regime==='simples'){
     const das=_parseImpNum('imp-das');
@@ -27462,7 +27481,7 @@ function fiscalAutoPisCofins(){
     return;
   }
   const pis=fat*rt.pis/100, cofins=fat*rt.cofins/100;
-  const fmt2=v=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmt2=v=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const elP=document.getElementById('imp-pis');   if(elP) elP.value=fmt2(pis);
   const elC=document.getElementById('imp-cofins'); if(elC) elC.value=fmt2(cofins);
   fiscalCalcImpostos();
