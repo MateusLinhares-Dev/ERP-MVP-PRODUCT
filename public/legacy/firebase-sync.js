@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-14-1100-v323-recebimento-so-com-forma-e-banco';
+  const _APP_BUILD = '2026-12-14-1200-v324-folha-desconta-vales-e-dinheiro-com-duas-casas';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

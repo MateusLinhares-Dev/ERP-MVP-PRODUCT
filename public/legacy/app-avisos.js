@@ -18,7 +18,7 @@
   function _hojeD(){ var d=new Date(); return {y:d.getFullYear(), m:d.getMonth()+1, d:d.getDate()}; }
   function _parseNasc(s){ if(!s) return null; var p=String(s).split('-'); if(p.length!==3) return null; return {y:+p[0], m:+p[1], d:+p[2]}; }
   function _parseVenc(s){ if(!s) return null; var p=String(s).split('/'); if(p.length!==3) return null; return new Date(+p[2], (+p[1])-1, +p[0]); }
-  function _fmtBR(v){ try{ return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2}); }catch(e){ return v; } }
+  function _fmtBR(v){ try{ return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }catch(e){ return v; } }
   function _diasEntre(a,b){ return Math.round((b - a)/86400000); }
 
   function _isLegacyBirthdayTask(a){

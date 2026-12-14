@@ -222,6 +222,62 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Folha de Pagamento não descontava os vales; "Fechar Folha" lançava outro valor; reais com três casas (14/12/2026, v324)
+
+### Vales fora da Folha
+
+**Defeito.** O campo "Mês Referência" do Novo Vale grava o mês como `2026-12`, porque `phase1-operations.js` transforma o campo em seletor de mês. A Folha só reconhecia "Dezembro/2026" ou "12/2026". Por isso, nenhum vale com mês de referência era descontado, e a coluna Vales da Folha ficava em R$ 0,00. Na cópia de 14/12, todos os 48 vales têm mês de referência nesse formato. Os de dezembro são 22, somando R$ 26.949,41, e quase todos foram dados em 30/11 para descontar em dezembro.
+
+**Segundo defeito no mesmo lugar.** O "📋 Fechar Folha / Lançar C.Pagar" fazia outra conta, diferente da tela:
+
+- não descontava o vale-transporte;
+- pegava os vales pela data em que foram dados, não pelo mês de referência.
+
+Por isso, o valor lançado em Contas a Pagar não era o "TOTAL LÍQUIDO" mostrado. Na produção, nenhuma folha foi lançada em Contas a Pagar até hoje, então nada foi pago a mais.
+
+**Agora:**
+
+- **Uma conta só:** a tela e o "Fechar Folha" usam `_folhaCalculo(f, mes)`. O valor lançado é o mesmo TOTAL LÍQUIDO da tela.
+- **Mês do desconto:** `_valeMesReferencia(v)` lê o mês de referência em `2026-12`, `12/2026` ou "Dezembro/2026". Sem referência, vale a data do vale, como antes.
+- **Custo Anual:** usa a mesma regra para a coluna Vales.
+- **Tela de Vales sem mudança:** os cartões "Vales do mês" e "Registros no mês" continuam contando pela data em que o vale foi dado.
+
+**Resultado com a cópia de 14/12:**
+
+| Mês | Vales descontados | Total Líquido |
+| --- | --- | --- |
+| Dezembro | R$ 24.115,72, de 20 funcionários | R$ 52.868,45 (era R$ 76.984,17) |
+| Novembro | R$ 15.684,66 | R$ 61.299,51 |
+
+Em dezembro faltam R$ 2.833,69 para os R$ 26.949,41: são do F005 ANDERSON, que está inativo e aparece em "Inativos — histórico".
+
+**Teste:** `test/payroll-vales.test.js` confere três pontos:
+
+- o vale com referência `2026-12` dado em 30/11 entra em dezembro e não em novembro;
+- os formatos escritos à mão são reconhecidos;
+- o "Fechar Folha" lança o mesmo Total Líquido da tela, com vale e vale-transporte.
+
+`test/employee-inactive-history.test.js` passou a carregar a conta nova.
+
+### Três casas decimais
+
+**Defeito.** A Folha de Pagamento de dezembro mostrava "TOTAL INSS R$ 6.714,064", "TOTAL LÍQUIDO R$ 76.984,169", "PROV. 13º SALÁRIO R$ 7.460,071" e "PROV. FÉRIAS R$ 9.946,761". A causa estava no formato do dinheiro das telas antigas: `toLocaleString('pt-BR',{minimumFractionDigits:2})` sem `maximumFractionDigits`, que mostra até três casas quando a conta não fecha em centavos (7,5% de INSS, 1/12 do 13º, 1/3 de férias). O mesmo formato estava no `fmt` geral e em mais 126 lugares.
+
+**Agora:**
+
+- **Formatadores de dinheiro:** os 127 passaram a usar `{minimumFractionDigits:2,maximumFractionDigits:2}`. São 123 em `app-core.js` (inclusive o `fmt` da linha 12), 1 em `app-avisos.js`, 2 em `phase1-operations.js` e 1 em `master-data-forms.js`.
+- **Sem mudança:** preço por kg (`preco` na tabela de preços e no item da venda) continua sem limite de casas, para um preço de R$ 4,125 aparecer inteiro. Na produção, todos os preços têm até duas casas.
+- Só a tela muda. Os valores gravados e as somas continuam iguais.
+
+**Teste:** `test/legacy-screen-totals.test.js` roda o `fmt` da tela e confere `6.714,06`, `7.460,07` e `2.500,00`. Também confere que os únicos formatos sem máximo de casas em `app-core.js` e `app-avisos.js` são as duas linhas de preço.
+
+**Dado a conferir (não é defeito):** o plano de saúde de dezembro está lançado duas vezes em Contas a Pagar, os dois com R$ 7.196,05 e vencimento 20/12/2026. A Elaine lançou os dois em 24/11, com cerca de um minuto de diferença:
+
+- um por Despesas Grupo, "BRADESCO", categoria "plano de saude", origem `despesas_grupo`;
+- outro no parcelamento "plano de saude (2/24)".
+
+A parcela 1/24, com vencimento 20/11/2026, continua Pendente.
+
 ## Recebimento de venda só com forma e banco (14/12/2026, v323)
 
 **Defeito.** O "✔ Pago" da venda e o "Receber" de Contas a Receber davam baixa em parcela sem forma de pagamento ou sem banco. A conta ficava "Recebido" e entrava nas entradas do Fluxo de caixa, mas não ia para nenhum extrato. As LATASA NF 7358 (R$ 249.000,00 e R$ 31.492,83) estão assim desde 11/12: forma "—", banco "—". Por isso, em dezembro, o Fluxo tem R$ 500.761 de entradas a mais que os extratos (essas duas mais a V0031).

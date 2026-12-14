@@ -62,3 +62,15 @@ test('Painel soma o estoque como a tela de Estoque, com saldo negativo e sem res
   assert.match(block, /totalEstoque\+=Math\.abs\(saldo\)<0\.05\?0:saldo;/);
   assert.match(block, /estoqueMatData\[g\.mat\]=s;/);
 });
+
+test('dinheiro nas telas antigas sai com duas casas, inclusive INSS e provisões da folha', () => {
+  const line = core.split('\n').find((row) => row.startsWith('const fmt = '));
+  const context = { _numFinito: (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback) };
+  runInNewContext(line.replace('const fmt', 'this.fmt'), context);
+  assert.equal(context.fmt(6714.064), '6.714,06');
+  assert.equal(context.fmt(89520.85 / 12), '7.460,07');
+  assert.equal(context.fmt(2500), '2.500,00');
+  const sources = ['../public/legacy/app-core.js', '../public/legacy/app-avisos.js'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const loose = sources.flatMap((source) => source.split('\n')).filter((row) => /\{\s*minimumFractionDigits:\s*2\s*\}/.test(row));
+  assert.deepEqual(loose.map((row) => /preco/.test(row)), [true, true], 'só o preço unitário pode ter mais de duas casas');
+});
