@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from 'firebase-admin/database';
 import { actorKey, type Identity } from '../../../shared/auth/identity.js';
+import { nameKey as foldKey } from '../../../shared/domain/fold.js';
 import { nameKey, tombstoneIds } from '../../../shared/domain/person.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { customerLockPath, withLocks } from '../../../shared/firebase/locks.js';
 import { openingBalanceTombstoneCleared } from '../../customers/domain/customer-references.js';
 import { customerEntries } from '../../customers/domain/customer-rules.js';
+import { materialCatalog } from '../../inventory/application/material-catalog.js';
+import { materialIndex } from '../../inventory/domain/material-catalog.js';
 import {
   BARTER_FORM,
   MAX_CHEQUES,
@@ -288,6 +291,33 @@ async function ledgerClient(db: Database, value: unknown): Promise<string> {
   return fail(422, 'CLIENT_NOT_FOUND', 'Cliente não encontrado no cadastro nem nas vendas. Atualize a tela.');
 }
 
+async function deliveredMaterial(db: Database, fields: Row, current: Row | null): Promise<void> {
+  if (fields.tipo !== 'entrega') return;
+  const typed = text(fields.material, 80);
+  if (!typed) {
+    if (Number(fields.peso) > 0)
+      fail(
+        422,
+        'MATERIAL_REQUIRED',
+        'Informe o material da entrega. Sem o material, o peso não sai do estoque.',
+      );
+    return;
+  }
+  const known = materialIndex(await materialCatalog(db));
+  const name = known.get(foldKey(typed));
+  if (name) {
+    if (text(fields.hist, 300) === 'Entrega de metal - ' + typed) fields.hist = 'Entrega de metal - ' + name;
+    fields.material = name;
+    return;
+  }
+  if (!known.size || (current && foldKey(current.material) === foldKey(typed))) return;
+  fail(
+    422,
+    'MATERIAL_NOT_FOUND',
+    `O material "${typed}" não está no cadastro. Escolha um material da lista ou cadastre-o antes em Estoque → Novo material.`,
+  );
+}
+
 async function saveEntry(context: Context, body: Row) {
   const client = await ledgerClient(context.db, body.cliente);
   const input = isRow(body.entry) ? body.entry : {};
@@ -309,9 +339,11 @@ async function saveEntry(context: Context, body: Row) {
           Math.round(Number(expected.credito || 0) * 100) !== Math.round(Number(current.credito || 0) * 100))
       )
         fail(409, 'ENTRY_CHANGED', 'Este lançamento mudou em outra tela. Atualize a ficha e tente de novo.');
+      await deliveredMaterial(context.db, fields, current);
       entry = { ...current, ...fields, id, alteradoPor: actor(context.identity), _upd: context.now() };
       next = list.map((row, at) => (at === index ? entry : row));
     } else {
+      await deliveredMaterial(context.db, fields, null);
       const taken = new Set(list.map((row) => text(row.id, 60)));
       entry = {
         id: nextEntryId(taken, context.now(), context.random),

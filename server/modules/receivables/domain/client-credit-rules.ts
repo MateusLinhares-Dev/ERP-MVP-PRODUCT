@@ -1,4 +1,4 @@
-import { toBRDate } from '../../../shared/domain/dates.js';
+import { toBRDate, wrongYear } from '../../../shared/domain/dates.js';
 import { foldAccents } from '../../../shared/domain/fold.js';
 import { fromCents, toCents } from '../../../shared/domain/money.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
@@ -50,6 +50,11 @@ function money(value: unknown): number | null {
   return fromCents(cents);
 }
 
+function yearProblem(value: unknown, subject: string): Problem | null {
+  const message = wrongYear(value, subject);
+  return message ? problem('INVALID_DATE', message) : null;
+}
+
 function date(value: unknown): string | null {
   const raw = String(value ?? '').trim();
   if (!raw) return '';
@@ -66,6 +71,8 @@ export function cleanAdvance(input: unknown): { fields: Row; problem: Problem | 
     };
   const data = date(source.data);
   if (!data) return { fields: {}, problem: problem('INVALID_DATE', 'Informe a data do adiantamento.') };
+  const advanceYear = yearProblem(data, 'A data do adiantamento');
+  if (advanceYear) return { fields: {}, problem: advanceYear };
   const fields: Row = { valor, data };
   for (const [field, max, label] of [
     ['forma', 30, 'A forma'],
@@ -96,6 +103,8 @@ export function cleanCheque(input: unknown, creating: boolean): { fields: Row; p
   const bomPara = date(source.bomPara);
   if (data === null || bomPara === null)
     return { fields: {}, problem: problem('INVALID_DATE', 'Data inválida. Use dd/mm/aaaa.') };
+  const chequeYear = yearProblem(data, 'A data do cheque') || yearProblem(bomPara, 'O "bom para" do cheque');
+  if (chequeYear) return { fields: {}, problem: chequeYear };
   const fields: Row = { num: num.value, valor, data, bomPara };
   for (const [field, max, label] of [
     ['banco', 80, 'O banco'],
@@ -189,6 +198,8 @@ export function cleanEntry(input: unknown): { fields: Row; problem: Problem | nu
   const data = date(source.data);
   if (data === null)
     return { fields: {}, problem: problem('INVALID_DATE', 'Data inválida. Use dd/mm/aaaa.') };
+  const entryYear = yearProblem(data, 'A data do lançamento');
+  if (entryYear) return { fields: {}, problem: entryYear };
   const peso = measure(source.peso, 3);
   const valorkg = measure(source.valorkg, 4);
   if (peso === null || valorkg === null)
@@ -229,6 +240,8 @@ export function cleanOpeningBalance(input: unknown): { fields: Row | null; probl
   const data = date(source.data);
   if (data === null)
     return { fields: null, problem: problem('INVALID_DATE', 'Data inválida. Use dd/mm/aaaa.') };
+  const openingYear = yearProblem(data, 'A data do saldo inicial');
+  if (openingYear) return { fields: null, problem: openingYear };
   return { fields: { valor: fromCents(cents), data }, problem: null };
 }
 

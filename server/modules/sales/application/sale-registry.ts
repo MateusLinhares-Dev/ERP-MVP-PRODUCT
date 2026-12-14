@@ -8,6 +8,7 @@ import { fail } from '../../../shared/errors/app-error.js';
 import { customerLockPath, withLocks as lockAll } from '../../../shared/firebase/locks.js';
 import { runTransaction } from '../../../shared/firebase/rtdb-transaction.js';
 import { canonicalCustomerName } from '../../customers/application/registered-name.js';
+import { materialCatalog } from '../../inventory/application/material-catalog.js';
 import { applyCredits, listOf, restoreCredits } from '../domain/sale-credits.js';
 import { orderInput, validId } from '../domain/sale-input.js';
 import {
@@ -140,23 +141,6 @@ function requireSaleId(value: unknown): string {
   const id = text(value);
   if (!validId(id)) fail(422, 'INVALID_SALE', 'Venda inválida. Atualize a tela.');
   return id;
-}
-
-const names = (value: unknown): string[] =>
-  (Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : [])
-    .map(text)
-    .filter(Boolean);
-
-async function materialCatalog(db: Database): Promise<string[]> {
-  const [materials, stock, deleted] = await Promise.all([
-    read(db, 'erp/metais'),
-    read(db, 'erp/estoque'),
-    read(db, 'erp/estoqueDeleted'),
-  ]);
-  const gone = new Set(names(deleted).map(nameKey));
-  return [...names(materials), ...Object.keys(isRaw(stock) ? stock : {})].filter(
-    (name) => name.trim() && !gone.has(nameKey(name)),
-  );
 }
 
 async function existingSale(db: Database, id: string): Promise<Raw> {

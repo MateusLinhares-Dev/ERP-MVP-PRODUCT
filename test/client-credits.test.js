@@ -194,6 +194,39 @@ test('ficha do cliente: lançar, editar e excluir lançamento pelo servidor; dé
   await reject(call({ action: 'save-entry', cliente: 'GERDAU', entry: { tipo: 'deposito', valor: 1, hist: ' ' } }), 'HISTORY_REQUIRED');
 });
 
+test('ficha do cliente: entrega de metal só com material do cadastro, na grafia do cadastro, e peso exige material', async () => {
+  srv.seed('erp/metais', ['ESTAMPARIA', 'INOX 304', 'FERRO VELHO']);
+  srv.seed('erp/estoque', { 'COBRE MEL': { inicial: 10 } });
+  srv.seed('erp/estoqueDeleted', ['FERRO VELHO']);
+  const typed = await call({ action: 'save-entry', cliente: 'GERDAU', entry: { tipo: 'entrega', data: '02/12/2026', peso: 3294.9, valorkg: 4, material: ' estamparia ', valor: 13179.6, hist: 'Entrega de metal - estamparia' } });
+  assert.deepEqual([typed.entry.material, typed.entry.hist], ['ESTAMPARIA', 'Entrega de metal - ESTAMPARIA']);
+  const stocked = await call({ action: 'save-entry', cliente: 'GERDAU', entry: { tipo: 'entrega', data: '02/12/2026', peso: 10, material: 'cobre mel', valor: 680, hist: 'carga' } });
+  assert.deepEqual([stocked.entry.material, stocked.entry.hist], ['COBRE MEL', 'carga']);
+  await reject(call({ action: 'save-entry', cliente: 'GERDAU', entry: { tipo: 'entrega', peso: 100, material: 'inox', valor: 900, hist: 'Entrega de metal - inox' } }), 'MATERIAL_NOT_FOUND');
+  await reject(call({ action: 'save-entry', cliente: 'GERDAU', entry: { tipo: 'entrega', peso: 100, material: 'FERRO VELHO', valor: 90, hist: 'x' } }), 'MATERIAL_NOT_FOUND');
+  await reject(call({ action: 'save-entry', cliente: 'GERDAU', entry: { tipo: 'entrega', peso: 100, valor: 90, hist: 'x' } }), 'MATERIAL_REQUIRED');
+  const balance = await call({ action: 'save-entry', cliente: 'GERDAU', entry: { tipo: 'entrega', valor: 29721.59, hist: 'SALDO ANTERIOR DO SISTEMA' } });
+  assert.deepEqual([balance.entry.material, balance.entry.peso], ['', 0]);
+  srv.seed('erp/fcLanc/TUPY', [{ id: 'fcl9', tipo: 'entrega', material: 'sucata antiga', peso: 5, debito: 50, credito: 0, hist: 'antigo' }]);
+  const kept = await call({ action: 'save-entry', cliente: 'TUPY', expected: { debito: 50, credito: 0 }, entry: { id: 'fcl9', tipo: 'entrega', material: 'sucata antiga', peso: 5, valor: 55, hist: 'antigo' } });
+  assert.deepEqual([kept.entry.material, kept.entry.debito], ['sucata antiga', 55]);
+  const rows = list(await read('erp/fcLanc/GERDAU'));
+  assert.deepEqual(rows.map((r) => r.material), ['ESTAMPARIA', 'COBRE MEL', '']);
+});
+
+test('ficha do cliente: ano digitado errado é recusado na data do lançamento, do adiantamento e do cheque', async () => {
+  const wrong = async (body, message) => {
+    await assert.rejects(call(body), (error) => {
+      assert.equal(error.code, 'INVALID_DATE');
+      assert.equal(error.message, message);
+      return true;
+    });
+  };
+  await wrong({ action: 'save-entry', cliente: 'GERDAU', entry: { tipo: 'deposito', data: '06/09/0202', valor: 10, hist: 'DEP.' } }, 'A data do lançamento está com o ano 0202. Confira a data.');
+  await wrong({ action: 'create-advance', cliente: 'GERDAU', advance: { data: '20/11/2206', valor: 10 } }, 'A data do adiantamento está com o ano 2206. Confira a data.');
+  await wrong({ action: 'create-cheques', cliente: 'GERDAU', cheques: [{ num: '1', valor: 10, data: '20/11/2026', bomPara: '06/09/0202' }] }, 'Cheque 1: O "bom para" do cheque está com o ano 0202. Confira a data.');
+});
+
 test('ficha do cliente: cliente sem cadastro mas com venda ou ficha antiga continua aceito; nome desconhecido é recusado', async () => {
   srv.seed('erp/vendas/V9', { id: 'V9', cliente: 'Metalúrgica Antiga', valor: 10 });
   await call({ action: 'save-entry', cliente: 'Metalúrgica Antiga', entry: { tipo: 'deposito', valor: 10, hist: 'DEP.' } });
