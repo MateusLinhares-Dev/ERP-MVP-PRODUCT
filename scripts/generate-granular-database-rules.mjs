@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 const root=process.cwd();
 const sync=fs.readFileSync(path.join(root,'public/legacy/firebase-sync.js'),'utf8');
@@ -183,6 +184,8 @@ candidate.rules.erp.purchaseDeleteOperations={'.read':false,'.write':false};
 const out=path.join(root,'database.rules.json');
 fs.writeFileSync(out,JSON.stringify(candidate,null,2)+'\n');
 fs.writeFileSync(path.join(root,'docs','database.rules.candidate.json'),JSON.stringify(candidate,null,2)+'\n');
+const canonicalJson=(value)=>Array.isArray(value)?'['+value.map(canonicalJson).join(',')+']':value&&typeof value==='object'?'{'+Object.keys(value).sort().map((key)=>JSON.stringify(key)+':'+canonicalJson(value[key])).join(',')+'}':JSON.stringify(value);
+fs.writeFileSync(path.join(root,'server/shared/firebase/rules-fingerprint.ts'),`export const EXPECTED_RULES_SHA256 = '${crypto.createHash('sha256').update(canonicalJson(candidate)).digest('hex')}';\n`);
 const policy={version:1,nodes:{}};
 const special=(value)=>value===false?{mode:'none',claims:[]}:
   value===undefined?{mode:'none',claims:[]}:

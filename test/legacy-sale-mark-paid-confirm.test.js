@@ -24,7 +24,7 @@ test('"✔ Pago" avisa a data de cada parcela e o banco antes de confirmar', () 
   };
   vm.createContext(context);
   const fmt = core.slice(core.indexOf('function _fmtDataBR('), core.indexOf('\n', core.indexOf('function _fmtDataBR(')));
-  vm.runInContext(fmt + '\n' + slice('_vendaBaixaPrevista'), context);
+  vm.runInContext('function _vendaContasReceber(){ return CONTAS_RECEBER; }\n' + fmt + '\n' + slice('_vendaBaixaPrevista'), context);
   const text = context._vendaBaixaPrevista({ id: 'V1' });
   assert.match(text, /Data do recebimento: 02\/12\/2026, 11\/12\/2026/);
   assert.match(text, /Entra no banco: terceiros\./);

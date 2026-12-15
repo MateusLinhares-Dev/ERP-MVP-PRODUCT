@@ -47,7 +47,7 @@ test('Compra de Sucata: os cartões do mês contam só as compras do mês, como 
 test('reabrir/excluir venda: só avisa que desfaz banco quando a parcela tem lançamento ligado', () => {
   const block = between('function _vendaNoBanco(v){', '\nfunction _vendaBaixaPrevista');
   const context = { CONTAS_RECEBER: [] };
-  runInNewContext(block + '\nthis.check=_vendaNoBanco;', context);
+  runInNewContext('function _vendaContasReceber(){ return CONTAS_RECEBER; }\n' + block + '\nthis.check=_vendaNoBanco;', context);
   const sale = { id: 'VD-1' };
   context.CONTAS_RECEBER = [{ vendaId: 'VD-1', status: 'Recebido', forma: 'PIX', banco: 'itau manuela' }];
   assert.equal(context.check(sale), false);
