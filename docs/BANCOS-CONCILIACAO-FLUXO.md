@@ -61,6 +61,7 @@ A sincronização da tela antiga **não grava** alguns dados, porque eles perten
 - desde a v244, todas as contas bancárias e todo o extrato (ver a seção acima).
 - desde a v251, os cheques de fornecedor da aba antiga (`cheques`) e suas marcas de exclusão (ver "Cheques de fornecedor da aba antiga").
 - desde a v252, os saldos de fornecedor (`saldoDevedor`, `saldos` e `saldoDevedorDeleted`; ver "Saldos de fornecedor").
+- desde a v328, os pagamentos recebidos pela ficha do cliente (`clientPayments`, entradas `LB-FP-…`; ver "Venda rápida e Receber pagamento na ficha do cliente").
 
 Qualquer botão que mude esses dados só na tela parece funcionar, mas volta ao recarregar. Foram corrigidos:
 
@@ -221,6 +222,392 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 - depois, como antes: abatido no fechamento, pagamentos posteriores, saldo a pagar e saldo devedor do fornecedor.
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
+
+## "Desfazer" recusava quando o resto do adiantamento tinha sido usado em outra compra (15/12/2026, v334)
+
+**Queixa (15/12, 16h49).** Na notinha T3432 do VICTOR JOSÉ RAINERT DIAS, o "Desfazer" da compensação de 15/12 dava: "O adiantamento usado neste pagamento foi usado de novo depois. Exclua primeiro o pagamento mais recente." Com isso não dava para baixar o total da notinha.
+
+**O que aconteceu.**
+- O pagamento da T3432 (R$ 110.967,30) usou dois adiantamentos:
+  - o de 11/12 inteiro (R$ 99.999,94);
+  - R$ 10.967,36 do adiantamento de 15/12, que é de R$ 40.000,36.
+- Depois, a T3478 usou o resto desse adiantamento de 15/12 (R$ 29.033,00).
+- Quando um adiantamento acaba, o servidor deixa nele só o último pedaço e o marca "Quitado". O desfazer só sabia devolver um uso parcial a um adiantamento ainda "Pendente".
+- A mensagem mandava excluir "o pagamento mais recente", mas esse pagamento é o da T3478, e a tela da T3432 não dizia isso.
+
+**Por que é defeito.** Desfazer os R$ 10.967,36 da T3432 não mexe nos R$ 29.033,00 da T3478. A recusa vinha só da forma como o registro é guardado. Na produção, 87 dos 100 usos parciais de adiantamento em Contas a Pagar estavam travados assim.
+
+**Correção (servidor):**
+- Quando o resto do adiantamento foi usado depois por um pagamento de Contas a Pagar:
+  - esse uso posterior vira uma "parte" (como já acontece em todo uso parcial);
+  - o pagamento posterior passa a apontar para essa parte;
+  - o valor desfeito volta livre no adiantamento.
+- O outro pagamento continua pago, com o mesmo valor e a mesma data.
+- A conta do outro pagamento fica travada durante a operação. Se estiver em uso, recusa e pede para tentar de novo, sem mexer em nada.
+- Quando o resto foi usado por uma compra fora de Contas a Pagar, a mensagem diz em qual compra desfazer antes.
+- Quando o resto foi devolvido pelo fornecedor, a mensagem pede para desfazer a devolução na ficha do fornecedor.
+- A tela atualiza também a outra conta, sem precisar de F5.
+
+**Simulação com a cópia da produção (15/12, depois da queixa):**
+- T3432 desfeita:
+  - adiantamento de 11/12 livre com R$ 99.999,94 (os R$ 0,06 continuam usados na T3249);
+  - adiantamento de 15/12 livre com R$ 10.967,36;
+  - T3478 continua "Pago" com R$ 39.895,90;
+  - conta a pagar e notinha voltam a "Pendente" com R$ 110.967,30.
+- Desfazer a T3478 em seguida devolve os R$ 40.000,36 inteiros.
+- Dos 87 casos travados, 77 passam a desfazer. Em todos, saldo mais usado continua igual ao valor original do adiantamento.
+- Os 10 que continuam recusados:
+  - 7 têm o resto usado por compra fora de Contas a Pagar (T2441, T2763, T2881, T3905, T937 e duas vezes a T1869);
+  - 2 têm o resto devolvido pelo fornecedor (F679 e F611);
+  - 1 tem registro antigo que não bate (CPPO_T2981) e continua pedindo ajuda ao suporte.
+- Na tela da notinha T3432 (navegador, servidor de verdade), o "Desfazer" passa e a tela se atualiza, sem erro.
+
+**Enquanto a versão nova não sai** (o caminho funciona hoje):
+1. Abrir a notinha T3478 e clicar em "Desfazer" na compensação de 15/12.
+2. Abrir a T3432, clicar em "Desfazer", fazer a correção e salvar.
+3. Usar o adiantamento de novo na T3432 e depois na T3478.
+
+**Testes:**
+- `test/advance-reversal.test.js`:
+  - caso T3432/T3478 na regra;
+  - mensagens de compra e de devolução.
+- `test/payable-payment-reversal.test.js` (servidor com banco simulado):
+  - desfazer o primeiro, usar de novo e desfazer na outra ordem;
+  - resto usado na mesma conta em outro pagamento;
+  - outra conta travada recusa sem mexer em nada.
+
+## Conta paga em partes aparecia com o valor da última baixa (15/12/2026, v333)
+
+**Onde.**
+- Aba Contas a Pagar:
+  - coluna de valor das contas pagas;
+  - total da lista (o "N contas · R$ …" acima da tabela);
+  - totais por dia e por empresa;
+  - filtro de valor mínimo e máximo;
+  - confirmações de exclusão.
+- Aba Despesas do Grupo: contas lançadas direto em Contas a Pagar.
+
+**Defeito.**
+- Na baixa parcial, o servidor deixa em `valor` só o que falta pagar.
+- Na baixa final, `valor` fica com o último pedaço e o status vira "Pago".
+- O total pago fica em `valorPago` + `adtCompensado`, que é igual à soma do histórico de pagamentos.
+- A lista mostrava `valor`. Por isso uma conta paga em mais de uma vez aparecia só com a última baixa.
+- Exemplo: CPPO_T1203 (SILVIO ELIAS JUNIOR), paga em 4 vezes num total de R$ 69.723,99, aparecia como "R$ 0,13 Pago".
+- O cartão "Pagas" já usava o total pago. Por isso o total da lista de quitadas não batia com o cartão.
+- A tela antiga, antes do React, mostrava do mesmo jeito.
+
+**Na produção (cópia de 15/12):**
+- 95 das 349 contas pagas aparecem com o valor da última baixa.
+- Em novembro, a lista de quitadas somava R$ 6.481.596,72. O cartão "Pagas" mostrava R$ 10.849.829,41.
+- O total pago bate com o histórico de pagamentos nas 349 contas.
+- Nas Despesas do Grupo, nenhuma conta vinda de Contas a Pagar foi paga em partes até hoje.
+- Nenhum dado gravado está errado. Era só a soma da tela.
+
+**Correção (só na tela, nada muda no banco):**
+- Conta paga mostra o total pago. Conta em aberto continua mostrando o que falta pagar.
+- O total da lista, os totais por dia e por empresa e o filtro de valor usam a mesma regra.
+- Editar e pagar continuam usando o valor guardado. O servidor confere esse valor para não gravar por cima de outra pessoa.
+- Nas Despesas do Grupo, a conta vinda de Contas a Pagar entra pelo valor total da despesa: o que falta mais o que já foi pago.
+
+**Testes:**
+- `test/payables-web.test.js`:
+  - CPPO_T1203 com o total pago;
+  - conta em aberto com o que falta;
+  - total das quitadas igual ao cartão "Pagas";
+  - filtro de valor mínimo;
+  - Despesas pelo valor total.
+- Simulação com a cópia da produção:
+  - novembro, Quitadas: lista e cartão mostram R$ 10.849.829,41;
+  - CPPO_T1203 mostra R$ 69.723,99;
+  - no build anterior, a lista mostra R$ 6.481.596,72 e a CPPO_T1203 mostra R$ 0,13.
+
+## Extrato do fornecedor no Canhoto somava pedaços do adiantamento (15/12/2026, v332)
+
+**Onde.** Aba Canhoto de compra, ao escolher o fornecedor:
+- quadro de adiantamentos (Total, Quitado e Pendente);
+- filtro por período;
+- "Gerar Extrato Completo", com WhatsApp, imagem e impressão;
+- "Ficha Adiant.", também com WhatsApp, imagem e impressão.
+
+**Defeito.**
+- Essas telas somavam o campo `valor` de cada registro. Só que o servidor guarda esse campo de dois jeitos.
+  - Compensação em Contas a Pagar: quando usa parte do adiantamento, cria um registro "parte" (`origem: 'compensacao_cp'`, `adiantamentoOrigem`) e deixa no original só o saldo. Quando usa o resto, o original fica "Quitado" com `valor` igual ao último pedaço.
+  - Compra: quando usa parte, não cria registro e deixa no original só o saldo. Quando quita, volta `valor` para o valor original.
+- Resultado:
+  - adiantamento usado numa compra e depois quitado em Contas a Pagar aparecia só com o último pedaço;
+  - adiantamento com parte compensada em Contas a Pagar e quitado depois numa compra contava a parte duas vezes.
+- A Ficha do fornecedor e o Fluxo de caixa já faziam a conta certa. Só as telas do Canhoto erravam.
+
+**Na produção (cópia de 15/12, 9h16):** 7 fornecedores com total de adiantamentos errado no extrato.
+
+| Fornecedor | Extrato | Certo |
+|---|---|---|
+| F006 | R$ 584.745,31 | R$ 664.123,82 |
+| F101 | R$ 83.943,14 | R$ 96.497,18 |
+| F104 | R$ 3.228.259,06 | R$ 3.219.839,48 |
+| F122 | R$ 112.377,85 | R$ 110.374,94 |
+| F243 (SERJAO) | R$ 245.333,22 | R$ 300.776,02 |
+| F311 | R$ 719.774,00 | R$ 694.828,80 |
+| F619 | R$ 653.370,40 | R$ 645.864,65 |
+
+- O valor original de cada adiantamento confere com a saída no extrato do banco em 445 de 445 casos.
+- O valor pendente (saldo ainda não usado) já estava certo.
+- Nenhum dado gravado está errado. Era só a soma da tela.
+
+**Correção (só na tela, nada muda no banco):**
+- Cada adiantamento aparece uma vez, com o valor original.
+- As partes compensadas não viram linha separada nem somam de novo.
+- Devolução do fornecedor sai do valor.
+- "Pendente" é o saldo que falta usar. Linha pendente já usada em parte mostra "(saldo R$ …)".
+- "Quitado" é o total menos o pendente.
+- No filtro por período, a parte compensada dentro do período não aparece sozinha quando o adiantamento é de antes.
+- A lista principal da aba Adiantamentos continua mostrando registro por registro, inclusive as partes, como antes. O indicador dela só soma o saldo em aberto, que já estava certo.
+
+**Mesmo defeito no "Histórico" da aba Adiantamentos.**
+- A tabela "Total por Fornecedor" e os cartões "Por Banco de Saída" também somavam `valor` registro por registro.
+- Na cópia de 15/12, 9 fornecedores saíam errados: os 7 da tabela acima, mais F611 (R$ 607.783,85 em vez de R$ 604.785,51) e F679 (R$ 15.000,00 em vez de R$ 9.044,70; o resto do adiantamento foi devolvido).
+- O total geral saía R$ 18.059.401,81. O certo é R$ 18.154.950,08.
+- Agora a tabela usa a mesma conta do extrato:
+  - Pendente é o saldo;
+  - Quitado é o total menos o pendente;
+  - Total é o valor original menos a devolução.
+- Nos cartões por banco, cada adiantamento aparece uma vez, sem as partes. O valor de "Quitados" é a soma das linhas quitadas do cartão. A linha pendente já usada em parte mostra "(saldo R$ …)".
+
+**Mesmo defeito nos adiantamentos de cliente.**
+- No painel de adiantamentos de cliente (aba Adiantamentos e visão antiga da ficha), "Total Recebido" somava `valor`.
+- Quando uma venda usa parte da sobra, o servidor deixa em `valor` só o saldo, e o recebido fica em `valorOriginal`. Por isso o total encolhia a cada uso.
+- Agora a linha e o total usam o valor original. A linha pendente mostra também "(saldo R$ …)".
+- A produção ainda não tem adiantamento de cliente. A v328 (receber pagamento na ficha) é que passa a criar essas sobras.
+
+**Testes:**
+- `test/supplier-statement-advances.test.js` cobre:
+  - painel de adiantamentos de cliente (total pelo original e saldo na linha);
+  - SERJAO (compra e depois Contas a Pagar);
+  - F104 (Contas a Pagar e depois compra);
+  - devolução, saldo pendente, partes antigas "Quitação parcial de", crédito e filtro por período;
+  - todas as telas do Canhoto usarem a mesma soma;
+  - Histórico da aba Adiantamentos (tabela por fornecedor, linha TOTAL e cartões por banco).
+- Simulação com a cópia da produção:
+  - os 54 fornecedores com adiantamento batem com o valor original;
+  - na SERJAO, quadro, extrato, impressões e WhatsApp mostram R$ 300.776,02;
+  - no build anterior, 7 fornecedores e a SERJAO saem errados;
+  - no Histórico da aba Adiantamentos, os 54 fornecedores e a linha TOTAL batem. No build anterior, 9 fornecedores e o total geral saem errados.
+
+## Entregas de EPI do Almoxarifado não ficavam gravadas (15/12/2026, v331)
+
+**Queixa.** Nota da Marlene na Coordenação em 12/11: "meu controle de ipeis nao esta funcionando".
+
+**Defeito.**
+- A regra do banco para `erp/epi` exigia a permissão de RH (`canHR`), que só vem das abas Funcionários, Ponto, Folha e Vales.
+- A entrega de EPI é feita no Almoxarifado ("Entrega de EPI"). A aba EPI também abre esse painel.
+- Quem entrega sem uma dessas abas de RH tem a saída do estoque gravada, mas não o registro de EPI. A política do navegador (`rtdb-collection-policy.json`) nem envia o EPI.
+- A tela mostrava "Entrega registrada" e o EPI aparecia no histórico do funcionário. Na leitura seguinte do servidor, a lista era zerada e a entrega sumia.
+
+**Por que a pessoa tinha a lista de funcionários sem ter RH.** A lista fica guardada no navegador (`mm_funcionarios_edit`), por computador e não por pessoa. Quem usa um computador onde alguém de RH já entrou herda a lista dessa pessoa; num computador sem esse histórico, a lista vem vazia. Isso continua igual na v331. Uma lista de funcionários vinda do servidor para Almoxarifado e Coordenação fica para uma próxima versão, porque mexe no cadastro de funcionários.
+
+**Na produção (cópia de 15/12, 8h20):** 28 entregas de 20/11 a 10/12 (luvas, óculos e sapatão), com saída em `erp/almoxaMov` (`origem: 'EPI'`, `epiId`), e nenhum registro em `erp/epi`.
+- Entre elas estão as duas entregas de SAPATAO 36 para o Wellington em 20/11, com 17 s de diferença, já apontadas como provável registro repetido. O estoque só baixou uma. Depois da recuperação, as duas aparecem na aba EPI. Se for repetição, basta excluir uma pela lixeira da linha: isso apaga só o registro de EPI, não mexe no estoque, e a entrega excluída não volta.
+
+**Correção.**
+- `erp/epi`, `epiDeleted` e `epiDeletedV2` passam a aceitar RH, Coordenação/Almoxarifado (`canCoordination`) ou a permissão nova `canSafetyGear` (aba EPI).
+  - Quem tem Almoxarifado ou Coordenação passa a gravar sem sair e entrar de novo.
+  - Quem tem só a aba EPI precisa de um novo login para receber `canSafetyGear`.
+  - `canSafetyGear` também lê e grava `erp/almoxa` e `erp/almoxaMov` (e as listas de excluídos). O botão "Registrar Entrega" da aba EPI abre o painel de entrega do Almoxarifado, e a entrega é uma saída do estoque. Sem isso, quem tem só a aba EPI via a lista de EPIs vazia e não conseguia entregar.
+- Depois de cada leitura do servidor, se a pessoa leu `epi` e `almoxaMov`, a tela refaz o EPI de cada entrega que está no Almoxarifado e não está em `erp/epi`.
+  - O código é o mesmo da entrega (`epiId`), ligado à saída (`_almoxMovId`).
+  - Data, item, funcionário e quantidade vêm da saída.
+  - O motivo escolhido e o CA não ficaram guardados na saída. A entrega volta com o motivo "Entrega de EPI" e o CA em branco; dá para completar em "Entregas do funcionário" → Editar.
+  - Entrega excluída de propósito não volta (lista de excluídos).
+  - Dois computadores fazendo isso ao mesmo tempo gravam o mesmo registro, sem duplicar.
+- A saída antiga pelo formulário de movimentação também ganhou código fixo (`EPALX` + código da saída), pelo mesmo motivo.
+- Advertências tinham o mesmo defeito. O formulário fica na aba Coordenação, mas `erp/advertencias` só aceitava RH. Uma advertência lançada por quem tem Coordenação sem RH aparecia e sumia no F5. Agora RH ou Coordenação gravam. A produção não tem nenhuma advertência gravada, e não há de onde recuperar as que se perderam.
+- Bags da Coordenação tinham o mesmo defeito.
+  - O quadro de bags fica na aba Coordenação, mas `erp/bags` e `erp/bagsMov` só aceitavam a permissão de Estoque (`canInventory`).
+  - Entrada ou saída de bag lançada por quem tem Coordenação sem Estoque, Compra ou Vendas aparecia e sumia no F5.
+  - Agora Estoque ou Coordenação gravam.
+  - Na produção, `erp/bags` está com 0 novos e 0 usados e não existe nenhuma movimentação gravada.
+- Despesas do grupo também.
+  - A aba Despesas do grupo dá a permissão `canExpenses`, mas `erp/despGrupo` só aceitava `canFinance` (Contas a Pagar, Receber, Fluxo, Cheques ou Contas bancárias).
+  - Quem tinha só a aba Despesas via a despesa sumir no F5. Agora `canFinance` ou `canExpenses` gravam.
+  - A conta a pagar gerada junto continua exigindo Contas a Pagar no servidor. Sem ela, a tela avisa "Despesa salva, mas a conta a pagar não foi gerada".
+  - As 4 despesas da produção foram lançadas pela Elaine e têm a conta a pagar ligada.
+- O gerador de regras (`scripts/generate-granular-database-rules.mjs`) agora conhece o nó `clientPayments` da v328. Antes, gerar as regras de novo apagaria a regra desse nó.
+
+**Publicação.** Rode `npm run deploy:rules:prod` antes do código ou junto com ele.
+- As regras novas só ampliam quem grava EPI. O código antigo nem tenta gravar EPI de quem não tem RH, então publicar as regras primeiro é seguro.
+- Se o código for antes, uma entrega feita nesse intervalo é recusada. O navegador guarda essa recusa por 12 horas antes de tentar de novo.
+
+**Testes:**
+- `test/epi-almoxarifado.test.js`: permissões, regras, política, recuperação das entregas, exclusões e duplicados.
+- Simulação de tela com a cópia da produção, 17 conferências:
+  - Elaine;
+  - um perfil igual ao da Marlene (Almoxarifado e Coordenação, sem RH);
+  - o mesmo perfil com a regra antiga, que reproduz o defeito: a entrega aparece e some no F5.
+- No código publicado (v326), com o mesmo perfil, a entrega de EPI e a advertência somem no F5. Com RH, a entrega grava normalmente, o que confirma que a causa é a permissão.
+- Perfil só com a aba EPI: no build anterior a esta mudança, a lista de EPIs do painel vem vazia e a entrega não acontece; no build novo, a entrega baixa o estoque, grava a saída e o EPI, e continua depois do F5.
+- Bags e despesas, simulação com perfil só de Coordenação e com perfil só de Despesas do grupo: no código publicado, 4 das 6 conferências falham (bag e despesa somem no F5); no código novo, 6 de 6 passam.
+
+## Manutenções e EPI fora da ordem de data (14/12/2026, v330)
+
+**Defeito.** As duas listas ordenavam a data como texto. As datas ficam gravadas como dd/mm/aaaa, então a lista seguia o dia e ignorava mês e ano. Na produção, a manutenção de 25/08/2025 aparecia acima da de 04/12/2026.
+
+**Correção.** As duas listas usam `_fcData2Ord`, a mesma conversão do Fluxo de Caixa. Ela aceita dd/mm/aaaa e aaaa-mm-dd. A mais nova fica em cima.
+
+O mesmo defeito estava no "bom para" de três listas de cheques:
+- o histórico por banco da aba antiga de cheques de fornecedor;
+- os cartões por banco dessa aba;
+- a lista de cheques de cliente.
+
+O servidor grava o "bom para" do cheque de fornecedor como dd/mm/aaaa. Hoje a produção não tem cheques nessas listas (`erp/cheques` vazio), então ninguém viu o erro. As três passaram a usar `_fcData2Ord`. "Cheques a compensar" é a tela em React e já ordenava certo.
+
+Nada muda nos dados. As outras listas por data já ordenavam certo: compras, viagens, almoxarifado, agenda, despesas em grupo, combustível, reuniões, advertências, lançamentos de banco e vales.
+
+**Teste:** `test/date-order-lists.test.js`, com as 11 datas de manutenção da produção, datas mistas nos dois formatos e as três listas de cheques. Na tela, Manutenções e EPI foram conferidas com a cópia da produção.
+
+**Sem defeito (14/12): compras editadas depois de pagas com adiantamento.** Hoje a Thais desfez e refez o uso de adiantamento em T3438, T3420 e T3148. É o caminho previsto pela tela:
+1. Na edição, o botão "Desfazer" do quadro Pagamento devolve o valor ao adiantamento.
+2. Ela salva o pedido com o valor novo.
+3. A tela oferece usar o adiantamento de novo.
+
+As três compras, as contas a pagar e os adiantamentos fecham na cópia das 19h.
+
+## Cheque de terceiro: botão para pôr "Cheque de Terceiro" em todas as linhas; banco não acompanhava o tipo no lançamento (14/12/2026, v329)
+
+**Queixa da Elaine (14/12).** Em Cheques a compensar, a coluna Banco mostrava "terceiros", "cheque terceiros" e "Cheque de Terceiro" misturados. "terceiros" é a conta de PIX de terceiros, não de cheque.
+
+**Não era defeito.** A coluna mostra o texto do campo Banco de cada cheque. Trocar só o tipo em "Corrigir cheques" não muda esse texto.
+
+Leitura da produção às 19h:
+- A Elaine trocou hoje a ADRIANA de 30/11. O banco passou de "caixa" para "Cheque de Terceiro".
+- Ela trocou também o ALAN CACHIMBO de 02/12. O banco passou de "terceiros" para "cheque terceiros".
+- As linhas "terceiros" da tela são da FERRO VELHO BOA VISTA de 27/11 (20 cheques), que ainda está como cheque da empresa.
+
+**Melhoria pedida.** Na janela "Corrigir cheques", com o tipo "Cheque de terceiro", aparece o botão `Pôr "Cheque de Terceiro" no banco de todas as linhas`.
+- Ele troca o banco das linhas que não foram compensadas. As compensadas estão travadas e ficam como estão.
+- Um aviso diz quantas linhas trocou.
+- Nada é gravado até "Salvar cheques".
+- Um cheque incluído na janela já vem com "Cheque de Terceiro" quando o tipo é de terceiro.
+- O nome vem de `config.thirdPartyChequeBank`.
+
+**Defeitos achados no "Novo adiantamento":**
+- Ao escolher "Cheque" e depois "Cheque de Terceiro", a linha já aberta ficava com o banco da empresa ("sicredi manuela"). Agora, ao trocar o tipo, as linhas que ainda estão no banco padrão do tipo anterior passam para o padrão do novo tipo. Banco escolhido à mão não muda.
+- "Vários iguais em sequência" usava o primeiro banco da lista ("sicredi manuela") mesmo com o tipo "Cheque de Terceiro". Agora o banco da sequência acompanha o tipo.
+
+Nenhum cheque da produção foi gravado assim: todos os cheques de terceiro estão com nome de terceiro.
+
+**Servidor:** sem mudança. Na cópia da produção, simulei a troca de tipo e banco nos 9 adiantamentos que faltam. Sete passam. Dois param no aviso em vermelho da janela:
+- CICLO ADTMWKNSY9S7B746EA9: o cheque nº 850220 tem "bom para" 06/09/0202.
+- SERJAO ADTMX7O06EH5CEEAAFF: o cheque nº 5 está sem emitente.
+
+**Teste:** `test/advance-cheque-edit.test.js` (três casos novos). Simulação de tela com a cópia da produção, 25 conferências:
+- FERRO VELHO, com 20 cheques, gravada pelo servidor e mostrada em Cheques a compensar;
+- ALAN, com um cheque compensado;
+- adiantamento novo;
+- sequência.
+
+## Venda rápida e Receber pagamento na ficha do cliente (14/12/2026, v328)
+
+Recurso novo, pedido e aprovado pela cliente (Elaine) em 14/12. Vale para as duas fichas: a aba **Ficha do Cliente** e a janela **📋 Ficha Financeira do Cliente** (aberta por Vendas ou Clientes).
+
+### ⚡ Venda rápida
+
+Janela React (`web/modules/customer-ledger/ui/QuickSaleDialog.tsx`, aberta por `erpQuickSaleOpen(cliente)`). Tem data, linhas de material (lista do cadastro), peso e preço/kg; o total sai sozinho. Recebimento "A receber" (vencimento) ou "Já recebido" (data, forma e banco; dinheiro pode ficar sem banco).
+
+A janela monta um `SaleOrder` (`quickOrder` em `web/modules/customer-ledger/domain/quick-sale.ts`) e grava pelo mesmo caminho da tela Vendas: `erpSalesBridge.save` → `POST /api/finance/sales` (`action:'save'`). Por isso, a venda:
+
+- recebe o número V… da sequência de Vendas;
+- tira do estoque, conta em Vendas e no Painel;
+- cria a conta a receber;
+- se "Já recebido", lança `LB-VD-…` no banco na data escolhida (a data vai como vencimento da parcela recebida; `receivedOn` usa essa data).
+
+O preço vem da tabela do cliente (`_precoClienteVenda`) quando existe. Material fora do cadastro é recusado (`matchMaterials`), e estoque insuficiente pede confirmação, como em Vendas.
+
+Adiantamento, cheque, permuta, pesagem da balança, edição, impressão, exclusão e NF continuam só na tela Vendas.
+
+### 💵 Receber pagamento e ✔ Recebido
+
+Janela React (`ClientPaymentDialog.tsx`, aberta por `erpClientPaymentOpen(cliente, vendaId)`). O servidor fica em `server/modules/receivables/application/client-payments.ts`, no mesmo endereço de Contas a Receber (`POST /api/finance/receivables`). Não foi criada função nova na Vercel.
+
+| Ação | O que faz |
+| --- | --- |
+| `payment-preview` | Mostra quais parcelas o valor quita, sem gravar nada. Devolve `key` (`planKey`). |
+| `payment-receive` | Grava tudo de uma vez. Recusa com `PAYMENT_CHANGED` se as parcelas mudaram depois da prévia (`expected` ≠ `key`). |
+| `payment-reverse` | Estorna o pagamento inteiro. |
+
+**Regra de distribuição** (`server/modules/receivables/domain/client-payment-rules.ts`):
+
+- Entram as parcelas em aberto de venda (`vendaId`) do cliente, pelo nome normalizado (`nameKey`, aceita as duas grafias).
+- Ficam de fora as parcelas de Permuta e as já recebidas.
+- A ordem é data da venda, depois vencimento, depois número.
+- Parcela coberta inteira vira Recebido. Parcela coberta em parte é dividida:
+  - a original continua em aberto com o resto;
+  - nasce uma conta nova recebida com a parte paga (`parteDe`, mesmo `vendaId`/`nf`).
+- O que sobrar vira adiantamento de cliente (`erp/adtCli/<cliente>`, código `ADTC…`, `valorOriginal`, `clientPaymentId`). Ele aparece em Vendas para abater a próxima venda.
+
+**O que é gravado** no confirmar:
+
+- as parcelas, com `clientPaymentId`;
+- **um** lançamento no banco `LB-FP-…` com o valor total, `clientPaymentId` e `origem:'pagamento-ficha'` (sem banco, só em Dinheiro, não lança);
+- o registro `erp/clientPayments/<id>` (`alocacoes` com a forma e o banco anteriores de cada parcela, `sobra`, `movBancoId`, `status:'Ativo'`).
+
+**✔ Recebido** na linha da venda é o mesmo pagamento com `saleId`. O valor é exatamente o que falta receber daquela venda, sem sobra.
+
+**Estornar** (botão na linha do pagamento da ficha), tudo junto:
+
+- as parcelas voltam a Pendente com a forma e o banco de antes;
+- a parte dividida volta a se juntar à original, se esta ainda estiver em aberto; se não, vira conta própria em aberto;
+- o lançamento sai do banco (com marca de excluído);
+- a sobra é apagada;
+- o registro fica como `Estornado`.
+
+O estorno é recusado (`PAYMENT_CREDIT_USED`) se a sobra já foi usada numa venda: primeiro tira o crédito da venda.
+
+**Travas** (sempre mandam desfazer pelo "Estornar" da ficha):
+
+- Contas a Receber → estornar ou excluir a parcela (`RECEIVABLE_FROM_CLIENT_PAYMENT`);
+- Vendas → reabrir ou excluir a venda (`SALE_HAS_CLIENT_PAYMENT`);
+- Adiantamento de cliente → excluir a sobra (`ADVANCE_FROM_CLIENT_PAYMENT`);
+- Extrato → alterar o `LB-FP-` (`MOVEMENT_FROM_CLIENT_PAYMENT`). No extrato, ele aparece como automático.
+
+**Travas entre operações:** pagamento, venda, recebimento e crédito do mesmo cliente usam a mesma trava (`customerLockPath`). "Pago"/"Reabrir" da venda e "editar" de Contas a Receber passaram a pegar essa trava também.
+
+**Quem pode:** perfis com Contas a Receber, Financeiro ou Vendas.
+
+### Fichas
+
+- **Linha do pagamento.** As parcelas e a sobra do mesmo `clientPaymentId` aparecem numa linha só: "Pagamento R$ X (forma · banco) — vendas V… — sobra R$ Y ficou de crédito", com "↩ Estornar" (`_fcPagamentosCliente`). O saldo da ficha não muda: soma o mesmo que antes.
+- **Linha da venda.** Mostra "em aberto R$ X" ou "pago" e, se falta receber, o botão "✔ Recebido".
+- **Botões.** "⚡ Venda rápida" e "💵 Receber pagamento" nas duas fichas. Na aba, o antigo "Pagamento recebido (crédito)" saiu; ele criava conta avulsa recebida e não baixava venda.
+- **Novo lançamento.** Os tipos agora dizem "Entrega de metal — só acerto antigo" e "Depósito avulso — não dá baixa em venda", com um aviso.
+- **Impressão.** A impressão da ficha esconde os botões.
+- **Defeito corrigido junto:** a janela da ficha lia o peso só de `peso`/`kg` dos itens. As vendas guardam `qt` (kg), por isso o "Peso entregue" e o R$/kg das vendas ficavam vazios.
+
+### Fluxo de Caixa
+
+`_fluxoTotaisAno` recebe `adtCli`. A sobra de pagamento entra em "Vendas de Metais" na data do pagamento, pelo `valorOriginal`. Quando ela é usada numa venda, a conta "Adiantamento ADTC…" dessa venda não entra de novo. Assim, o pagamento inteiro entra uma vez, no dia em que o dinheiro entrou.
+
+Adiantamento de cliente comum continua entrando quando é usado.
+
+### Regras do banco
+
+`erp/clientPayments` com leitura e escrita negadas no navegador (o padrão já negava; ficou explícito). Não precisa publicar regras para esta versão funcionar.
+
+### Testes e conferência
+
+- **Testes:**
+  - `test/client-payment.test.js` (13);
+  - `test/customer-ledger-forms.test.js` (5);
+  - casos novos em `test/cash-flow.test.js` e `test/client-ficha-tab.test.js`;
+  - `test/receivables-dates.test.js` ajustado.
+- **`npm run check`:** 1356 testes.
+- **Navegador**, com a cópia da produção de 14/12 e o servidor real gravando no banco simulado: 46 verificações.
+  - **Pagamento:** ANDERSON recebe R$ 40.000. A V0039 (R$ 36.650,90) fica paga e sobra R$ 3.349,10 de crédito. Entra um lançamento de R$ 40.000 no banco, e o Fluxo de dezembro sobe exatamente R$ 40.000.
+  - **Travas:** Contas a Receber recusa estornar essa parcela.
+  - **Estorno:** desfaz tudo.
+  - **Venda rápida a receber:** gera a V0048, com 2 materiais e R$ 15.515,00. O estoque baixa 1.000 kg.
+  - **✔ Recebido** da V0048 lança no banco.
+  - **Venda rápida já recebida:** é recusada sem banco e, com banco, lança no extrato.
+  - **Janela da ficha:** com as linhas novas e o peso.
 
 ## Notinha somava duas vezes o adiantamento usado em mais de uma conta da compra (14/12/2026, v327)
 

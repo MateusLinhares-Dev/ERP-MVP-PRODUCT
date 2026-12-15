@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-14-1500-v327-notinha-adiantamento-uma-vez';
+  const _APP_BUILD = '2026-12-15-1700-v334-desfazer-adiantamento-usado-depois';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
@@ -1448,6 +1448,12 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     if(Object.prototype.hasOwnProperty.call(d,no)) return true;
     return Array.isArray(d._lidos)&&d._lidos.indexOf(no)>=0;
   }
+  function _fbEpiDoAlmoxarifado(d){
+    try{
+      if(!_fbNoLido(d,'epi') || !_fbNoLido(d,'almoxaMov')) return;
+      if(typeof window._epiCompletarDoAlmoxarifado==='function') window._epiCompletarDoAlmoxarifado();
+    }catch(e){ console.warn('EPI do almoxarifado:', e); }
+  }
   function _lerErpSemPesados(onOk, onErr){
     (async function(){
       try{
@@ -1715,6 +1721,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
           console.warn('fbCarregar parse error:',err);
         }
         _fbAtualizando = false;
+        _fbEpiDoAlmoxarifado(d);
         _fcRedesenharSeAberta();
         _fbDadosCarregados = Boolean(d._ts);
         window.__FB_DATA_READY__ = _fbDadosCarregados;
@@ -2128,6 +2135,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
           if(_fbConf2) _fbRegistrarBaseConfirmada(d);
         } catch(e){}
         _fbAtualizando = false;
+        _fbEpiDoAlmoxarifado(d);
 
         const _modalAbertoAgora = document.querySelector('.modal-ov.open');
         const _campoAtivo = document.activeElement;

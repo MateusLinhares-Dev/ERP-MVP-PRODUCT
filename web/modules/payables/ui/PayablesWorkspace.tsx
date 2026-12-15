@@ -16,6 +16,7 @@ import {
   payableKpis,
   payableRows,
   shiftMonth,
+  shownAmount,
   totalOf,
 } from '../domain/payables.js';
 import type { KindOption, PayableFilter, PayableRow, StatusOption } from '../domain/payables.js';
@@ -153,7 +154,7 @@ export function PayablesWorkspace({
           'error',
         );
       if (groupChoices(rowsRef.current, row)) return setDialog({ kind: 'group', id });
-      if (port.confirm(`Excluir a conta "${row.description || row.supplier}" — ${money(row.amount)}?`))
+      if (port.confirm(`Excluir a conta "${row.description || row.supplier}" — ${money(shownAmount(row))}?`))
         void remove([id], 'Conta excluída.');
     },
     [port, remove],
@@ -693,7 +694,7 @@ function PayableLine({ row, port, checked, busy, onCheck, onEdit, onDelete, onPa
       </td>
       <td>{toBRDate(row.due) || '—'}</td>
       <td className="n">
-        <b>{formatAmount(row.amount)}</b>
+        <b>{formatAmount(shownAmount(row))}</b>
       </td>
       <td>
         <span className={'b ' + badge}>{status}</span>

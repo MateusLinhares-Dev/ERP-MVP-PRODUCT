@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  blankLine,
+  blankQuickSale,
+  lineAmount,
+  quickOrder,
+  quickSaleProblem,
+  quickTotal,
+  readyOrder,
+} from '../web/modules/customer-ledger/domain/quick-sale.ts';
+import { blankPayment, paymentPreview, paymentRequest, paymentSummary } from '../web/modules/customer-ledger/domain/client-payment.ts';
+
+const TODAY = '2026-12-14';
+const MATERIALS = ['FERRO', 'COBRE MEL'];
+
+function form(patch = {}) {
+  const base = blankQuickSale('ANDERSON', TODAY);
+  return {
+    ...base,
+    lines: [
+      { ...blankLine(), material: 'ferro', quantity: '1.250,5', price: '1,30' },
+      { ...blankLine(), material: 'cobre mel', quantity: '10', price: '42' },
+    ],
+    ...patch,
+  };
+}
+
+test('venda rápida: total da carga, várias linhas e parcela única a receber', () => {
+  const value = form();
+  assert.equal(lineAmount(value.lines[0]), 1625.65);
+  assert.equal(quickTotal(value), 2045.65);
+  assert.equal(quickSaleProblem(value, MATERIALS, TODAY), '');
+  const order = readyOrder(value, MATERIALS);
+  assert.deepEqual(order.items.map((item) => [item.material, item.unit]), [['FERRO', 'kg'], ['COBRE MEL', 'kg']]);
+  assert.deepEqual(order.installments.map((row) => [row.dueDate, row.amount, row.method, row.bank, row.received]), [[TODAY, '2045,65', '', '', false]]);
+  assert.equal(order.client, 'ANDERSON');
+  assert.equal(order.number, '');
+});
+
+test('venda rápida já recebida: data do dinheiro, forma e banco; dinheiro sem banco', () => {
+  const paid = quickOrder(form({ received: true, receiptDate: '2026-12-13', method: 'PIX', bank: 'B1' }));
+  assert.deepEqual(paid.installments.map((row) => [row.dueDate, row.method, row.bank, row.received]), [['2026-12-13', 'PIX', 'B1', true]]);
+  const cash = quickOrder(form({ received: true, method: 'Dinheiro', bank: 'B1' }));
+  assert.equal(cash.installments[0].bank, '');
+  assert.equal(quickSaleProblem(form({ received: true, method: 'PIX', bank: '' }), MATERIALS, TODAY), 'Escolha o banco onde o dinheiro entrou.');
+  assert.equal(quickSaleProblem(form({ received: true, method: 'Dinheiro', bank: '' }), MATERIALS, TODAY), '');
+  assert.equal(quickSaleProblem(form({ received: true, receiptDate: '2026-12-15', bank: 'B1' }), MATERIALS, TODAY), 'A data do recebimento não pode ser depois de hoje.');
+});
+
+test('venda rápida recusa material fora do cadastro, linha sem peso ou preço e venda vazia', () => {
+  const outside = form();
+  outside.lines[0].material = 'LATINHA';
+  assert.match(quickSaleProblem(outside, MATERIALS, TODAY), /LATINHA.*não está no cadastro/);
+  const noWeight = form();
+  noWeight.lines[1].quantity = '';
+  assert.equal(quickSaleProblem(noWeight, MATERIALS, TODAY), 'Informe o peso (kg) da linha 2.');
+  const noPrice = form();
+  noPrice.lines[0].price = '0';
+  assert.equal(quickSaleProblem(noPrice, MATERIALS, TODAY), 'Informe o preço por kg da linha 1.');
+  assert.equal(quickSaleProblem(blankQuickSale('ANDERSON', TODAY), MATERIALS, TODAY), 'Informe pelo menos um material com peso e preço.');
+  const blankExtra = form();
+  blankExtra.lines.push(blankLine());
+  assert.equal(quickSaleProblem(blankExtra, MATERIALS, TODAY), '', 'linha em branco no fim é ignorada');
+});
+
+test('receber pagamento: pedido ao servidor, valor em formato brasileiro e banco obrigatório', () => {
+  const base = { ...blankPayment('ANDERSON', '', TODAY), amount: '1.600,50', bank: 'B1' };
+  assert.deepEqual(paymentRequest(base, TODAY), { ok: true, payload: { client: 'ANDERSON', date: TODAY, method: 'PIX', bank: 'B1', amount: 1600.5 } });
+  assert.equal(paymentRequest({ ...base, bank: '' }, TODAY).message, 'Escolha o banco onde o dinheiro entrou.');
+  assert.deepEqual(paymentRequest({ ...base, bank: '', method: 'Dinheiro' }, TODAY).payload, { client: 'ANDERSON', date: TODAY, method: 'Dinheiro', amount: 1600.5 });
+  assert.equal(paymentRequest({ ...base, amount: '' }, TODAY).message, 'Informe o valor recebido.');
+  assert.equal(paymentRequest({ ...base, date: '2026-12-20' }, TODAY).message, 'A data do pagamento não pode ser depois de hoje.');
+  assert.deepEqual(paymentRequest({ ...base, saleId: 'VD-2', amount: '' }, TODAY).payload, { client: 'ANDERSON', date: TODAY, method: 'PIX', bank: 'B1', saleId: 'VD-2' });
+});
+
+test('prévia e resumo do estorno', () => {
+  const preview = paymentPreview({ client: 'ANDERSON', amount: 800, open: 1500, applied: 800, leftover: 0, key: 'k', allocations: [{ receivableId: 'A', number: 'V0039', open: 600, applied: 600, rest: 0 }, null] });
+  assert.deepEqual([preview.allocations.length, preview.allocations[0].number, preview.key], [1, 'V0039', 'k']);
+  const summary = paymentSummary(
+    'FP1',
+    [
+      { clientPaymentId: 'FP1', status: 'Recebido', valor: 600, nf: 'V0039', dataReceb: '14/12/2026' },
+      { clientPaymentId: 'FP1', status: 'Recebido', valor: 300, nf: 'V0039' },
+      { clientPaymentId: 'FP2', status: 'Recebido', valor: 9 },
+    ],
+    { ANDERSON: [{ clientPaymentId: 'FP1', valor: 40, valorOriginal: 100 }] },
+  );
+  assert.deepEqual(summary, { id: 'FP1', date: '14/12/2026', amount: 1000, sales: ['V0039'], credit: 100 });
+});

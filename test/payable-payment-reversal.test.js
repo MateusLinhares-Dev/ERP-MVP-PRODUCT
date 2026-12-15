@@ -221,17 +221,72 @@ test('compra paga no banco: depois do 🕒 a compra pode ser excluída (o banco 
   assert.equal(srv.read('erp/tickets/T750'), null);
 });
 
-test('adiantamento usado de novo depois do pagamento: recusa e não mexe em nada', async () => {
-  srv.reset({ ...baseData(), erp: { ...baseData().erp, adiantamentos: { F1: [{ cod: 'ADT3', data: '01/11/2026', valor: 1000, status: 'Pendente' }] } } });
+test('resto do adiantamento usado depois em outra compra (T3432/T3478): desfaz o primeiro sem mexer no uso da outra compra', async () => {
+  srv.reset({ ...baseData(), erp: { ...baseData().erp, adiantamentos: { F1: [{ cod: 'ADT3', data: '01/11/2026', valor: 1000, status: 'Pendente', forma: 'PIX', bancoCod: 'B1', bancoNome: 'Sicredi' }] } } });
   await create(purchaseTicket('T760', 1000));
   await create(purchaseTicket('T761', 700));
   await pay('CPPO_T760', 700, 300);
   await pay('CPPO_T761', 0, 700);
-  const before = JSON.stringify(ledger());
-  await assert.rejects(reverse('CPPO_T760', 0), { code: 'ADVANCE_REVERSAL_UNSAFE' });
-  assert.equal(JSON.stringify(ledger()), before);
+  assert.deepEqual(ledger().find((row) => row.cod === 'ADT3').status, 'Quitado');
+
+  const result = await reverse('CPPO_T760', 0);
   assert.deepEqual(locks(), []);
+  const adt = ledger().find((row) => row.cod === 'ADT3');
+  assert.deepEqual([adt.status, adt.valor, adt.valorCompensado, adt.ticket || ''], ['Pendente', 300, 700, '']);
+  assert.doesNotMatch(String(adt.obs || ''), /Compensado em CP/);
+  const parts = ledger().filter((row) => row.adiantamentoOrigem === 'ADT3');
+  assert.equal(parts.length, 1);
+  assert.deepEqual([parts[0].valor, parts[0].status, parts[0].ticket, parts[0].origem], [700, 'Quitado', 'T761', 'compensacao_cp']);
+  const later = await viaSdk('erp/contasPagar/CPPO_T761');
+  assert.deepEqual(later.pagamentos[0].adtUsos, [{ cod: 'ADT3', valor: 700, parcial: parts[0].cod }]);
+  assert.equal(later.status, 'Pago');
+  assert.equal(later.valor, 700);
+  assert.deepEqual(result.payables.map((row) => row.id), ['CPPO_T761']);
+  assert.equal(srv.read('erp/contasPagar/CPPO_T760').status, 'Pendente');
+  assert.equal(srv.read('erp/contasPagar/CPPO_T760').valor, 1000);
+  assert.equal(srv.read('erp/tickets/T760').saldoPagar, 1000);
+  assert.equal(srv.read('erp/tickets/T761').saldoPagar, 0);
+
+  await pay('CPPO_T760', 0, 300);
+  assert.equal(ledger().find((row) => row.cod === 'ADT3').status, 'Quitado');
   await reverse('CPPO_T761', 0);
+  assert.deepEqual(locks(), []);
+  assert.equal(ledger().find((row) => row.cod === 'ADT3').status, 'Pendente');
+  assert.equal(ledger().find((row) => row.cod === 'ADT3').valor, 700);
   await reverse('CPPO_T760', 0);
-  assert.deepEqual(ledger().map((row) => [row.cod, row.status, row.valor]), [['ADT3', 'Pendente', 1000]]);
+  assert.deepEqual(locks(), []);
+  assert.deepEqual(ledger().map((row) => [row.cod, row.status, row.valor, row.valorCompensado]), [['ADT3', 'Pendente', 1000, 0]]);
+  assert.equal(srv.read('erp/contasPagar/CPPO_T760').valor, 1000);
+  assert.equal(srv.read('erp/contasPagar/CPPO_T761').valor, 700);
+  assert.equal(srv.read('erp/contasPagar/CPPO_T761').status, 'Pendente');
+});
+
+test('resto do adiantamento usado na mesma conta em outro pagamento: desfaz o primeiro e liga o segundo à parte nova', async () => {
+  srv.reset({ ...baseData(), erp: { ...baseData().erp, adiantamentos: { F1: [{ cod: 'ADT4', data: '01/11/2026', valor: 500, status: 'Pendente' }] } } });
+  await create(purchaseTicket('T762', 1000));
+  await pay('CPPO_T762', 0, 200);
+  await pay('CPPO_T762', 0, 300);
+  await reverse('CPPO_T762', 0);
+  const stored = await viaSdk('erp/contasPagar/CPPO_T762');
+  assert.equal(stored.pagamentos.length, 1);
+  const parts = ledger().filter((row) => row.adiantamentoOrigem === 'ADT4');
+  assert.deepEqual(parts.map((row) => [row.valor, row.ticket]), [[300, 'T762']]);
+  assert.deepEqual(stored.pagamentos[0].adtUsos, [{ cod: 'ADT4', valor: 300, parcial: parts[0].cod }]);
+  assert.deepEqual([ledger()[0].status, ledger()[0].valor], ['Pendente', 200]);
+  await reverse('CPPO_T762', 0);
+  assert.deepEqual(ledger().map((row) => [row.cod, row.status, row.valor]), [['ADT4', 'Pendente', 500]]);
+  assert.deepEqual(locks(), []);
+});
+
+test('resto do adiantamento usado por outra conta que está ocupada: recusa sem mexer em nada', async () => {
+  srv.reset({ ...baseData(), erp: { ...baseData().erp, adiantamentos: { F1: [{ cod: 'ADT5', data: '01/11/2026', valor: 1000, status: 'Pendente' }] } } });
+  await create(purchaseTicket('T763', 1000));
+  await create(purchaseTicket('T764', 700));
+  await pay('CPPO_T763', 700, 300);
+  await pay('CPPO_T764', 0, 700);
+  await db.ref('erpFinancePayableLocks/CPPO_T764').set({ owner: 'outro', expiresAt: Date.now() + 60000 });
+  const before = JSON.stringify([ledger(), srv.read('erp/contasPagar')]);
+  await assert.rejects(reverse('CPPO_T763', 0), { code: 'PAYMENT_IN_PROGRESS' });
+  assert.equal(JSON.stringify([ledger(), srv.read('erp/contasPagar')]), before);
+  assert.deepEqual(locks(), ['CPPO_T764']);
 });

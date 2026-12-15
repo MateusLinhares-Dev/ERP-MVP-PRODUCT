@@ -12,6 +12,8 @@ import {
   payableKpis,
   payableRows,
   shiftMonth,
+  shownAmount,
+  totalOf,
 } from '../web/modules/payables/domain/payables.ts';
 
 const today = '2026-11-14';
@@ -105,4 +107,41 @@ test('excluir parcelas do grupo: só esta, esta + pendentes sem pagamento, todas
   const g1 = rows.find((row) => row.id === 'G1');
   assert.deepEqual(groupChoices(rows, g1), { size: 3, pending: ['G1', 'G3'], all: ['G1', 'G3'] });
   assert.equal(groupChoices(rows, rows.find((row) => row.id === 'CP1')), null);
+});
+
+test('conta paga em mais de uma baixa mostra o total pago, não o valor da última baixa (CPPO_T1203)', () => {
+  const pagas = payableRows(
+    [
+      { id: 'CPPO_T1203', cred: 'SILVIO ELIAS JUNIOR', desc: 'Compra T1203', valor: 0.13, valorPago: 39723.99, adtCompensado: 30000, status: 'Pago', venc: '25/11/2026', tipoForn: 'compra', ticket: 'T1203', pagamentos: [{ valor: 0, adt: 30000 }, { valor: 39723.86 }, { valor: 0.13 }] },
+      { id: 'CP9', cred: 'VIVO', desc: 'Internet', valor: 199.9, status: 'Pago', venc: '20/11/2026', pagamentos: [{ valor: 199.9 }] },
+      { id: 'CP10', cred: 'CELESC', desc: 'Energia', valor: 120, valorPago: 180, status: 'Pendente', venc: '21/11/2026', pagamentos: [{ valor: 180 }] },
+    ],
+    context,
+  );
+  const byId = Object.fromEntries(pagas.map((row) => [row.id, row]));
+  assert.equal(shownAmount(byId.CPPO_T1203), 69723.99);
+  assert.equal(byId.CPPO_T1203.amount, 0.13, 'o valor guardado continua o mesmo para editar e pagar');
+  assert.equal(shownAmount(byId.CP9), 199.9);
+  assert.equal(shownAmount(byId.CP10), 120, 'conta em aberto mostra o que falta pagar');
+  const quitadas = filterPayables(pagas, { ...emptyFilter(today), month: '2026-11', status: 'quitados' });
+  assert.equal(totalOf(quitadas), 69923.89);
+  assert.equal(payableKpis(pagas, { ...emptyFilter(today), month: '2026-11' }, today).paid, totalOf(quitadas));
+  assert.deepEqual(ids(filterPayables(pagas, { ...emptyFilter(today), month: '2026-11', status: 'todas', min: '1000' })), ['CPPO_T1203']);
+});
+
+test('Despesas: conta de Contas a Pagar paga em partes entra pelo valor total da despesa', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
+  const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
+  const piece = (start) => core.slice(core.indexOf(start), core.indexOf('\n}', core.indexOf(start)) + 2);
+  const line = (start) => core.slice(core.indexOf(start), core.indexOf('\n', core.indexOf(start)));
+  const ctx = {};
+  runInNewContext([line('function _numFinito('), line('function _r2('), piece('function _cpValorTotal(')].join('\n'), ctx);
+  assert.equal(ctx._cpValorTotal({ valor: 500, status: 'Pendente' }), 500);
+  assert.equal(ctx._cpValorTotal({ valor: 300, status: 'Pendente', pagamentos: [{ valor: 200 }] }), 500);
+  assert.equal(ctx._cpValorTotal({ valor: 300, status: 'Pago', pagamentos: [{ valor: 200 }, { valor: 300 }] }), 500);
+  assert.equal(ctx._cpValorTotal({ valor: 500, status: 'Pago', pagamentos: [{ valor: 500 }] }), 500);
+  assert.equal(ctx._cpValorTotal({ valor: 50, status: 'Pago', pagamentos: [{ valor: 0, adt: 450 }, { valor: 50 }] }), 500);
+  const merge = core.slice(core.indexOf('function _cpParaDespesa('), core.indexOf('function _cpValorTotal('));
+  assert.match(merge, /valor:_cpValorTotal\(c\)/);
 });

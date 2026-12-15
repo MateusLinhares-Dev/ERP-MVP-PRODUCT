@@ -31,8 +31,9 @@ export interface StatementView {
 
 export function isAutomatic(entry: Raw, links: MovementLinks): boolean {
   const id = String(entry.id ?? '');
-  if (/^LB-(PG|REP|VD|CR|CHQ)-/.test(id)) return true;
-  if (entry.payableId || entry.saleId || entry.receivableId || entry.chequeId) return true;
+  if (/^LB-(PG|REP|VD|CR|CHQ|FP)-/.test(id)) return true;
+  if (entry.payableId || entry.saleId || entry.receivableId || entry.chequeId || entry.clientPaymentId)
+    return true;
   if (entry.source === 'advance' || entry.source === 'cheque' || entry.advanceCode) return true;
   if (/^Adiantamento: /i.test(String(entry.descricao ?? ''))) return true;
   return links.advanceMovementIds.has(id) || links.chequeMovementIds.has(id);

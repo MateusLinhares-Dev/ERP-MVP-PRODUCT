@@ -10,6 +10,7 @@ import { customerLockPath, withLocks as lockAll } from '../../../shared/firebase
 import { runTransaction } from '../../../shared/firebase/rtdb-transaction.js';
 import { canonicalCustomerName } from '../../customers/application/registered-name.js';
 import { materialCatalog } from '../../inventory/application/material-catalog.js';
+import { clientPaymentLock } from '../../receivables/domain/client-payment-rules.js';
 import { applyCredits, listOf, restoreCredits } from '../domain/sale-credits.js';
 import { orderInput, validId } from '../domain/sale-input.js';
 import {
@@ -387,6 +388,8 @@ async function deleteSale(context: Context, body: Raw) {
     const sale = await existingSale(db, id);
     const client = text(sale.cliente);
     const receivables = await saleReceivables(db, sale);
+    const paid = clientPaymentLock(receivables, 'excluir a venda');
+    if (paid) fail(409, 'SALE_HAS_CLIENT_PAYMENT', paid);
     const lists = await clientLists(db, client);
     const restored = restoreCredits(lists.advances, lists.cheques, sale, receivables);
     const updates: Raw = {
@@ -430,10 +433,18 @@ async function deleteSale(context: Context, body: Raw) {
 async function settleSale(context: Context, body: Raw, paid: boolean) {
   const { db, identity, now } = context;
   const id = requireSaleId(body.saleId);
-  return withLocks(context, [saleLock(id)], async () => {
+  const first = await existingSale(db, id);
+  return withLocks(context, [saleLock(id), clientLock(first.cliente)], async () => {
     const sale = await existingSale(db, id);
     const today = businessTodayISO(now());
     const receivables = await saleReceivables(db, sale);
+    if (!paid) {
+      const locked = clientPaymentLock(
+        receivables.filter((row) => text(row.status) === RECEIVED),
+        'reabrir a venda',
+      );
+      if (locked) fail(409, 'SALE_HAS_CLIENT_PAYMENT', locked);
+    }
     const [banksRaw, cutoffRaw] = paid
       ? await Promise.all([
           read(db, 'erp/bancos'),

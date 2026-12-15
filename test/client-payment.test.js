@@ -1,0 +1,262 @@
+import test, { before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { startFakeRtdb } from './support/fake-rtdb-server.mjs';
+import { openParcels, planPayment, planKey } from '../server/modules/receivables/domain/client-payment-rules.ts';
+import { lockedMovement } from '../server/modules/banking/domain/bank-ledger-rules.ts';
+import { isAutomatic } from '../web/modules/banking/domain/statement-view.ts';
+
+const identity = { uid: 'erp:elaine', erpUser: 'elaine', erpAccess: true, canReceivables: true, canFinance: true, canSales: true };
+const NOW = Date.UTC(2026, 11, 14, 15, 0, 0);
+let srv, db, app, changeReceivable, changeSale, changeClientCredit;
+const read = async (path) => (await db.ref(path).get()).val();
+const call = (body, who = identity) => changeReceivable(who, { operationId: randomUUID(), ...body }, { db, now: () => NOW });
+const failure = async (promise) => {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  return null;
+};
+const pay = async (body, who = identity) => {
+  const preview = await call({ action: 'payment-preview', ...body }, who);
+  return { preview, result: await call({ action: 'payment-receive', ...body, expected: preview.key }, who) };
+};
+
+const baseData = () => ({
+  erp: {
+    _ts: 1,
+    clientes: { C1: { nome: 'ANDERSON' }, C2: { nome: 'TUPY' } },
+    bancos: { B1: { cod: 'B1', banco: 'Sicredi' }, B2: { cod: 'B2', banco: 'Itaú' } },
+    vendas: {
+      'VD-1': { id: 'VD-1', nf: 'V0039', cliente: 'ANDERSON', data: '04/12/2026', total: 1000, status: 'Pendente', itens: [{ mat: 'FERRO', qt: 100, pr: 10 }] },
+      'VD-2': { id: 'VD-2', nf: 'V0045', cliente: 'ANDERSON', data: '10/12/2026', total: 500, status: 'Pendente', itens: [{ mat: 'COBRE', qt: 10, pr: 50 }] },
+      'VD-3': { id: 'VD-3', nf: 'V0046', cliente: 'TUPY', data: '01/12/2026', total: 700, status: 'Pendente', itens: [{ mat: 'FERRO', qt: 70, pr: 10 }] },
+    },
+    contasReceber: {
+      CRA: { id: 'CRA', cli: 'ANDERSON', nf: 'V0039', valor: 600, status: 'Pendente', data: '04/12/2026', venc: '09/12/2026', forma: '—', banco: '—', vendaId: 'VD-1', obs: 'Venda – V0039' },
+      CRB: { id: 'CRB', cli: 'Anderson', nf: 'V0039', valor: 400, status: 'Pendente', data: '04/12/2026', venc: '19/12/2026', forma: 'Boleto', banco: '—', vendaId: 'VD-1' },
+      CRC: { id: 'CRC', cli: 'ANDERSON', nf: 'V0045', valor: 500, status: 'Pendente', data: '10/12/2026', venc: '10/12/2026', forma: '—', banco: '—', vendaId: 'VD-2' },
+      CRP: { id: 'CRP', cli: 'ANDERSON', nf: 'V0045', valor: 50, status: 'Pendente', data: '10/12/2026', venc: '10/12/2026', forma: 'Permuta', banco: '—', vendaId: 'VD-9' },
+      CRT: { id: 'CRT', cli: 'TUPY', nf: 'V0046', valor: 700, status: 'Pendente', data: '01/12/2026', venc: '05/12/2026', forma: '—', banco: '—', vendaId: 'VD-3' },
+      CRX: { id: 'CRX', cli: 'ANDERSON', nf: 'V0030', valor: 80, status: 'Recebido', data: '01/11/2026', venc: '01/11/2026', forma: 'PIX', banco: 'Sicredi', vendaId: 'VD-0' },
+    },
+    adtCli: { ANDERSON: [{ cod: 'ADTC1', valor: 10, data: '01/12/2026', forma: 'PIX', status: 'Pendente' }] },
+  },
+});
+
+before(async () => {
+  srv = await startFakeRtdb();
+  process.env.USE_FIREBASE_EMULATORS = 'true';
+  process.env.FIREBASE_PROJECT_ID = 'demo-erp-test';
+  process.env.FIREBASE_DATABASE_URL = srv.databaseURL;
+  process.env.FIREBASE_DATABASE_EMULATOR_HOST = srv.host;
+  process.env.FIREBASE_STORAGE_BUCKET = 'demo-erp-test.appspot.com';
+  delete process.env.APP_ENV;
+  delete process.env.VERCEL_ENV;
+  const firebase = await import('../server/shared/firebase/firebase-admin.js');
+  ({ app, db } = firebase.getFirebaseAdmin());
+  ({ changeReceivable } = await import('../server/modules/receivables/application/receivable-registry.js'));
+  ({ changeSale } = await import('../server/modules/sales/application/sale-registry.js'));
+  ({ changeClientCredit } = await import('../server/modules/receivables/application/client-credits.js'));
+});
+beforeEach(() => srv.reset(baseData()));
+after(async () => {
+  try {
+    await app?.delete();
+  } catch {}
+  await srv?.close();
+});
+
+test('regra: parcelas em aberto do cliente da venda mais antiga para a mais nova, sem permuta nem recebidas', () => {
+  const rows = Object.values(baseData().erp.contasReceber);
+  const parcels = openParcels(rows, 'anderson');
+  assert.deepEqual(parcels.map((row) => row.receivableId), ['CRA', 'CRB', 'CRC']);
+  assert.deepEqual(openParcels(rows, 'ANDERSON', 'VD-2').map((row) => row.receivableId), ['CRC']);
+  const plan = planPayment(parcels, 80000);
+  assert.deepEqual(
+    plan.allocations.map((row) => [row.receivableId, row.appliedCents, row.restCents]),
+    [['CRA', 60000, 0], ['CRB', 20000, 20000]],
+  );
+  assert.equal(plan.leftoverCents, 0);
+  assert.equal(planPayment(parcels, 160000).leftoverCents, 10000);
+  assert.notEqual(planKey(plan), planKey(planPayment(parcels, 80001)));
+});
+
+test('prévia mostra o que vai quitar e não grava nada', async () => {
+  const preview = await call({ action: 'payment-preview', client: 'anderson', amount: '800', date: '2026-12-14', method: 'PIX', bank: 'B1' });
+  assert.equal(preview.client, 'ANDERSON');
+  assert.deepEqual(
+    preview.allocations.map((row) => [row.number, row.applied, row.rest]),
+    [['V0039', 600, 0], ['V0039', 200, 200]],
+  );
+  assert.deepEqual([preview.open, preview.applied, preview.leftover], [1500, 800, 0]);
+  assert.equal((await read('erp/contasReceber/CRA')).status, 'Pendente');
+  assert.equal(await read('erp/clientPayments'), null);
+});
+
+test('confirmar: quita as mais antigas, divide a parcela parcial, um lançamento só no banco', async () => {
+  const { result } = await pay({ client: 'ANDERSON', amount: 800, date: '2026-12-12', method: 'PIX', bank: 'B1' });
+  const payment = result.payment;
+  const cra = await read('erp/contasReceber/CRA');
+  assert.deepEqual([cra.status, cra.dataReceb, cra.forma, cra.banco, cra.bancoCod, cra.clientPaymentId], ['Recebido', '12/12/2026', 'PIX', 'Sicredi', 'B1', payment.id]);
+  const crb = await read('erp/contasReceber/CRB');
+  assert.deepEqual([crb.status, crb.valor, crb.forma, crb.clientPaymentId ?? null], ['Pendente', 200, 'Boleto', null]);
+  const partId = payment.alocacoes[1].partId;
+  const part = await read('erp/contasReceber/' + partId);
+  assert.deepEqual([part.status, part.valor, part.vendaId, part.nf, part.parteDe, part.clientPaymentId], ['Recebido', 200, 'VD-1', 'V0039', 'CRB', payment.id]);
+  assert.equal((await read('erp/contasReceber/CRC')).status, 'Pendente');
+  const movements = Object.values((await read('erp/lancBanco')) || {});
+  assert.equal(movements.length, 1);
+  assert.deepEqual(
+    [movements[0].valor, movements[0].data, movements[0].bancoCod, movements[0].tipo, movements[0].clientPaymentId],
+    [800, '12/12/2026', 'B1', 'Entrada', payment.id],
+  );
+  assert.match(movements[0].descricao, /ANDERSON \(V0039\)/);
+  assert.equal(payment.movBancoId, movements[0].id);
+  assert.equal(payment.sobra, null);
+  assert.equal((await read('erp/adtCli/ANDERSON')).length, 1);
+  assert.equal((await read('erp/clientPayments/' + payment.id)).status, 'Ativo');
+});
+
+test('sobra vira crédito do cliente com o mesmo pagamento e entra no banco no total', async () => {
+  const { result } = await pay({ client: 'ANDERSON', amount: '1.600,00', date: '2026-12-14', method: 'TED', bank: 'B2' });
+  const advances = await read('erp/adtCli/ANDERSON');
+  assert.equal(advances.length, 2);
+  const credit = advances[1];
+  assert.deepEqual(
+    [credit.valor, credit.valorOriginal, credit.data, credit.forma, credit.bancoCod, credit.status, credit.clientPaymentId],
+    [100, 100, '14/12/2026', 'TED', 'B2', 'Pendente', result.payment.id],
+  );
+  assert.match(credit.cod, /^ADTC\d+$/);
+  assert.deepEqual(result.payment.sobra, { cod: credit.cod, valor: 100 });
+  for (const id of ['CRA', 'CRB', 'CRC']) assert.equal((await read('erp/contasReceber/' + id)).status, 'Recebido');
+  assert.equal((await read('erp/contasReceber/CRP')).status, 'Pendente');
+  const movement = await read('erp/lancBanco/' + result.payment.movBancoId);
+  assert.equal(movement.valor, 1600);
+  assert.match(movement.descricao, /crédito R\$ 100,00/);
+  assert.deepEqual(result.advances.list.map((row) => row.cod), ['ADTC1', credit.cod]);
+});
+
+test('prévia velha é recusada; dinheiro sem banco não lança no extrato; data futura e forma sem banco recusadas', async () => {
+  const preview = await call({ action: 'payment-preview', client: 'ANDERSON', amount: 700, date: '2026-12-14', method: 'PIX', bank: 'B1' });
+  await db.ref('erp/contasReceber/CRA/valor').set(650);
+  const changed = await failure(call({ action: 'payment-receive', client: 'ANDERSON', amount: 700, date: '2026-12-14', method: 'PIX', bank: 'B1', expected: preview.key }));
+  assert.equal(changed.code, 'PAYMENT_CHANGED');
+  const { result } = await pay({ client: 'ANDERSON', amount: 650, date: '2026-12-14', method: 'Dinheiro' });
+  assert.equal(result.payment.movBancoId, '');
+  assert.equal(await read('erp/lancBanco'), null);
+  assert.equal((await read('erp/contasReceber/CRA')).banco, '—');
+  const future = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 10, date: '2026-12-15', method: 'PIX', bank: 'B1' }));
+  assert.equal(future.code, 'INVALID_DATE');
+  const noBank = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'PIX' }));
+  assert.equal(noBank.code, 'BANK_REQUIRED');
+  const method = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'Cheque', bank: 'B1' }));
+  assert.equal(method.code, 'INVALID_METHOD');
+  const missing = await failure(call({ action: 'payment-receive', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'PIX', bank: 'B1' }));
+  assert.equal(missing.code, 'PREVIEW_REQUIRED');
+});
+
+test('mesmo pedido repetido não lança duas vezes', async () => {
+  const preview = await call({ action: 'payment-preview', client: 'ANDERSON', amount: 600, date: '2026-12-14', method: 'PIX', bank: 'B1' });
+  const body = { operationId: randomUUID(), action: 'payment-receive', client: 'ANDERSON', amount: 600, date: '2026-12-14', method: 'PIX', bank: 'B1', expected: preview.key };
+  const first = await changeReceivable(identity, body, { db, now: () => NOW });
+  const again = await changeReceivable(identity, body, { db, now: () => NOW });
+  assert.equal(again.alreadyCommitted, true);
+  assert.equal(again.payment.id, first.payment.id);
+  assert.equal(Object.keys((await read('erp/clientPayments')) || {}).length, 1);
+  assert.equal(Object.keys((await read('erp/lancBanco')) || {}).length, 1);
+});
+
+test('recebido de uma venda só: valor em aberto dela, sem sobra', async () => {
+  const { preview, result } = await pay({ client: 'ANDERSON', saleId: 'VD-2', date: '2026-12-13', method: 'PIX', bank: 'B1' });
+  assert.deepEqual(preview.allocations.map((row) => row.receivableId), ['CRC']);
+  assert.equal(result.payment.valor, 500);
+  assert.equal(result.payment.vendaUnica, 'VD-2');
+  assert.equal((await read('erp/contasReceber/CRC')).status, 'Recebido');
+  assert.equal((await read('erp/contasReceber/CRA')).status, 'Pendente');
+  const other = await failure(call({ action: 'payment-preview', client: 'ANDERSON', saleId: 'VD-1', amount: 100, date: '2026-12-13', method: 'PIX', bank: 'B1' }));
+  assert.equal(other.code, 'INVALID_AMOUNT');
+  const settled = await failure(call({ action: 'payment-preview', client: 'ANDERSON', saleId: 'VD-2', date: '2026-12-13', method: 'PIX', bank: 'B1' }));
+  assert.equal(settled.code, 'SALE_SETTLED');
+});
+
+test('estornar desfaz tudo junto: vendas voltam a aberto, sai do banco, crédito some', async () => {
+  const { result } = await pay({ client: 'ANDERSON', amount: 1600, date: '2026-12-14', method: 'PIX', bank: 'B1' });
+  const partial = await pay({ client: 'TUPY', amount: 300, date: '2026-12-14', method: 'PIX', bank: 'B1' });
+  const reversed = await call({ action: 'payment-reverse', paymentId: result.payment.id });
+  assert.deepEqual(reversed.bankUndone, [result.payment.movBancoId]);
+  assert.equal(await read('erp/lancBanco/' + result.payment.movBancoId), null);
+  assert.equal(await read('erp/lancBancoDeletedV2/' + result.payment.movBancoId), true);
+  const cra = await read('erp/contasReceber/CRA');
+  assert.deepEqual([cra.status, cra.dataReceb, cra.forma, cra.banco, cra.bancoCod, cra.clientPaymentId ?? null, cra.recebidoPor ?? null], ['Pendente', '', '—', '—', '', null, null]);
+  assert.equal((await read('erp/contasReceber/CRB')).forma, 'Boleto');
+  assert.deepEqual((await read('erp/adtCli/ANDERSON')).map((row) => row.cod), ['ADTC1']);
+  const record = await read('erp/clientPayments/' + result.payment.id);
+  assert.deepEqual([record.status, record.estornadoPor], ['Estornado', 'elaine']);
+  assert.equal((await failure(call({ action: 'payment-reverse', paymentId: result.payment.id }))).code, 'PAYMENT_REVERSED');
+
+  const partId = partial.result.payment.alocacoes[0].partId;
+  const back = await call({ action: 'payment-reverse', paymentId: partial.result.payment.id });
+  assert.deepEqual(back.removedReceivables, [partId]);
+  assert.equal(await read('erp/contasReceber/' + partId), null);
+  assert.equal(await read('erp/contasReceberDeletedV2/' + partId), true);
+  const crt = await read('erp/contasReceber/CRT');
+  assert.deepEqual([crt.status, crt.valor], ['Pendente', 700]);
+});
+
+test('estorno com parcela restante já recebida em outra tela deixa a parte como conta própria em aberto', async () => {
+  const { result } = await pay({ client: 'TUPY', amount: 300, date: '2026-12-14', method: 'PIX', bank: 'B1' });
+  await call({ action: 'receive', id: 'CRT', date: '2026-12-14', bank: 'B1', method: 'PIX' });
+  const back = await call({ action: 'payment-reverse', paymentId: result.payment.id });
+  const partId = result.payment.alocacoes[0].partId;
+  const part = await read('erp/contasReceber/' + partId);
+  assert.deepEqual([part.status, part.valor, part.vendaId, part.parteDe ?? null], ['Pendente', 300, 'VD-3', null]);
+  assert.deepEqual(back.removedReceivables, []);
+});
+
+test('estorno recusado quando a sobra já foi usada em venda', async () => {
+  const { result } = await pay({ client: 'ANDERSON', amount: 1600, date: '2026-12-14', method: 'PIX', bank: 'B1' });
+  const list = await read('erp/adtCli/ANDERSON');
+  list[1] = { ...list[1], valor: 40, usos: [{ venda: 'V0050', valor: 60 }], vinculo: 'V0050' };
+  await db.ref('erp/adtCli/ANDERSON').set(list);
+  const blocked = await failure(call({ action: 'payment-reverse', paymentId: result.payment.id }));
+  assert.equal(blocked.code, 'PAYMENT_CREDIT_USED');
+  assert.match(blocked.message, /V0050/);
+  assert.equal((await read('erp/contasReceber/CRA')).status, 'Recebido');
+  assert.ok(await read('erp/lancBanco/' + result.payment.movBancoId));
+});
+
+test('travas: conta, venda, crédito e extrato do pagamento só se desfazem pelo estorno da ficha', async () => {
+  const { result } = await pay({ client: 'ANDERSON', amount: 1600, date: '2026-12-14', method: 'PIX', bank: 'B1' });
+  const reopen = await failure(call({ action: 'reopen', id: 'CRA' }));
+  assert.equal(reopen.code, 'RECEIVABLE_FROM_CLIENT_PAYMENT');
+  assert.match(reopen.message, /Estornar/);
+  const sales = { ...identity, canReceivables: false, canFinance: false };
+  const del = await failure(changeSale(sales, { action: 'delete', saleId: 'VD-1' }, { db, now: () => NOW }));
+  assert.equal(del.code, 'SALE_HAS_CLIENT_PAYMENT');
+  const reopenSale = await failure(changeSale(sales, { action: 'reopen', saleId: 'VD-2' }, { db, now: () => NOW }));
+  assert.equal(reopenSale.code, 'SALE_HAS_CLIENT_PAYMENT');
+  const credit = result.payment.sobra.cod;
+  const delCredit = await failure(changeClientCredit(identity, { action: 'delete-advance', cliente: 'ANDERSON', cod: credit }, { db, now: () => NOW }));
+  assert.equal(delCredit.code, 'ADVANCE_FROM_CLIENT_PAYMENT');
+  const movement = await read('erp/lancBanco/' + result.payment.movBancoId);
+  assert.equal(lockedMovement(movement, { advanceMovementIds: new Set(), chequeMovementIds: new Set() }).code, 'MOVEMENT_FROM_CLIENT_PAYMENT');
+  assert.equal(isAutomatic(movement, { advanceMovementIds: new Set(), chequeMovementIds: new Set() }), true);
+});
+
+test('perfil de vendas pode receber pagamento; perfil só de clientes não', async () => {
+  const sales = { uid: 'erp:derick', erpUser: 'derick', erpAccess: true, canSales: true };
+  const { result } = await pay({ client: 'ANDERSON', amount: 600, date: '2026-12-14', method: 'PIX', bank: 'B1' }, sales);
+  assert.equal(result.payment.criadoPor, 'derick');
+  const customers = { uid: 'erp:x', erpUser: 'x', erpAccess: true, canCustomers: true };
+  const denied = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'PIX', bank: 'B1' }, customers));
+  assert.equal(denied.code, 'RECEIVABLES_REQUIRED');
+});
+
+test('regras do banco de dados: pagamentos da ficha só pelo servidor', () => {
+  const rules = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules.erp;
+  assert.deepEqual(rules.clientPayments, { '.read': false, '.write': false });
+});

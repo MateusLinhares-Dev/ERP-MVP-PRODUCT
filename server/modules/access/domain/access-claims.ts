@@ -61,6 +61,7 @@ export function buildSecurityClaims(
     canTasks: either('afazeres'),
     canDeliveryAgenda: either('agenda_entregas'),
     canCoordination: either('almoxarifado', 'coordenacao'),
+    canSafetyGear: either('epi'),
   };
 }
 

@@ -30,6 +30,7 @@ export const SECURITY_CLAIMS = [
   'canTasks',
   'canDeliveryAgenda',
   'canCoordination',
+  'canSafetyGear',
 ] as const;
 
 export type SecurityClaim = (typeof SECURITY_CLAIMS)[number];

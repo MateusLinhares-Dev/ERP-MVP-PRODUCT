@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { restoreAdvances } from '../server/modules/payables/domain/advance-reversal.ts';
+import { finishedOrigins, restoreAdvances } from '../server/modules/payables/domain/advance-reversal.ts';
 
 test('uso inteiro: volta a pendente, tira a marca da observação e o vínculo com a compra', () => {
   const ledger = [{ cod: 'A1', valor: 300, valorOriginal: 300, valorCompensado: 300, valorDisponivel: 0, status: 'Quitado', ticket: 'T1', obs: 'pix | Compensado em CP 10/11/2026' }];
@@ -39,7 +39,13 @@ test('recusa quando não acha, quando o valor não bate ou quando o adiantamento
     { cod: 'A5', valor: 700, valorCompensado: 1000, status: 'Quitado', ticket: 'T9' },
     { cod: 'S2', valor: 300, status: 'Quitado', ticket: 'T5', origem: 'compensacao_cp', adiantamentoOrigem: 'A5', data: '10/11/2026' },
   ];
-  assert.match(restoreAdvances(reused, { data: '10/11/2026', adt: 300 }, 'T5').problem, /usado de novo/);
+  assert.match(restoreAdvances(reused, { data: '10/11/2026', adt: 300 }, 'T5').problem, /foi usado depois na compra T9/);
+  assert.match(restoreAdvances(reused, { data: '10/11/2026', adt: 300 }, 'T5').problem, /Desfaça primeiro o uso na compra T9/);
+  const refunded = [
+    { cod: 'A6', data: '19/11/2026', valor: 5955.3, valorOriginal: 15000, valorDevolvido: 5955.3, status: 'Quitado' },
+    { cod: 'S3', valor: 9044.7, status: 'Quitado', ticket: 'T206', origem: 'compensacao_cp', adiantamentoOrigem: 'A6', data: '19/11/2026' },
+  ];
+  assert.match(restoreAdvances(refunded, { data: '19/11/2026', adt: 9044.7, adtUsos: [{ cod: 'A6', parcial: 'S3', valor: 9044.7 }] }, 'T206').problem, /de 19\/11\/2026 foi devolvido pelo fornecedor\. Desfaça primeiro a devolução na ficha do fornecedor/);
   assert.deepEqual(restoreAdvances([{ cod: 'X' }], { adt: 0 }, 'T6').entries, [{ cod: 'X' }]);
 });
 
@@ -52,4 +58,31 @@ test('tela: 🕒 permite excluir pagamento com adiantamento e atualiza os adiant
   assert.match(remove, /return Boolean\(payable\.dataPgto \|\| payable\.movBancoIdCP\);/);
   assert.match(remove, /operation\.kind === 'reversal' \? -1 : 1/);
   assert.doesNotMatch(remove, /hasTicketRef\(paymentOps/);
+});
+
+test('resto usado depois por outro pagamento: o uso posterior vira parte e o valor desfeito volta livre (T3432/T3478)', () => {
+  const ledger = [
+    { cod: 'ADTMXOL019U7B4F87BD', data: '15/12/2026', valor: 29033, valorOriginal: 40000.36, valorCompensado: 40000.36, status: 'Quitado', ticket: 'T3478', obs: 'Compensado em CP 15/12/2026', forma: 'PIX', bancoCod: 'BC-001', bancoNome: 'sicredi manuela' },
+    { cod: 'ADTmxp3w4haff70f827', data: '15/12/2026', valor: 10967.36, status: 'Quitado', ticket: 'T3432', origem: 'compensacao_cp', adiantamentoOrigem: 'ADTMXOL019U7B4F87BD' },
+    { cod: 'ADTMXN87VSL94A64DC1', data: '11/12/2026', valor: 99999.94, valorOriginal: 100000, valorCompensado: 100000, status: 'Quitado', ticket: 'T3432', obs: 'Compensado em CP 15/12/2026' },
+  ];
+  const payment = { data: '15/12/2026', adt: 110967.3, adtUsos: [{ cod: 'ADTMXN87VSL94A64DC1', valor: 99999.94 }, { cod: 'ADTMXOL019U7B4F87BD', parcial: 'ADTmxp3w4haff70f827', valor: 10967.36 }] };
+  assert.deepEqual(finishedOrigins(ledger, payment, 'T3432').map((row) => row.cod), ['ADTMXOL019U7B4F87BD']);
+  assert.match(restoreAdvances(ledger, payment, 'T3432').problem, /usado depois na compra T3478/);
+  const later = new Map([['ADTMXOL019U7B4F87BD', { ticket: 'T3478', date: '15/12/2026', split: 'ADTnovo' }]]);
+  const { entries } = restoreAdvances(ledger, payment, 'T3432', later);
+  const byCod = Object.fromEntries(entries.map((row) => [row.cod, row]));
+  assert.deepEqual(
+    [byCod.ADTMXOL019U7B4F87BD.status, byCod.ADTMXOL019U7B4F87BD.valor, byCod.ADTMXOL019U7B4F87BD.valorCompensado, byCod.ADTMXOL019U7B4F87BD.ticket, byCod.ADTMXOL019U7B4F87BD.obs],
+    ['Pendente', 10967.36, 29033, '', ''],
+  );
+  assert.deepEqual(
+    [byCod.ADTnovo.valor, byCod.ADTnovo.status, byCod.ADTnovo.ticket, byCod.ADTnovo.origem, byCod.ADTnovo.adiantamentoOrigem, byCod.ADTnovo.data, byCod.ADTnovo.bancoCod],
+    [29033, 'Quitado', 'T3478', 'compensacao_cp', 'ADTMXOL019U7B4F87BD', '15/12/2026', 'BC-001'],
+  );
+  assert.equal(byCod.ADTmxp3w4haff70f827, undefined);
+  assert.deepEqual([byCod.ADTMXN87VSL94A64DC1.status, byCod.ADTMXN87VSL94A64DC1.valor, byCod.ADTMXN87VSL94A64DC1.ticket], ['Pendente', 99999.94, '']);
+  const original = entries.filter((row) => row.cod === 'ADTMXOL019U7B4F87BD' || row.adiantamentoOrigem === 'ADTMXOL019U7B4F87BD');
+  assert.equal(original.reduce((sum, row) => sum + Math.round(row.valor * 100), 0), 4000036, 'saldo + parte = valor original');
+  assert.equal(ledger[0].status, 'Quitado', 'não altera a lista recebida');
 });

@@ -21,12 +21,14 @@ const groups={
   canPayroll:`folha`,
   canFleet:`veicPess manutPess tanque tanqueDeleted tanqueDeletedV2 viagemLimite viagem viagemDeleted combustivel combustivelDeleted frota frotaDeleted manutencao manutencaoDeleted`,
   canContracts:`contratos contratosDeleted`,
-  canCoordination:`coordNotas coordNotasDeleted coordFuncObs almoxa almoxaDeleted almoxaMov almoxaMovDeleted reunioes reunioesDeleted afazeres afazeresDeleted agendaEntregas agendaEntregasDeleted`,
+  canCoordination:`coordNotas coordNotasDeleted coordFuncObs almoxa almoxaDeleted almoxaMov almoxaMovDeleted reunioes reunioesDeleted afazeres afazeresDeleted agendaEntregas agendaEntregasDeleted epi epiDeleted advertencias advertenciasDeleted bags bagsMov bagsMovDeleted`,
   canBusinessDocs:`docsEmpresas docsEmpresasDeleted`,
   canFiscalRead:`fiscal fiscalApur`,
   canFinanceExtra:`despGrupo despGrupoDeleted`,
   canTasks:`afazeres afazeresDeleted`,
-  canDeliveryAgenda:`agendaEntregas agendaEntregasDeleted`
+  canDeliveryAgenda:`agendaEntregas agendaEntregasDeleted`,
+  canSafetyGear:`epi epiDeleted almoxa almoxaDeleted almoxaMov almoxaMovDeleted`,
+  canExpenses:`despGrupo despGrupoDeleted`
 };
 const auth='auth != null && auth.token.erpAccess == true';
 const mapped=new Map();
@@ -92,7 +94,7 @@ for(const node of nodes){
   };
 }
 for(const node of ['fornecedores','fornDeleted','clientes','clientesDeleted','vendas','vendasDeleted','contasReceber','contasReceberDeleted','contasPagar','contasPagarDeleted','bancos','bancosDeleted','lancBanco','lancBancoDeleted','adtCli','chequesCli','cheques','chequesPorFornDeleted','chequeItensDeleted','saldos','saldoDevedor','saldoDevedorDeleted','fcLanc','fcSaldoIni','fcSaldoIniDeleted'])candidate.rules.erp[node]['.write']=false;
-for(const node of ['erpSalesLocks','salesOperations','salesNumberSeq','erpReceivableLocks','receivableOperations','payableOperations','bankLedgerOperations','clientCreditOperations','supplierChequeOperations','supplierBalanceOperations'])candidate.rules.erp[node]={'.read':false,'.write':false};
+for(const node of ['erpSalesLocks','salesOperations','salesNumberSeq','erpReceivableLocks','receivableOperations','clientPayments','payableOperations','bankLedgerOperations','clientCreditOperations','supplierChequeOperations','supplierBalanceOperations'])candidate.rules.erp[node]={'.read':false,'.write':false};
 candidate.rules.erp.contasReceber['.indexOn']=['vendaId','cli'];
 candidate.rules.erp.supplierOperations={'.read':false,'.write':false};
 candidate.rules.erp.customerOperations={'.read':false,'.write':false};

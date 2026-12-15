@@ -102,6 +102,29 @@ test('fluxo: conta paga sem histórico usa a data de pagamento; outro ano não e
   assert.equal(totals.vendas[10], 1500);
 });
 
+test('fluxo: pagamento pela ficha entra inteiro no dia do pagamento e a sobra não conta de novo ao ser usada na venda', () => {
+  const totals = cashFlow(2026, {
+    contasReceber: [
+      { status: 'Recebido', valor: 600, dataReceb: '12/12/2026', forma: 'PIX', clientPaymentId: 'FP1' },
+      { status: 'Recebido', valor: 60, dataReceb: '05/01/2027', forma: 'Adiantamento', obs: 'Adiantamento ADTC1234567801 — V0050' },
+      { status: 'Recebido', valor: 30, dataReceb: '20/12/2026', forma: 'Adiantamento', obs: 'Adiantamento ADTC9999999901 — V0051' },
+    ],
+    adtCli: {
+      ANDERSON: [
+        { cod: 'ADTC1234567801', valor: 40, valorOriginal: 100, data: '12/12/2026', forma: 'PIX', status: 'Pendente', clientPaymentId: 'FP1' },
+        { cod: 'ADTC9999999901', valor: 0, valorOriginal: 30, data: '01/11/2026', forma: 'PIX', status: 'Quitado' },
+      ],
+    },
+  });
+  assert.equal(totals.vendas[11], 730, 'dezembro: 600 das vendas + 100 da sobra + 30 do adiantamento comum usado na venda');
+  assert.equal(totals.vendas[10], 0, 'adiantamento comum continua entrando quando é usado');
+  const next = cashFlow(2027, {
+    contasReceber: [{ status: 'Recebido', valor: 60, dataReceb: '05/01/2027', forma: 'Adiantamento', obs: 'Adiantamento ADTC1234567801 — V0050' }],
+    adtCli: { ANDERSON: [{ cod: 'ADTC1234567801', valor: 40, valorOriginal: 100, data: '12/12/2026', clientPaymentId: 'FP1' }] },
+  });
+  assert.equal(next.vendas[0], 0, 'uso da sobra em janeiro não entra de novo');
+});
+
 test('sincronização: mesmo registro em duas chaves não some ao limpar duplicados', () => {
   const start = core.indexOf('function _criarSincroniaPorChave(nome, lista, prefixoId){');
   const end = core.indexOf('\n}\n', start) + 3;
