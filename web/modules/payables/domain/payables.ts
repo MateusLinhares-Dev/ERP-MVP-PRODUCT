@@ -157,8 +157,8 @@ export function filterPayables(rows: readonly PayableRow[], filter: PayableFilte
     if (filter.status === 'atrasadas' && !row.overdue) return false;
     if (filter.category && row.category !== filter.category) return false;
     if (filter.bank && row.bankName !== filter.bank) return false;
-    if (min != null && row.amount < min) return false;
-    if (max != null && row.amount > max) return false;
+    if (min != null && shownAmount(row) < min) return false;
+    if (max != null && shownAmount(row) > max) return false;
     if (filter.from && row.due && row.due < filter.from) return false;
     if (filter.to && row.due && row.due > filter.to) return false;
     if (filter.day && row.due !== filter.day) return false;
@@ -177,7 +177,9 @@ export function hiddenByStatus(rows: readonly PayableRow[], filter: PayableFilte
 const sum = (rows: readonly PayableRow[], pick: (row: PayableRow) => number): number =>
   fromCents(rows.reduce((total, row) => total + toCents(pick(row)), 0));
 
-export const totalOf = (rows: readonly PayableRow[]): number => sum(rows, (row) => row.amount);
+export const shownAmount = (row: PayableRow): number => (row.paid ? row.paidAmount : row.amount);
+
+export const totalOf = (rows: readonly PayableRow[]): number => sum(rows, shownAmount);
 
 export interface PayableKpis {
   month: string;

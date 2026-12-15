@@ -4,7 +4,12 @@ import type { Identity } from '../../../shared/auth/identity.js';
 import { hasControlChars } from '../../../shared/domain/text.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { acquireLease, releaseLease } from '../../../shared/firebase/rtdb-transaction.js';
-import { restoreAdvances, type AdvanceEntry } from '../domain/advance-reversal.js';
+import {
+  finishedOrigins,
+  restoreAdvances,
+  type AdvanceEntry,
+  type LaterUse,
+} from '../domain/advance-reversal.js';
 import type { PayableRecord, PaymentRecord } from './payables.js';
 
 type Row = Record<string, unknown>;
@@ -80,6 +85,66 @@ async function findMovement(db: Database, id: string): Promise<[string, Row] | n
   );
 }
 
+interface LaterPayment {
+  origin: string;
+  path: string;
+  id: string;
+  payment: number;
+  use: number;
+  later: LaterUse;
+}
+
+function findLaterPayments(
+  payables: [string, Row][],
+  origins: readonly AdvanceEntry[],
+  skip: { path: string; index: number },
+  uuid: () => string,
+  now: () => number,
+): LaterPayment[] {
+  const found: LaterPayment[] = [];
+  for (const origin of origins) {
+    const cod = text(origin.cod, 120);
+    const matches: Omit<LaterPayment, 'later'>[] = [];
+    for (const [path, row] of payables) {
+      if (text(row.ticket) !== text(origin.ticket)) continue;
+      const list = Array.isArray(row.pagamentos) ? (row.pagamentos as unknown[]) : [];
+      list.forEach((item, payment) => {
+        if (path === skip.path && payment === skip.index) return;
+        const uses = item && typeof item === 'object' ? (item as Row).adtUsos : null;
+        if (!Array.isArray(uses)) return;
+        uses.forEach((use, position) => {
+          if (!use || typeof use !== 'object') return;
+          const entry = use as Row;
+          if (text(entry.cod, 120) !== cod || text(entry.parcial)) return;
+          if (toCents(entry.valor) !== toCents(origin.valor)) return;
+          matches.push({ origin: cod, path, id: text(row.id, 120) || path, payment, use: position });
+        });
+      });
+    }
+    if (matches.length !== 1) continue;
+    const match = matches[0] as Omit<LaterPayment, 'later'>;
+    const payable = payables.find(([path]) => path === match.path)?.[1] as Row;
+    const payment = (payable.pagamentos as Row[])[match.payment] as Row;
+    found.push({
+      ...match,
+      later: {
+        ticket: text(payable.ticket),
+        date: text(payment.data),
+        split: 'ADT' + now().toString(36) + uuid().replaceAll('-', '').slice(0, 8),
+      },
+    });
+  }
+  return found;
+}
+
+function withSplit(payment: unknown, position: number, split: string): PaymentRecord {
+  const record = { ...(payment as Row) };
+  const uses = Array.isArray(record.adtUsos) ? [...(record.adtUsos as Row[])] : [];
+  uses[position] = { ...(uses[position] as Row), parcial: split };
+  record.adtUsos = uses;
+  return record as PaymentRecord;
+}
+
 function ticketStatus(ticket: TicketRow, balance: number): string {
   if (balance <= 0) return 'Pago';
   const nominal = toCents(ticket.totalGeral ?? ticket.pedidoCompra?.totalPedido ?? 0);
@@ -126,6 +191,7 @@ export async function reversePayablePayment(
   }
   let ticketLock: Reference | null = null;
   let supplierLock: Reference | null = null;
+  const laterLocks: { ref: Reference; path: string }[] = [];
   let committed = false;
   try {
     const found = await findPayable(instance, id);
@@ -212,6 +278,8 @@ export async function reversePayablePayment(
     }
     let advanceEntries: AdvanceEntry[] | null = null;
     let supplier = '';
+    let laterSource: [string, Row][] = [];
+    const changedPayables = new Map<string, PayableRecord>();
     if (advance) {
       supplier = text(original.fornCod) || text(ticket?.fornecedorCod);
       if (!supplier || !SAFE_KEY.test(supplier))
@@ -238,13 +306,74 @@ export async function reversePayablePayment(
       const ledger = (Array.isArray(raw) ? raw : Object.values((raw as Row | null) ?? {})).filter(
         (row): row is AdvanceEntry => Boolean(row) && typeof row === 'object',
       );
-      const restored = restoreAdvances(ledger, payment, text(original.ticket));
+      const finished = finishedOrigins(ledger, payment, text(original.ticket));
+      let later: LaterPayment[] = [];
+      if (finished.length) {
+        const all = entries((await instance.ref('erp/contasPagar').get()).val());
+        later = findLaterPayments(all, finished, { path, index }, uuid, now);
+        for (const otherId of [...new Set(later.map((item) => item.id).filter((item) => item !== id))]) {
+          const lockPath = 'erpFinancePayableLocks/' + key(otherId);
+          const candidate = instance.ref(lockPath);
+          if (
+            !(await acquireLease(candidate, owner, {
+              now,
+              ttlMs: LOCK_TTL_MS,
+              meta: { operationKey: opKey, kind: 'payable-reversal-later-use' },
+            }))
+          )
+            fail(
+              409,
+              'PAYMENT_IN_PROGRESS',
+              'Há outra operação em andamento na conta que usou o resto deste adiantamento. Aguarde alguns segundos e tente de novo.',
+            );
+          laterLocks.push({ ref: candidate, path: lockPath });
+        }
+        if (later.some((item) => item.path !== path)) {
+          const fresh = entries((await instance.ref('erp/contasPagar').get()).val());
+          const again = findLaterPayments(fresh, finished, { path, index }, uuid, now);
+          const same = (a: LaterPayment, b: LaterPayment) =>
+            a.origin === b.origin && a.path === b.path && a.payment === b.payment && a.use === b.use;
+          if (
+            again.length !== later.length ||
+            later.some((item) => !again.some((other) => same(item, other)))
+          )
+            fail(
+              409,
+              'PAYABLE_CHANGED',
+              'Outra conta mudou enquanto o pagamento era excluído. Atualize e tente de novo.',
+            );
+          laterSource = fresh;
+        } else laterSource = all;
+      }
+      const restored = restoreAdvances(
+        ledger,
+        payment,
+        text(original.ticket),
+        new Map(later.map((item) => [item.origin, item.later])),
+      );
       if ('problem' in restored) fail(409, 'ADVANCE_REVERSAL_UNSAFE', restored.problem);
       advanceEntries = restored.entries;
       updates['adiantamentos/' + supplier] = advanceEntries;
+      for (const item of later) {
+        if (item.path === path) {
+          const target = payments[item.payment];
+          updated.pagamentos = (updated.pagamentos ?? []).map((row) =>
+            row === target ? withSplit(row, item.use, item.later.split) : row,
+          );
+          continue;
+        }
+        const base = (changedPayables.get(item.path) ??
+          (laterSource.find(([other]) => other === item.path)?.[1] as Row)) as PayableRecord;
+        const list = Array.isArray(base.pagamentos) ? [...base.pagamentos] : [];
+        list[item.payment] = withSplit(list[item.payment], item.use, item.later.split);
+        changedPayables.set(item.path, { ...base, pagamentos: list, _upd: now() });
+      }
+      for (const [otherPath, record] of changedPayables) updates['contasPagar/' + otherPath] = record;
+      updates['contasPagar/' + path] = updated;
     }
     const result = {
       payable: updated,
+      payables: [...changedPayables.values()],
       payableKey: path,
       ticket,
       ticketKey: ticket ? ticketKey : '',
@@ -266,11 +395,14 @@ export async function reversePayablePayment(
     atomic['erpFinancePayableLocks/' + id] = null;
     if (ticketLock) atomic['erpFinancePayableTicketLocks/' + key(ticketKey)] = null;
     if (supplierLock) atomic['erpFinanceAdvanceLocks/' + supplier] = null;
+    for (const lock of laterLocks) atomic[lock.path] = null;
     await instance.ref().update(atomic);
     committed = true;
     return result;
   } finally {
     if (!committed) {
+      for (const lock of laterLocks)
+        await releaseLease(lock.ref, owner, { label: 'payable.reversal.later.release' });
       if (supplierLock)
         await releaseLease(supplierLock, owner, { label: 'payable.reversal.supplier.release' });
       if (ticketLock) await releaseLease(ticketLock, owner, { label: 'payable.reversal.ticket.release' });

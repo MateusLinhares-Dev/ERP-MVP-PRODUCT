@@ -29,3 +29,51 @@ test('aba Ficha do Cliente soma lançamentos manuais e saldo anterior e não con
   ctx.FC_SALDO_INI.ANDERSON.valor = -40;
   assert.equal(ctx.totais('ANDERSON').saldo, 990, 'saldo anterior negativo é dívida do cliente');
 });
+
+test('ficha da aba: pagamento pela ficha vira uma linha só, venda mostra em aberto ou pago e botão Recebido', () => {
+  const code = pick('function _fcData2Ord(d){', 'function _fcClientesAtivos(){') + pick('function _fcMovimentos(cli){', 'function fcSetAba(a){');
+  const ctx = {
+    esc: (v) => String(v ?? ''),
+    _fcMesmoNome: (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase(),
+    VENDAS_DB: [
+      { id: 'VD-1', nf: 'V0039', cliente: 'ANDERSON', data: '04/12/2026', total: 1000, itens: [{ mat: 'FERRO', qt: 100 }] },
+      { id: 'VD-2', nf: 'V0045', cliente: 'ANDERSON', data: '10/12/2026', total: 500, itens: [{ mat: 'COBRE', qt: 10 }] },
+    ],
+    ADT_CLI: { ANDERSON: [{ cod: 'ADTC1', data: '14/12/2026', valor: 40, valorOriginal: 100, forma: 'PIX', bancoNome: 'Sicredi', clientPaymentId: 'FP1' }] },
+    CHEQUES_CLI: {},
+    CHQ_CTRL: {},
+    CONTAS_RECEBER: [
+      { id: 'A', cli: 'ANDERSON', nf: 'V0039', vendaId: 'VD-1', valor: 600, status: 'Recebido', dataReceb: '14/12/2026', forma: 'PIX', banco: 'Sicredi', clientPaymentId: 'FP1' },
+      { id: 'B1', cli: 'ANDERSON', nf: 'V0039', vendaId: 'VD-1', valor: 300, status: 'Recebido', dataReceb: '14/12/2026', forma: 'PIX', banco: 'Sicredi', clientPaymentId: 'FP1', parteDe: 'B' },
+      { id: 'B', cli: 'ANDERSON', nf: 'V0039', vendaId: 'VD-1', valor: 100, status: 'Pendente', forma: '—' },
+      { id: 'C', cli: 'ANDERSON', nf: 'V0045', vendaId: 'VD-2', valor: 500, status: 'Recebido', dataReceb: '11/12/2026', forma: 'PIX', banco: 'Sicredi' },
+      { id: 'D', cli: 'ANDERSON', nf: 'V0039', vendaId: 'VD-1', valor: 60, status: 'Recebido', forma: 'Adiantamento', obs: 'Adiantamento ADTC1 — V0050' },
+    ],
+    FC_LANC: {},
+    FC_SALDO_INI: {},
+  };
+  runInNewContext(code + ';this.totais=_fcTotais;', ctx);
+  const t = ctx.totais('ANDERSON');
+  const pagamentos = t.mov.filter((m) => m.acao && m.acao.includes('_fcEstornarPagamento'));
+  assert.equal(pagamentos.length, 1);
+  assert.equal(pagamentos[0].cred, 1000);
+  assert.match(pagamentos[0].desc, /Pagamento R\$ 1\.000,00 \(PIX · Sicredi\) — vendas V0039, V0039 \(parte\) — sobra R\$ 100,00 ficou de crédito/);
+  assert.equal(t.cred, 1500, 'pagamento 1.000 + recebido avulso 500; a sobra não entra duas vezes');
+  assert.equal(t.saldo, 0);
+  const v39 = t.mov.find((m) => m.tipo === 'venda' && m.desc.includes('V0039'));
+  assert.match(v39.desc, /em aberto R\$ 100,00/);
+  assert.match(v39.acao, /_fcReceberVenda/);
+  const v45 = t.mov.find((m) => m.tipo === 'venda' && m.desc.includes('V0045'));
+  assert.match(v45.desc, /fc-pill-paga/);
+  assert.equal(v45.acao, '');
+});
+
+test('janela da ficha: pagamento agrupado, venda com Recebido e peso das vendas pela quantidade em kg', () => {
+  const body = pick('function fcRenderFicha(nomeCliente, filtDe, filtAte){', 'function fcNovoLanc(){');
+  assert.match(body, /_fcPagamentosCliente\(nomeCliente\)/);
+  assert.match(body, /kind:'pagamento'/);
+  assert.match(body, /!c\.clientPaymentId/);
+  assert.match(body, /a && !a\.clientPaymentId/);
+  assert.match(body, /_fcBotaoRecebido\(e\.raw,nomeCliente\)/);
+  assert.match(body, /kgItem=Number\(it\.qt\|\|0\)/);
+});

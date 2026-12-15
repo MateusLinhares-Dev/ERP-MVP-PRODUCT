@@ -26,6 +26,12 @@ export interface ReversalPayment {
   adtUsos?: unknown;
 }
 
+export interface LaterUse {
+  ticket: string;
+  date: string;
+  split: string;
+}
+
 const cents = (value: unknown): number => Math.round((Number(value) || 0) * 100);
 const money = (value: number): number => Math.round(value) / 100;
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -75,10 +81,72 @@ function unlink(row: AdvanceEntry, ticket: string): void {
   if (text(row.ticketOrigem) === ticket) delete row.ticketOrigem;
 }
 
+function usesOf(ledger: readonly AdvanceEntry[], payment: ReversalPayment, ticket: string): AdvanceUse[] {
+  return recordedUses(payment) ?? inferredUses(ledger, payment, text(ticket));
+}
+
+export function finishedOrigins(
+  ledger: readonly AdvanceEntry[],
+  payment: ReversalPayment,
+  ticket: string,
+): AdvanceEntry[] {
+  if (cents(payment.adt) <= 0) return [];
+  const found: AdvanceEntry[] = [];
+  for (const use of usesOf(ledger, payment, ticket)) {
+    if (!use.parcial) continue;
+    const origin = ledger.find((row) => text(row.cod) === use.cod);
+    if (origin && text(origin.status) === PAID && cents(origin.valor) > 0 && !found.includes(origin))
+      found.push(origin);
+  }
+  return found;
+}
+
+function usedLaterProblem(origin: AdvanceEntry): string {
+  const date = text(origin.data);
+  const which = 'O restante do adiantamento' + (date ? ' de ' + date : '');
+  if (cents(origin.valorDevolvido) > 0)
+    return (
+      which +
+      ' foi devolvido pelo fornecedor. Desfaça primeiro a devolução na ficha do fornecedor e depois tente de novo.'
+    );
+  const where = text(origin.ticket) ? ' na compra ' + text(origin.ticket) : '';
+  return (
+    which +
+    ' foi usado depois' +
+    where +
+    ', e não deu para separar esse uso com segurança. Desfaça primeiro o uso' +
+    where +
+    ' e depois tente de novo.'
+  );
+}
+
+function reopen(entries: AdvanceEntry[], origin: AdvanceEntry, later: LaterUse): void {
+  entries.push({
+    cod: later.split,
+    data: later.date,
+    valor: origin.valor,
+    status: PAID,
+    ticket: later.ticket,
+    forma: origin.forma ?? '',
+    bancoCod: origin.bancoCod ?? '',
+    bancoNome: origin.bancoNome ?? '',
+    empresa: origin.empresa ?? '',
+    origem: SPLIT,
+    adiantamentoOrigem: origin.cod,
+    obs: 'Compensação parcial – CP ' + later.date,
+  });
+  origin.obs = withoutMark(origin.obs, later.date);
+  if (text(origin.ticket) === later.ticket) origin.ticket = '';
+  origin.status = 'Pendente';
+  origin.valor = 0;
+  if (origin.valorDisponivel != null) origin.valorDisponivel = 0;
+}
+
 export function restoreAdvances(
   ledger: readonly AdvanceEntry[],
   payment: ReversalPayment,
   ticket: string,
+  later: ReadonlyMap<string, LaterUse> = new Map(),
 ): { entries: AdvanceEntry[] } | { problem: string } {
   const target = cents(payment.adt);
   if (target <= 0) return { entries: ledger.map((row) => ({ ...row })) };
@@ -86,7 +154,7 @@ export function restoreAdvances(
     problem:
       'Não foi possível identificar com segurança quais adiantamentos este pagamento usou. Nada foi alterado; peça ajuda ao suporte.',
   };
-  const uses = recordedUses(payment) ?? inferredUses(ledger, payment, text(ticket));
+  const uses = usesOf(ledger, payment, ticket);
   if (!uses.length || uses.reduce((sum, use) => sum + cents(use.valor), 0) !== target) return ambiguous;
   let entries = ledger.map((row) => ({ ...row }));
   const date = text(payment.data);
@@ -97,11 +165,12 @@ export function restoreAdvances(
     if (use.parcial) {
       const split = entries.find((row) => text(row.cod) === use.parcial);
       if (!split || cents(split.valor) !== amount || text(split.status) !== PAID) return ambiguous;
-      if (text(origin.status) !== 'Pendente')
-        return {
-          problem:
-            'O adiantamento usado neste pagamento foi usado de novo depois. Exclua primeiro o pagamento mais recente.',
-        };
+      if (text(origin.status) !== 'Pendente') {
+        const next = later.get(use.cod);
+        if (!next || text(origin.status) !== PAID || cents(origin.valor) <= 0)
+          return { problem: usedLaterProblem(origin) };
+        reopen(entries, origin, next);
+      }
       origin.valor = money(cents(origin.valor) + amount);
       if (origin.valorDisponivel != null)
         origin.valorDisponivel = money(cents(origin.valorDisponivel) + amount);

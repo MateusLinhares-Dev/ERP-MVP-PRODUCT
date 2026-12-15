@@ -287,13 +287,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canInventory"
+          "canInventory",
+          "canCoordination"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canInventory"
+          "canInventory",
+          "canCoordination"
         ]
       }
     },
@@ -527,13 +529,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canCoordination"
+          "canCoordination",
+          "canSafetyGear"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canCoordination"
+          "canCoordination",
+          "canSafetyGear"
         ]
       }
     },
@@ -541,13 +545,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canCoordination"
+          "canCoordination",
+          "canSafetyGear"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canCoordination"
+          "canCoordination",
+          "canSafetyGear"
         ]
       }
     },
@@ -593,13 +599,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canFinance"
+          "canFinance",
+          "canExpenses"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canFinance"
+          "canFinance",
+          "canExpenses"
         ]
       }
     },
@@ -649,13 +657,17 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canHR"
+          "canHR",
+          "canCoordination",
+          "canSafetyGear"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canHR"
+          "canHR",
+          "canCoordination",
+          "canSafetyGear"
         ]
       }
     },
@@ -693,13 +705,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canHR"
+          "canHR",
+          "canCoordination"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canHR"
+          "canHR",
+          "canCoordination"
         ]
       }
     },
@@ -707,13 +721,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canInventory"
+          "canInventory",
+          "canCoordination"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canInventory"
+          "canInventory",
+          "canCoordination"
         ]
       }
     },
@@ -1007,13 +1023,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canCoordination"
+          "canCoordination",
+          "canSafetyGear"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canCoordination"
+          "canCoordination",
+          "canSafetyGear"
         ]
       }
     },
@@ -1021,13 +1039,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canCoordination"
+          "canCoordination",
+          "canSafetyGear"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canCoordination"
+          "canCoordination",
+          "canSafetyGear"
         ]
       }
     },
@@ -1083,13 +1103,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canFinance"
+          "canFinance",
+          "canExpenses"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canFinance"
+          "canFinance",
+          "canExpenses"
         ]
       }
     },
@@ -1139,13 +1161,17 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canHR"
+          "canHR",
+          "canCoordination",
+          "canSafetyGear"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canHR"
+          "canHR",
+          "canCoordination",
+          "canSafetyGear"
         ]
       }
     },
@@ -1183,13 +1209,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canHR"
+          "canHR",
+          "canCoordination"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canHR"
+          "canHR",
+          "canCoordination"
         ]
       }
     },
@@ -1197,13 +1225,15 @@
       "read": {
         "mode": "claims",
         "claims": [
-          "canInventory"
+          "canInventory",
+          "canCoordination"
         ]
       },
       "write": {
         "mode": "claims",
         "claims": [
-          "canInventory"
+          "canInventory",
+          "canCoordination"
         ]
       }
     },

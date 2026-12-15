@@ -248,8 +248,8 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFiscalWrite == true)"
       },
       "bags": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true || auth.token.canCoordination == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true || auth.token.canCoordination == true)"
       },
       "ticketsDeleted": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canPurchasing == true)",
@@ -320,12 +320,12 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFleet == true)"
       },
       "almoxaDeleted": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "almoxaMovDeleted": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "clientesDeleted": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCustomers == true)",
@@ -340,8 +340,8 @@
         ".write": false
       },
       "despGrupoDeleted": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true || auth.token.canExpenses == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true || auth.token.canExpenses == true)"
       },
       "coordNotasDeleted": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
@@ -356,8 +356,8 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canBusinessDocs == true)"
       },
       "epiDeleted": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "reunioesDeleted": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
@@ -368,12 +368,12 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canDeliveryAgenda == true)"
       },
       "advertenciasDeleted": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true)"
       },
       "bagsMovDeleted": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true || auth.token.canCoordination == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true || auth.token.canCoordination == true)"
       },
       "historicoDeleted": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canPurchasing == true)",
@@ -469,12 +469,12 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFleet == true)"
       },
       "almoxa": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "almoxaMov": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "clientes": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCustomers == true)",
@@ -493,8 +493,8 @@
         ".write": false
       },
       "despGrupo": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true || auth.token.canExpenses == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true || auth.token.canExpenses == true)"
       },
       "coordNotas": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
@@ -509,8 +509,8 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canBusinessDocs == true)"
       },
       "epi": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "reunioes": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
@@ -521,12 +521,12 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canDeliveryAgenda == true)"
       },
       "advertencias": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true)"
       },
       "bagsMov": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true || auth.token.canCoordination == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true || auth.token.canCoordination == true)"
       },
       "coordFuncObs": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
@@ -585,6 +585,10 @@
         ".write": false
       },
       "receivableOperations": {
+        ".read": false,
+        ".write": false
+      },
+      "clientPayments": {
         ".read": false,
         ".write": false
       },
@@ -702,8 +706,8 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFleet == true)"
       },
       "epiDeletedV2": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "agendaEntregasDeletedV2": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canDeliveryAgenda == true)",
@@ -714,12 +718,12 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)"
       },
       "advertenciasDeletedV2": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true || auth.token.canCoordination == true)"
       },
       "bagsMovDeletedV2": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true || auth.token.canCoordination == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canInventory == true || auth.token.canCoordination == true)"
       },
       "pontoDeletedV2": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canHR == true)",
@@ -746,12 +750,12 @@
         ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canContracts == true)"
       },
       "almoxaDeletedV2": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "almoxaMovDeletedV2": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true || auth.token.canSafetyGear == true)"
       },
       "alxNotasDeleted": {
         ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canCoordination == true)",
@@ -778,8 +782,8 @@
         ".write": false
       },
       "despGrupoDeletedV2": {
-        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true)",
-        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true)"
+        ".read": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true || auth.token.canExpenses == true)",
+        ".write": "auth != null && auth.token.erpAccess == true && (auth.token.canFinance == true || auth.token.canExpenses == true)"
       },
       "_appBuild": {
         ".read": "auth != null && auth.token.erpAccess == true",

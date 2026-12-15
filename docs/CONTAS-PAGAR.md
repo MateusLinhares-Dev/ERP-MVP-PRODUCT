@@ -21,6 +21,7 @@
 Ordem: **🕒 Excluir o pagamento → excluir a compra no Histórico de compras → excluir o adiantamento** (se for o caso).
 
 - O 🕒 desfaz pagamentos no banco e com adiantamento (desde a v236). Com adiantamento, o valor volta para o adiantamento do fornecedor: volta a "Pendente", sem vínculo com a compra; uso parcial devolve o valor ao adiantamento de origem e apaga a parte dividida.
+- Uso parcial cujo adiantamento terminou depois em outro pagamento de Contas a Pagar (desde a v334): o uso posterior vira uma parte (`origem: 'compensacao_cp'`), o `adtUsos` daquele pagamento ganha `parcial` com o código dela, e o valor desfeito volta livre no adiantamento. A outra conta é travada (`erpFinancePayableLocks`) durante a operação e volta em `payables` no resultado. Se o resto foi usado por uma compra fora de Contas a Pagar ou devolvido pelo fornecedor, recusa e diz onde desfazer antes.
 - Pagamentos novos guardam quais adiantamentos usaram (`adtUsos`). Nos antigos, o servidor acha os adiantamentos pela marca "Compensado em CP <data>" ou pela parte dividida (`compensacao_cp`) da mesma compra e data, e só desfaz se a soma bater exatamente. Se não bater, ou se o adiantamento foi usado de novo depois, recusa sem alterar nada (`ADVANCE_REVERSAL_UNSAFE`): desfaça antes o pagamento mais recente.
 - A exclusão de compra não considera mais "paga" uma conta só porque tem banco gravado (`bancoCod`), e o registro histórico de pagamentos só bloqueia se sobrar pagamento sem estorno.
 - Compra com adiantamento marcado na hora do lançamento (sem pagamento depois) se exclui direto, e o adiantamento volta.
@@ -64,6 +65,7 @@ As outras telas pedem ao servidor e informam a **origem** (`origem`), com o vín
   - busca sem acento e período de vencimento (o período solta o mês);
   - dias como atalho.
 - **Tabela:** agrupada por dia com o total do dia; em Despesas, também por empresa, na ordem da configuração. Paginada.
+- **Valor de cada linha (desde a v333):** conta em aberto mostra o que falta pagar (`valor`). Conta paga mostra o total pago (`valorPago` + `adtCompensado`), porque depois de baixas parciais o `valor` guardado é só o da última baixa. O total da lista, os totais por dia e por empresa e o filtro de valor seguem a mesma regra.
 - **Ações por linha:**
   - ✏️ editar;
   - ✅ pagar e 🕒 histórico de pagamentos (veja "Pagar e desfazer pagamento" abaixo);

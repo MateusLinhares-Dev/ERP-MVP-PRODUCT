@@ -4,7 +4,7 @@ import { Dialog } from '../../../shared/ui/Dialog.js';
 import { toFieldText } from '../../../shared/domain/decimal.js';
 import { messageOf } from '../../../shared/domain/errors.js';
 import { formatAmount } from '../../../shared/domain/money.js';
-import { formRequest, installmentPreview } from '../domain/payables.js';
+import { formRequest, installmentPreview, shownAmount } from '../domain/payables.js';
 import type { PayableForm, PayableKind, PayableRow } from '../domain/payables.js';
 import type { PayablesPort } from './ports.js';
 
@@ -318,8 +318,8 @@ export function GroupDeleteDialog({ row, choices, onChoose, onClose }: GroupProp
   return (
     <Dialog title="Excluir parcela" onClose={onClose}>
       <p className="erp-cp-hint">
-        <b>{row.description || row.supplier}</b> — R$ {formatAmount(row.amount)} faz parte de um lançamento
-        com <b>{choices.size} parcelas</b>. O que deseja fazer?
+        <b>{row.description || row.supplier}</b> — R$ {formatAmount(shownAmount(row))} faz parte de um
+        lançamento com <b>{choices.size} parcelas</b>. O que deseja fazer?
       </p>
       <div className="erp-cp-choices">
         <button type="button" onClick={() => onChoose([row.id], 'Parcela excluída.')}>

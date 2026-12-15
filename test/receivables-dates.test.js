@@ -19,12 +19,11 @@ test('Contas a Receber ordena e marca atraso pela data (dd/mm/aaaa vira aaaa-mm-
   assert.deepEqual(rows.map((row) => row.overdue), [false, true, false, false]);
 });
 
-test('pagamento avulso da Ficha e vendas (Pago, Reabrir, Excluir) passam pelo servidor', () => {
-  for (const [name, action] of [['fcSalvarPagamento', 'create']]) {
-    const start = core.indexOf('async function ' + name + '(');
-    assert.ok(start > 0, name);
-    assert.match(core.slice(start, core.indexOf('\nfunction ', start + 10) > 0 ? core.indexOf('\nfunction ', start + 10) : start + 3000), new RegExp("_crApi\\(\\{action:'" + action + "'"), name);
-  }
+test('pagamento da Ficha e vendas (Pago, Reabrir, Excluir) passam pelo servidor', () => {
+  const start = core.indexOf('function fcLancarPagamento(cli){');
+  assert.ok(start > 0, 'fcLancarPagamento');
+  assert.match(core.slice(start, core.indexOf('\nfunction ', start + 10)), /_fcJanela\('erpClientPaymentOpen'\)/);
+  assert.doesNotMatch(core, /function fcSalvarPagamento/);
   assert.doesNotMatch(core, /CONTAS_RECEBER\.push\(\{/, 'nenhuma conta a receber é criada direto no navegador');
   for (const [name, action] of [['marcarVendaPaga', 'mark-paid'], ['reabrirVenda', 'reopen'], ['excluirVenda', 'delete']]) {
     const start = core.indexOf('async function ' + name + '(');

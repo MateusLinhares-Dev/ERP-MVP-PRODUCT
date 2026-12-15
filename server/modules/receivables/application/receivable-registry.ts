@@ -7,6 +7,7 @@ import { nameKey } from '../../../shared/domain/person.js';
 import { fail } from '../../../shared/errors/app-error.js';
 import { customerLockPath, withLocks } from '../../../shared/firebase/locks.js';
 import { canonicalCustomerName } from '../../customers/application/registered-name.js';
+import { clientPaymentLock } from '../domain/client-payment-rules.js';
 import {
   CREDIT_FORMS,
   RECEIVED,
@@ -18,6 +19,7 @@ import {
   removableCheques,
   type Row,
 } from '../domain/receivable-rules.js';
+import { previewClientPayment, receiveClientPayment, reverseClientPayment } from './client-payments.js';
 
 export interface ReceivableDeps {
   db?: Database;
@@ -223,7 +225,8 @@ async function updateOne(context: Context, body: Row) {
   const { fields, problem } = cleanFields(body.receivable, false);
   if (problem) fail(422, problem.code, problem.message);
   if (fields.cli) fields.cli = await canonicalCustomerName(context.db, String(fields.cli));
-  return lock(context, [rowLock(id)], async () => {
+  const first = await existing(context.db, id);
+  return lock(context, [rowLock(id), customerLockPath(first.cli)], async () => {
     const row = await existing(context.db, id);
     if (
       body.expectedUpdate != null &&
@@ -339,6 +342,8 @@ async function reopenOne(context: Context, body: Row) {
   return lock(context, [rowLock(id), customerLockPath(first.cli)], async () => {
     const row = await existing(context.db, id);
     if (text(row.status) !== RECEIVED) fail(409, 'NOT_RECEIVED', 'Esta conta não está recebida.');
+    const paid = clientPaymentLock([row], 'estornar');
+    if (paid) fail(409, 'RECEIVABLE_FROM_CLIENT_PAYMENT', paid);
     const updates: Row = { 'erp/_ts': context.now() };
     const result = await undoReceipt(context, row, updates);
     const next = { ...result.next, atualizadoEm: context.now(), alteradoPor: actor(context.identity) };
@@ -355,6 +360,8 @@ async function deleteOne(context: Context, body: Row) {
     fail(422, 'RECEIVABLE_FROM_SALE', 'Esta conta é de uma venda: exclua ou edite pela venda.');
   return lock(context, [rowLock(id), customerLockPath(first.cli)], async () => {
     const row = await existing(context.db, id);
+    const paid = clientPaymentLock([row], 'excluir');
+    if (paid) fail(409, 'RECEIVABLE_FROM_CLIENT_PAYMENT', paid);
     const updates: Row = { 'erp/_ts': context.now() };
     const undone =
       text(row.status) === RECEIVED
@@ -367,9 +374,12 @@ async function deleteOne(context: Context, body: Row) {
   });
 }
 
+const PAYMENT_ACTIONS = new Set(['payment-preview', 'payment-receive', 'payment-reverse']);
+
 function allowed(identity: Identity, action: string): boolean {
   if (identity.erpAccess !== true) return false;
   if (identity.canReceivables === true || identity.canFinance === true) return true;
+  if (PAYMENT_ACTIONS.has(action)) return identity.canSales === true;
   return action === 'create' && identity.canCustomers === true;
 }
 
@@ -400,6 +410,9 @@ export async function changeReceivable(identity: Identity, input: unknown, deps:
   else if (action === 'receive') result = await receiveOne(context, request);
   else if (action === 'reopen') result = await reopenOne(context, request);
   else if (action === 'delete') result = await deleteOne(context, request);
+  else if (action === 'payment-preview') return previewClientPayment(context, request);
+  else if (action === 'payment-receive') result = await receiveClientPayment(context, request);
+  else if (action === 'payment-reverse') result = await reverseClientPayment(context, request);
   else return fail(422, 'INVALID_ACTION', 'Ação desconhecida.');
   const stored = clean(result);
   if (opRef) await opRef.set({ result: stored, createdAt: context.now() });

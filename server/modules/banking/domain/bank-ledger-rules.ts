@@ -216,6 +216,11 @@ export function lockedMovement(movement: Row, links: MovementLinks): Problem | n
       'MOVEMENT_FROM_SALE',
       'Este movimento foi lançado por uma venda. Altere ou estorne pela tela de Vendas.',
     );
+  if (/^LB-FP-/.test(id) || movement.clientPaymentId)
+    return problem(
+      'MOVEMENT_FROM_CLIENT_PAYMENT',
+      'Este movimento foi lançado pelo "Receber pagamento" da ficha do cliente. Para desfazer, abra a ficha do cliente e use "Estornar" na linha do pagamento.',
+    );
   if (/^LB-CR-/.test(id) || movement.receivableId)
     return problem(
       'MOVEMENT_FROM_RECEIVABLE',

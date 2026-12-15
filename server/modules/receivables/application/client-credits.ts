@@ -129,6 +129,12 @@ async function deleteAdvance(context: Context, body: Row) {
     if (matches.length !== 1)
       fail(404, 'ADVANCE_NOT_FOUND', 'Adiantamento não encontrado ou duplicado. Atualize a tela.');
     const advance = matches[0] as Row;
+    if (text(advance.clientPaymentId))
+      fail(
+        409,
+        'ADVANCE_FROM_CLIENT_PAYMENT',
+        'Este crédito é a sobra de um pagamento recebido pela ficha do cliente. Para desfazer, abra a ficha do cliente e use "Estornar" na linha do pagamento.',
+      );
     if (advanceUsed(advance))
       fail(
         409,

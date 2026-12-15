@@ -307,3 +307,71 @@ test('tela: data de cheque com ano errado fica marcada em vermelho antes de mand
   assert.equal(ctx.texto(rows, falhas), 'Cheque nº 850220 de R$ 4.000,00: o "bom para" está com o ano 0202, confira a data. O campo está marcado em vermelho.');
   assert.match(core, /_chqAnoErrado=\[\.\.\.document\.querySelectorAll\('#adt-chq-rows \.adt-chq-row'\)\]/);
 });
+
+test('lançamento: trocar o tipo do cheque leva junto o banco das linhas que ainda estão no padrão e o da sequência', async () => {
+  const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
+  const { runInNewContext } = await import('node:vm');
+  const start = core.indexOf('var _ADT_CHQ_BANCOS=[];');
+  const end = core.indexOf('function _adtChqRowBankOptions(', start);
+  const nomes = ['sicredi manuela', 'itau manuela', 'terceiros', 'cheque terceiros', 'Cheque de Terceiro'];
+  const select = (value) => ({ value, style: {}, options: nomes.map((n) => ({ value: n })) });
+  const forma = select('PIX');
+  const seq = select('sicredi manuela');
+  const linhas = [];
+  const rows = { get children() { return linhas; }, querySelectorAll: () => linhas };
+  const els = { 'adt-forma': forma, 'adt-cheque-box': { style: {} }, 'adt-chq-rows': rows, 'adt-seq-banco': seq };
+  const ctx = {
+    document: { getElementById: (id) => els[id] || null },
+    ERP_BUSINESS_CONFIG: { thirdPartyChequeBank: 'Cheque de Terceiro' },
+    _cfgChequeBankNames: () => nomes.slice(),
+    _cfgChequeBanks: () => nomes.slice(0, 2).map((name) => ({ name })),
+    _adtChqCalc: () => {},
+  };
+  ctx._adtChqAddRow = () => linhas.push(select(ctx._adtChqDefBanco));
+  runInNewContext(core.slice(start, end), ctx);
+  forma.value = 'Cheque';
+  ctx._adtFormaChange();
+  assert.deepEqual([linhas.map((l) => l.value), seq.value], [['sicredi manuela'], 'sicredi manuela']);
+  forma.value = 'Cheque de Terceiro';
+  ctx._adtFormaChange();
+  assert.deepEqual([linhas.map((l) => l.value), seq.value], [['Cheque de Terceiro'], 'Cheque de Terceiro']);
+  forma.value = 'Cheque';
+  ctx._adtFormaChange();
+  assert.deepEqual([linhas.map((l) => l.value), seq.value], [['sicredi manuela'], 'sicredi manuela']);
+  linhas[0].value = 'itau manuela';
+  linhas.push(select('sicredi manuela'));
+  forma.value = 'Cheque de Terceiro';
+  ctx._adtFormaChange();
+  assert.deepEqual(linhas.map((l) => l.value), ['itau manuela', 'Cheque de Terceiro']);
+  assert.equal(linhas.length, 2);
+});
+
+test('tela: corrigir cheques tem o botão que põe "Cheque de Terceiro" no banco de todas as linhas que não foram compensadas', () => {
+  const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
+  const start = core.indexOf('async function editarChequesAdiantamento(');
+  const dialog = core.slice(start, core.indexOf('function editAdiantamento(', start));
+  assert.match(dialog, /const bancoTerceiro=String\(\(ERP_BUSINESS_CONFIG&&ERP_BUSINESS_CONFIG\.thirdPartyChequeBank\)\|\|''\)\.trim\(\)\|\|'Cheque de Terceiro';/);
+  assert.match(dialog, /<div id="ea-chq-terceiro-box" style="display:'\+\(terceiro\?'flex':'none'\)\+'/);
+  assert.match(dialog, /id="ea-chq-terceiro">Pôr "'\+esc\(bancoTerceiro\)\+'" no banco de todas as linhas<\/button>/);
+  assert.match(dialog, /if\(terceiroBox\) terceiroBox\.style\.display=terceiro\?'flex':'none';/);
+  assert.match(dialog, /const livres=campos\.filter\(i=>!i\.disabled\);/);
+  assert.match(dialog, /' compensado\(s\) ficaram como estavam\.'/);
+  assert.match(dialog, /value="'\+esc\(c\?c\.b:\(terceiro\?bancoTerceiro:''\)\)\+'"/);
+});
+
+test('trocar para Cheque de Terceiro com o banco "Cheque de Terceiro" em todas as linhas, com um cheque já compensado mantido', async () => {
+  srv.reset(baseData());
+  const { advance } = await mod.createAdvance(identity, { operationId: randomUUID(), fornCod: 'F1', data: '2026-11-27', forma: 'Cheque de Terceiro', valor: 300, chequeSituation: 'A', empresa: '', ticket: '', obs: '',
+    cheques: [{ b: 'cheque terceiros', n: '63', v: 100, cli: 'farpex' }, { b: 'terceiros', n: '177', v: 100, cli: 'farpex' }, { b: 'terceiros', n: '266', v: 100, cli: 'farpex' }] }, { db });
+  const stored = await advanceOf('F1', advance.cod);
+  const first = (await chequesOf(stored))[0];
+  srv.seed('erp/chequesControle/' + first.id, { ...first, s: 'C', cd: first.d });
+  const rows = (await rowsOf(stored)).map((r) => (r.id === first.id ? r : { ...r, b: 'Cheque de Terceiro' }));
+  await editCheques('F1', advance.cod, rows);
+  const after = await chequesOf(await advanceOf('F1', advance.cod));
+  assert.deepEqual(after.map((c) => [c.n, c.b, c.s, c.tipoCheque]), [
+    ['63', 'cheque terceiros', 'C', 'Cheque de Terceiro'],
+    ['177', 'Cheque de Terceiro', 'A', 'Cheque de Terceiro'],
+    ['266', 'Cheque de Terceiro', 'A', 'Cheque de Terceiro'],
+  ]);
+});
