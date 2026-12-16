@@ -196,6 +196,9 @@ const saleMessage = (cheque: Row) =>
   '. Para mudar número, banco, valor ou situação, desfaça pela venda (o cheque volta a ficar pendente).';
 const receiptMessage =
   'Este cheque veio do recebimento de uma conta a receber. Para mudar número, banco ou valor, estorne o recebimento em Contas a Receber.';
+const fichaMessage = (action: string): string =>
+  `Este cheque veio de um pagamento lançado pelo "Receber pagamento" da ficha do cliente. Para ${action}, abra a ficha do cliente e use "Estornar" na linha do pagamento.`;
+const fromFicha = (cheque: Row): boolean => Boolean(text(cheque.clientPaymentId));
 
 async function updateCheque(context: Context, body: Row) {
   const client = clientName(body.cliente);
@@ -221,7 +224,12 @@ async function updateCheque(context: Context, body: Row) {
       !sameCheque(current, current.num, fields.banco) ||
       Math.round(Number(current.valor || 0) * 100) !== Math.round(Number(fields.valor) * 100);
     if (saleUsed && moneyChanged) fail(409, 'CHEQUE_USED_IN_SALE', saleMessage(current));
-    if (fromReceipt(current) && moneyChanged) fail(409, 'CHEQUE_FROM_RECEIPT', receiptMessage);
+    if (fromReceipt(current) && moneyChanged)
+      fail(
+        409,
+        'CHEQUE_FROM_RECEIPT',
+        fromFicha(current) ? fichaMessage('mudar número, banco ou valor') : receiptMessage,
+      );
     if (moneyChanged && list.some((item, at) => at !== index && sameCheque(item, fields.num, fields.banco)))
       fail(409, 'CHEQUE_EXISTS', `O cheque nº ${text(fields.num)} já está na lista deste cliente.`);
     if (fromReceipt(current)) fields.tipo = current.tipo;
@@ -269,7 +277,9 @@ async function deleteCheque(context: Context, body: Row) {
       fail(
         409,
         'CHEQUE_FROM_RECEIPT',
-        'Este cheque veio do recebimento de uma conta a receber. Para excluí-lo, estorne o recebimento em Contas a Receber.',
+        fromFicha(current)
+          ? fichaMessage('excluí-lo')
+          : 'Este cheque veio do recebimento de uma conta a receber. Para excluí-lo, estorne o recebimento em Contas a Receber.',
       );
     const next = list.filter((_, at) => at !== index);
     await save(context, 'chequesCli', client, next);

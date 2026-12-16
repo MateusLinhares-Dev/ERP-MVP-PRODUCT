@@ -253,3 +253,62 @@
     grid-template-columns: 1fr;
   }
 }
+
+.erp-cl-cheques {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid #e0d0f0;
+  border-radius: 10px;
+  background: #faf5ff;
+  display: grid;
+  gap: 8px;
+}
+
+.erp-cl-cheques header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.erp-cl-link {
+  border: 0;
+  background: none;
+  color: #6a1b9a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.erp-cl-cheque-row {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr 1.1fr auto;
+  gap: 6px;
+}
+
+.erp-cl-cheque-row input {
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  min-width: 0;
+}
+
+.erp-cl-cheque-row button {
+  border: 0;
+  background: #e74c3c;
+  color: #fff;
+  border-radius: 6px;
+  width: 28px;
+  cursor: pointer;
+}
+
+.erp-cl-cheque-row button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .erp-cl-cheque-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

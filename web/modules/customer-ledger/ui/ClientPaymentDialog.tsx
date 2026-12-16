@@ -5,13 +5,16 @@ import { messageOf } from '../../../shared/domain/errors.js';
 import { formatAmount } from '../../../shared/domain/money.js';
 import { Dialog } from '../../../shared/ui/Dialog.js';
 import {
+  CHEQUE,
   PAYMENT_METHODS,
+  blankCheque,
   blankPayment,
+  chequesTotal,
   needsBank,
   paymentPreview,
   paymentRequest,
 } from '../domain/client-payment.js';
-import type { PaymentForm, PaymentPreview } from '../domain/client-payment.js';
+import type { ChequeDraft, PaymentForm, PaymentPreview } from '../domain/client-payment.js';
 import type { LedgerPort } from './ports.js';
 
 const money = (value: number): string => 'R$ ' + formatAmount(value);
@@ -38,6 +41,7 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sale = saleId ? port.sale(saleId) : null;
+  const byCheque = form.method === CHEQUE;
 
   useEffect(() => {
     if (!port.banksReady) port.loadBanks();
@@ -48,6 +52,16 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
     setPreview(null);
     setError('');
   };
+
+  const changeMethod = (method: string) =>
+    change(
+      method === CHEQUE && !form.cheques.length ? { method, cheques: [blankCheque(Date.now())] } : { method },
+    );
+
+  const changeCheque = (key: number, patch: Partial<ChequeDraft>) =>
+    change({
+      cheques: form.cheques.map((cheque) => (cheque.key === key ? { ...cheque, ...patch } : cheque)),
+    });
 
   const check = async () => {
     const request = paymentRequest(form, port.today());
@@ -75,7 +89,11 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
         `Pagamento de ${money(preview.amount)} recebido de ${preview.client}.` +
           (sales.length ? ' Vendas: ' + sales.join(', ') + '.' : '') +
           (preview.leftover > 0 ? ` Sobra de ${money(preview.leftover)} ficou de crédito do cliente.` : '') +
-          (form.bank ? ' Lançado no banco em ' + toBRDate(form.date) + '.' : ''),
+          (byCheque
+            ? ' Os cheques ficaram em Cheques de clientes como Pendente.'
+            : form.bank
+              ? ' Lançado no banco em ' + toBRDate(form.date) + '.'
+              : ''),
         'success',
       );
       onClose();
@@ -94,7 +112,7 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
     <Dialog title={title} onClose={busy ? () => undefined : onClose} className="erp-cl-dialog">
       <p className="erp-cl-hint">
         {saleId
-          ? `Dá baixa no que falta receber desta venda${sale ? ' (' + money(sale.open) + ')' : ''}, lança no banco na data escolhida e entra no Fluxo de Caixa.`
+          ? `Dá baixa no que falta receber desta venda${sale ? ' (' + money(sale.open) + ')' : ''}, ${byCheque ? 'guarda os cheques em Cheques de clientes' : 'lança no banco na data escolhida'} e entra no Fluxo de Caixa.`
           : 'O valor quita as vendas em aberto da mais antiga para a mais nova. Parcela paga em parte fica com o resto em aberto. O que sobrar vira crédito do cliente para abater na próxima venda.'}
       </p>
       {error ? (
@@ -103,7 +121,7 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
         </p>
       ) : null}
       <div className="erp-cl-grid">
-        {saleId ? null : (
+        {saleId || byCheque ? null : (
           <Field label="Valor recebido (R$) *">
             <input
               id="erp-cl-amount"
@@ -115,7 +133,7 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
             />
           </Field>
         )}
-        <Field label="Data em que o dinheiro entrou *">
+        <Field label={byCheque ? 'Data em que recebeu o cheque *' : 'Data em que o dinheiro entrou *'}>
           <input
             id="erp-cl-pay-date"
             type="date"
@@ -129,7 +147,7 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
             id="erp-cl-pay-method"
             value={form.method}
             disabled={busy}
-            onChange={(event) => change({ method: event.target.value })}
+            onChange={(event) => changeMethod(event.target.value)}
           >
             {PAYMENT_METHODS.map((method) => (
               <option key={method} value={method}>
@@ -138,28 +156,93 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
             ))}
           </select>
         </Field>
-        <Field label={needsBank(form.method) ? 'Banco *' : 'Banco (se depositou)'} wide={!saleId}>
-          <select
-            id="erp-cl-pay-bank"
-            value={form.bank}
-            disabled={busy}
-            onChange={(event) => change({ bank: event.target.value })}
-          >
-            <option value="">
-              {port.banksReady
-                ? needsBank(form.method)
-                  ? '— Escolha o banco —'
-                  : 'Dinheiro no caixa (sem banco)'
-                : 'Carregando bancos...'}
-            </option>
-            {port.banks.map((bank) => (
-              <option key={bank.cod} value={bank.cod}>
-                {bank.label}
+        {byCheque ? null : (
+          <Field label={needsBank(form.method) ? 'Banco *' : 'Banco (se depositou)'} wide={!saleId}>
+            <select
+              id="erp-cl-pay-bank"
+              value={form.bank}
+              disabled={busy}
+              onChange={(event) => change({ bank: event.target.value })}
+            >
+              <option value="">
+                {port.banksReady
+                  ? needsBank(form.method)
+                    ? '— Escolha o banco —'
+                    : 'Dinheiro no caixa (sem banco)'
+                  : 'Carregando bancos...'}
               </option>
-            ))}
-          </select>
-        </Field>
+              {port.banks.map((bank) => (
+                <option key={bank.cod} value={bank.cod}>
+                  {bank.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
       </div>
+      {byCheque ? (
+        <section className="erp-cl-cheques" aria-label="Cheques recebidos">
+          <header>
+            <b>Cheques recebidos — total {money(chequesTotal(form.cheques))}</b>
+            <button
+              type="button"
+              className="erp-cl-link"
+              disabled={busy}
+              onClick={() =>
+                change({ cheques: [...form.cheques, blankCheque(Date.now() + form.cheques.length)] })
+              }
+            >
+              ＋ Adicionar cheque
+            </button>
+          </header>
+          {form.cheques.map((cheque, index) => (
+            <div key={cheque.key} className="erp-cl-cheque-row">
+              <input
+                aria-label={'Número do cheque ' + (index + 1)}
+                placeholder="Nº do cheque"
+                value={cheque.num}
+                disabled={busy}
+                onChange={(event) => changeCheque(cheque.key, { num: event.target.value })}
+              />
+              <input
+                aria-label={'Banco do cheque ' + (index + 1)}
+                placeholder="Banco do cheque"
+                value={cheque.banco}
+                disabled={busy}
+                onChange={(event) => changeCheque(cheque.key, { banco: event.target.value })}
+              />
+              <input
+                aria-label={'Valor do cheque ' + (index + 1)}
+                inputMode="decimal"
+                placeholder="Valor"
+                value={cheque.valor}
+                disabled={busy}
+                onChange={(event) => changeCheque(cheque.key, { valor: event.target.value })}
+              />
+              <input
+                aria-label={'Bom para do cheque ' + (index + 1)}
+                type="date"
+                title="Bom para"
+                value={cheque.bomPara}
+                disabled={busy}
+                onChange={(event) => changeCheque(cheque.key, { bomPara: event.target.value })}
+              />
+              <button
+                type="button"
+                aria-label={'Tirar o cheque ' + (index + 1)}
+                disabled={busy || form.cheques.length < 2}
+                onClick={() => change({ cheques: form.cheques.filter((item) => item.key !== cheque.key) })}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <p className="erp-cl-hint">
+            O cheque não entra no extrato agora. Ele fica em Cheques de clientes como Pendente; o banco recebe
+            quando o cheque for depositado.
+          </p>
+        </section>
+      ) : null}
       {preview ? (
         <section className="erp-cl-preview" aria-label="Prévia do pagamento">
           <h4>Confira antes de confirmar</h4>
@@ -195,8 +278,18 @@ export function ClientPaymentDialog({ client, saleId, port, onClose }: Props) {
           )}
           <ul className="erp-cl-summary">
             <li>
-              Recebido: <b>{money(preview.amount)}</b> — um lançamento só no banco, em {toBRDate(form.date)}
-              {form.bank ? '' : ' (dinheiro no caixa: não entra no extrato)'}.
+              {byCheque ? (
+                <>
+                  Recebido: <b>{money(preview.amount)}</b> em {form.cheques.length} cheque(s), em{' '}
+                  {toBRDate(form.date)}. Não entra no extrato agora.
+                </>
+              ) : (
+                <>
+                  Recebido: <b>{money(preview.amount)}</b> — um lançamento só no banco, em{' '}
+                  {toBRDate(form.date)}
+                  {form.bank ? '' : ' (dinheiro no caixa: não entra no extrato)'}.
+                </>
+              )}
             </li>
             <li>
               Abate nas vendas: <b>{money(preview.applied)}</b>

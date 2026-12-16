@@ -9,7 +9,7 @@ import {
   quickTotal,
   readyOrder,
 } from '../web/modules/customer-ledger/domain/quick-sale.ts';
-import { blankPayment, paymentPreview, paymentRequest, paymentSummary } from '../web/modules/customer-ledger/domain/client-payment.ts';
+import { blankCheque, blankPayment, chequesTotal, needsBank, paymentPreview, paymentRequest, paymentSummary } from '../web/modules/customer-ledger/domain/client-payment.ts';
 
 const TODAY = '2026-12-14';
 const MATERIALS = ['FERRO', 'COBRE MEL'];
@@ -86,5 +86,29 @@ test('prévia e resumo do estorno', () => {
     ],
     { ANDERSON: [{ clientPaymentId: 'FP1', valor: 40, valorOriginal: 100 }] },
   );
-  assert.deepEqual(summary, { id: 'FP1', date: '14/12/2026', amount: 1000, sales: ['V0039'], credit: 100 });
+  assert.deepEqual(summary, { id: 'FP1', date: '14/12/2026', amount: 1000, sales: ['V0039'], credit: 100, cheques: [] });
+  const withCheques = paymentSummary('FP1', [], {}, { ANDERSON: [{ num: '850101', clientPaymentId: 'FP1' }, { num: '9', clientPaymentId: 'FP2' }] });
+  assert.deepEqual(withCheques.cheques, ['850101']);
+});
+
+test('receber pagamento em cheque: sem banco, com número e valor de cada cheque, total pela soma', () => {
+  const cheques = [
+    { ...blankCheque(1), num: ' 850101 ', banco: 'Sicredi', valor: '1.000,00', bomPara: '2026-12-20' },
+    { ...blankCheque(2), num: '850102', valor: '650' },
+  ];
+  const base = { ...blankPayment('ANDERSON', '', TODAY), method: 'Cheque', bank: 'B1', cheques };
+  assert.equal(needsBank('Cheque'), false);
+  assert.equal(chequesTotal(cheques), 1650);
+  assert.deepEqual(paymentRequest(base, TODAY).payload, {
+    client: 'ANDERSON',
+    date: TODAY,
+    method: 'Cheque',
+    cheques: [
+      { num: '850101', banco: 'Sicredi', valor: 1000, bomPara: '2026-12-20' },
+      { num: '850102', banco: '', valor: 650, bomPara: '' },
+    ],
+  });
+  assert.equal(paymentRequest({ ...base, cheques: [] }, TODAY).message, 'Adicione o cheque recebido: número e valor.');
+  assert.equal(paymentRequest({ ...base, cheques: [{ ...cheques[0], num: '' }] }, TODAY).message, 'Preencha número e valor do cheque 1.');
+  assert.deepEqual(paymentRequest({ ...base, saleId: 'VD-2' }, TODAY).payload.saleId, 'VD-2');
 });

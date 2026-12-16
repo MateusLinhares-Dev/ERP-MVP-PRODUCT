@@ -77,3 +77,42 @@ test('janela da ficha: pagamento agrupado, venda com Recebido e peso das vendas 
   assert.match(body, /_fcBotaoRecebido\(e\.raw,nomeCliente\)/);
   assert.match(body, /kgItem=Number\(it\.qt\|\|0\)/);
 });
+
+test('ficha: pagamento em cheque pela ficha conta uma vez só e mostra os números; cheque devolvido volta a ser dívida', () => {
+  const code = pick('function _fcData2Ord(d){', 'function _fcClientesAtivos(){') + pick('function _fcMovimentos(cli){', 'function fcSetAba(a){');
+  const ctx = {
+    esc: (v) => String(v ?? ''),
+    _fcMesmoNome: (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase(),
+    VENDAS_DB: [{ id: 'VD-1', nf: 'V0039', cliente: 'ANDERSON', data: '04/12/2026', total: 1000, itens: [{ mat: 'FERRO', qt: 100 }] }],
+    ADT_CLI: {},
+    CHEQUES_CLI: {
+      ANDERSON: [
+        { num: '850101', banco: 'Sicredi', valor: 600, data: '14/12/2026', status: 'Pendente', tipo: 'Recebimento', clientPaymentId: 'FP9' },
+        { num: '850102', banco: 'Sicredi', valor: 400, data: '14/12/2026', status: 'Pendente', tipo: 'Recebimento', clientPaymentId: 'FP9' },
+      ],
+    },
+    CHQ_CTRL: {},
+    CONTAS_RECEBER: [
+      { id: 'A', cli: 'ANDERSON', nf: 'V0039', vendaId: 'VD-1', valor: 1000, status: 'Recebido', dataReceb: '14/12/2026', forma: 'Cheque', banco: '—', clientPaymentId: 'FP9' },
+    ],
+    FC_LANC: {},
+    FC_SALDO_INI: {},
+  };
+  runInNewContext(code + ';this.totais=_fcTotais;', ctx);
+  const t = ctx.totais('ANDERSON');
+  assert.equal(t.cred, 1000);
+  assert.equal(t.saldo, 0);
+  const linha = t.mov.find((m) => m.acao && m.acao.includes('_fcEstornarPagamento'));
+  assert.match(linha.desc, /\(Cheque\) — cheques nº 850101, 850102 — vendas V0039/);
+  ctx.CHEQUES_CLI.ANDERSON[1].status = 'Devolvido';
+  const depois = ctx.totais('ANDERSON');
+  assert.equal(depois.saldo, 400);
+  assert.ok(depois.mov.some((m) => m.deb === 400 && /850102 .*devolvido/.test(m.desc)));
+});
+
+test('ficha financeira: cheque do pagamento pela ficha não vira depósito de novo; devolvido entra como débito', () => {
+  const body = core.slice(core.indexOf("if(typeof CHEQUES_CLI!=='undefined') _chavesDe(CHEQUES_CLI)"), core.indexOf('entries.sort(function(a,b){'));
+  assert.match(body, /if\(ch\.clientPaymentId\)\{\s*if\(st==='Devolvido'\) entries\.push\(\{[^}]*kind:'cheque_devol_fp'/);
+  const render = core.slice(core.indexOf("} else if(e.kind==='cheque_devol_fp'){"), core.indexOf("} else if(e.kind==='manual'){", core.indexOf("} else if(e.kind==='cheque_devol_fp'){")));
+  assert.match(render, /debito=Number\(chf\.valor\|\|0\)/);
+});

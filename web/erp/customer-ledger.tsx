@@ -18,6 +18,7 @@ interface LedgerSnapshot {
   sales: unknown[];
   receivables: unknown[];
   clientAdvances: Record<string, unknown[]>;
+  clientCheques?: Record<string, unknown[]>;
   materials: unknown[];
 }
 
@@ -153,12 +154,15 @@ export function installCustomerLedger(): void {
       id,
       current.receivables,
       current.clientAdvances as Record<string, unknown[]>,
+      current.clientCheques ?? {},
     );
     const lines = [
       `Estornar o pagamento de ${money(summary.amount)}${summary.date ? ' recebido em ' + summary.date : ''}?`,
       '',
       summary.sales.length ? `As vendas ${summary.sales.join(', ')} voltam a ficar em aberto.` : '',
-      'O lançamento sai do extrato do banco e do Fluxo de Caixa.',
+      summary.cheques.length
+        ? `Os cheques ${summary.cheques.join(', ')} saem de Cheques de clientes.`
+        : 'O lançamento sai do extrato do banco e do Fluxo de Caixa.',
       summary.credit > 0 ? `O crédito de ${money(summary.credit)} que sobrou deixa de existir.` : '',
       '',
       'Use só quando o pagamento foi lançado errado.',

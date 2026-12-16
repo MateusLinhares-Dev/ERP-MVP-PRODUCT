@@ -9,6 +9,7 @@ import { canonicalCustomerName } from '../../customers/application/registered-na
 import { advanceUsed, nextAdvanceCode } from '../domain/client-credit-rules.js';
 import {
   CASH_METHOD,
+  CHEQUE_METHOD,
   PAYMENT_ACTIVE,
   PAYMENT_METHODS,
   PAYMENT_REVERSED,
@@ -18,7 +19,14 @@ import {
   planPayment,
   type PaymentPlan,
 } from '../domain/client-payment-rules.js';
-import { RECEIVED, listOf, money, type Row } from '../domain/receivable-rules.js';
+import {
+  RECEIVED,
+  cleanCheques,
+  listOf,
+  money,
+  type ChequeInput,
+  type Row,
+} from '../domain/receivable-rules.js';
 
 export interface PaymentContext {
   db: Database;
@@ -70,6 +78,16 @@ interface PaymentInput {
   method: string;
   bank: { cod: string; banco: string } | null;
   saleId: string;
+  cheques: ChequeInput[];
+}
+
+const OPEN_CHEQUE = 'Pendente';
+
+function chequesOf(body: Row): ChequeInput[] {
+  const { cheques, problem } = cleanCheques(body.cheques);
+  if (problem) fail(422, problem.code, problem.message);
+  if (!cheques.length) fail(422, 'CHEQUES_REQUIRED', 'Informe o número e o valor de cada cheque recebido.');
+  return cheques;
 }
 
 async function bankOf(db: Database, code: string): Promise<{ cod: string; banco: string }> {
@@ -105,8 +123,10 @@ async function paymentInput(context: PaymentContext, body: Row, today: string): 
   const method = text(body.method, 40);
   if (!(PAYMENT_METHODS as readonly string[]).includes(method))
     fail(422, 'INVALID_METHOD', 'Escolha a forma do pagamento: ' + PAYMENT_METHODS.join(', ') + '.');
-  const bankCode = text(body.bank, 130);
-  if (!bankCode && method !== CASH_METHOD)
+  const byCheque = method === CHEQUE_METHOD;
+  const cheques = byCheque ? chequesOf(body) : [];
+  const bankCode = byCheque ? '' : text(body.bank, 130);
+  if (!bankCode && method !== CASH_METHOD && !byCheque)
     fail(
       422,
       'BANK_REQUIRED',
@@ -116,8 +136,22 @@ async function paymentInput(context: PaymentContext, body: Row, today: string): 
   const value = body.amount == null || body.amount === '' ? null : money(body.amount);
   if (body.amount != null && body.amount !== '' && (value == null || value <= 0 || value > 1e10))
     fail(422, 'INVALID_AMOUNT', 'Informe um valor maior que zero.');
+  if (byCheque) {
+    const total = cheques.reduce((sum, cheque) => sum + toCents(cheque.valor), 0);
+    if (value != null && toCents(value) !== total)
+      fail(
+        422,
+        'INVALID_AMOUNT',
+        `Os cheques somam ${brl(total)}, diferente do valor recebido (${brl(toCents(value))}). Confira os valores.`,
+      );
+    return { client, amountCents: saleId && value == null ? -1 : total, date, method, bank, saleId, cheques };
+  }
   if (value == null && !saleId) fail(422, 'INVALID_AMOUNT', 'Informe o valor recebido.');
-  return { client, amountCents: value == null ? -1 : toCents(value), date, method, bank, saleId };
+  return { client, amountCents: value == null ? -1 : toCents(value), date, method, bank, saleId, cheques };
+}
+
+function chequeTotal(input: PaymentInput): number {
+  return input.cheques.reduce((sum, cheque) => sum + toCents(cheque.valor), 0);
 }
 
 async function planFor(context: PaymentContext, input: PaymentInput) {
@@ -126,6 +160,12 @@ async function planFor(context: PaymentContext, input: PaymentInput) {
   if (input.saleId && !parcels.length)
     fail(409, 'SALE_SETTLED', 'Esta venda não tem parcela em aberto. Atualize a tela.');
   const openCents = parcels.reduce((sum, row) => sum + row.cents, 0);
+  if (input.saleId && input.cheques.length && chequeTotal(input) !== openCents)
+    fail(
+      422,
+      'INVALID_AMOUNT',
+      `Os cheques somam ${brl(chequeTotal(input))} e a venda tem ${brl(openCents)} em aberto. Para valor diferente, use Receber pagamento.`,
+    );
   const amountCents = input.amountCents < 0 ? openCents : input.amountCents;
   if (input.saleId && amountCents !== openCents)
     fail(
@@ -158,6 +198,7 @@ function previewOf(input: PaymentInput, plan: PaymentPlan, amountCents: number) 
       applied: fromCents(row.appliedCents),
       rest: fromCents(row.restCents),
     })),
+    cheques: input.cheques.map((cheque) => ({ ...cheque })),
     key: planKey(plan),
   };
 }
@@ -232,6 +273,17 @@ export async function receiveClientPayment(context: PaymentContext, body: Row) {
       );
     const paymentId = newId(context, 'FP', 0);
     const updates: Row = { 'erp/_ts': context.now() };
+    let cheques: Row[] | null = null;
+    if (input.cheques.length) {
+      const current = listOf(await read(context.db, 'erp/chequesCli/' + input.client));
+      const taken = input.cheques.find((cheque) =>
+        current.some((item) => text(item.num) === cheque.num && text(item.banco) === cheque.banco),
+      );
+      if (taken)
+        fail(409, 'CHEQUE_EXISTS', `O cheque nº ${taken.num} já está na lista de cheques deste cliente.`);
+      cheques = [...current, ...chequeRows(input, paymentId, paymentNumbers(plan.allocations))];
+      updates['erp/chequesCli/' + input.client] = clean(cheques);
+    }
     const changed: Row[] = [];
     const allocations: Row[] = [];
     let sequence = 0;
@@ -308,6 +360,7 @@ export async function receiveClientPayment(context: PaymentContext, body: Row) {
       bancoCod: input.bank ? input.bank.cod : '',
       bancoNome: input.bank ? input.bank.banco : '',
       movBancoId: movement ? movement.id : '',
+      cheques: input.cheques.map((cheque) => ({ num: cheque.num, banco: cheque.banco, valor: cheque.valor })),
       vendaUnica: input.saleId,
       alocacoes: allocations,
       sobra: advance ? { cod: advance.cod, valor: advance.valor } : null,
@@ -323,9 +376,28 @@ export async function receiveClientPayment(context: PaymentContext, body: Row) {
       client: input.client,
       receivables: clean(changed),
       advances: advances ? { client: input.client, list: clean(advances) } : null,
+      cheques: cheques ? { client: input.client, list: clean(cheques) } : null,
       bankMovements: movement ? [movement] : [],
     };
   });
+}
+
+function chequeRows(input: PaymentInput, paymentId: string, numbers: string[]): Row[] {
+  const sales = numbers.join(', ');
+  return input.cheques.map((cheque) => ({
+    num: cheque.num,
+    data: toBRDate(input.date),
+    bomPara: cheque.bomPara ? toBRDate(cheque.bomPara) : '',
+    valor: cheque.valor,
+    banco: cheque.banco,
+    tipo: 'Recebimento',
+    vinculo: sales,
+    emitente: input.client,
+    obs: 'Recebido pela ficha do cliente' + (sales ? ' — vendas ' + sales : ''),
+    status: OPEN_CHEQUE,
+    motivoDevolucao: '',
+    clientPaymentId: paymentId,
+  }));
 }
 
 function reversalProblem(message: string): never {
@@ -382,6 +454,22 @@ export async function reverseClientPayment(context: PaymentContext, body: Row) {
         );
       advances = list.filter((entry) => entry !== advance);
       updates['erp/adtCli/' + client] = clean(advances);
+    }
+    let cheques: Row[] | null = null;
+    if (listOf(record.cheques).length) {
+      const list = listOf(await read(context.db, 'erp/chequesCli/' + client));
+      const mine = (row: Row): boolean => text(row.clientPaymentId) === paymentId;
+      const blocked = list
+        .filter((row) => mine(row) && (text(row.status) || OPEN_CHEQUE) !== OPEN_CHEQUE)
+        .map((row) => text(row.num) + ' (' + text(row.status) + ')');
+      if (blocked.length)
+        fail(
+          409,
+          'CHEQUE_ALREADY_USED',
+          `Os cheques ${blocked.join(', ')} deste pagamento já mudaram de situação. Volte a situação para Pendente em Cheques de clientes antes de estornar.`,
+        );
+      cheques = list.filter((row) => !mine(row));
+      updates['erp/chequesCli/' + client] = clean(cheques);
     }
     const restored: Row[] = [];
     const removed: string[] = [];
@@ -449,6 +537,7 @@ export async function reverseClientPayment(context: PaymentContext, body: Row) {
       receivables: clean(restored),
       removedReceivables: removed,
       advances: advances ? { client, list: clean(advances) } : null,
+      cheques: cheques ? { client, list: clean(cheques) } : null,
       bankUndone,
     };
   });

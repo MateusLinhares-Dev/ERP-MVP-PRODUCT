@@ -153,8 +153,10 @@ test('prévia velha é recusada; dinheiro sem banco não lança no extrato; data
   assert.equal(future.code, 'INVALID_DATE');
   const noBank = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'PIX' }));
   assert.equal(noBank.code, 'BANK_REQUIRED');
-  const method = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'Cheque', bank: 'B1' }));
+  const method = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'Vale', bank: 'B1' }));
   assert.equal(method.code, 'INVALID_METHOD');
+  const noCheque = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'Cheque', bank: 'B1' }));
+  assert.equal(noCheque.code, 'CHEQUES_REQUIRED');
   const missing = await failure(call({ action: 'payment-receive', client: 'ANDERSON', amount: 10, date: '2026-12-14', method: 'PIX', bank: 'B1' }));
   assert.equal(missing.code, 'PREVIEW_REQUIRED');
 });
@@ -259,4 +261,76 @@ test('perfil de vendas pode receber pagamento; perfil só de clientes não', asy
 test('regras do banco de dados: pagamentos da ficha só pelo servidor', () => {
   const rules = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules.erp;
   assert.deepEqual(rules.clientPayments, { '.read': false, '.write': false });
+});
+
+test('cheque pela ficha: quita as vendas, guarda os cheques do cliente e não lança no extrato', async () => {
+  const cheques = [
+    { num: '850101', banco: 'Sicredi', valor: '1.000,00', bomPara: '2026-12-20' },
+    { num: '850102', banco: 'Sicredi', valor: 650, bomPara: '' },
+  ];
+  const { preview, result } = await pay({ client: 'ANDERSON', date: '2026-12-14', method: 'Cheque', bank: 'B1', cheques });
+  assert.equal(preview.amount, 1650);
+  assert.deepEqual(preview.cheques.map((c) => c.num), ['850101', '850102']);
+  const payment = result.payment;
+  assert.equal(payment.forma, 'Cheque');
+  assert.deepEqual([payment.bancoCod, payment.movBancoId], ['', '']);
+  assert.deepEqual(payment.cheques, [
+    { num: '850101', banco: 'Sicredi', valor: 1000 },
+    { num: '850102', banco: 'Sicredi', valor: 650 },
+  ]);
+  assert.equal(await read('erp/lancBanco'), null);
+  for (const id of ['CRA', 'CRB', 'CRC']) {
+    const row = await read('erp/contasReceber/' + id);
+    assert.deepEqual([row.status, row.forma, row.banco, row.clientPaymentId], ['Recebido', 'Cheque', '—', payment.id]);
+  }
+  const stored = await read('erp/chequesCli/ANDERSON');
+  assert.equal(stored.length, 2);
+  assert.deepEqual(
+    [stored[0].num, stored[0].valor, stored[0].bomPara, stored[0].data, stored[0].tipo, stored[0].status, stored[0].clientPaymentId, stored[0].vinculo],
+    ['850101', 1000, '20/12/2026', '14/12/2026', 'Recebimento', 'Pendente', payment.id, 'V0039, V0045'],
+  );
+  assert.deepEqual(result.cheques.list.map((c) => c.num), ['850101', '850102']);
+  const credit = (await read('erp/adtCli/ANDERSON'))[1];
+  assert.deepEqual([credit.valor, credit.forma, credit.bancoCod, credit.clientPaymentId], [150, 'Cheque', '', payment.id]);
+});
+
+test('cheque pela ficha: valor diferente da soma, cheque repetido e venda única com outro valor são recusados', async () => {
+  const one = [{ num: '1', banco: 'Itaú', valor: 300 }];
+  const differs = await failure(call({ action: 'payment-preview', client: 'ANDERSON', amount: 200, date: '2026-12-14', method: 'Cheque', cheques: one }));
+  assert.equal(differs.code, 'INVALID_AMOUNT');
+  assert.match(differs.message, /somam R\$ 300,00/);
+  const empty = await failure(call({ action: 'payment-preview', client: 'ANDERSON', date: '2026-12-14', method: 'Cheque', cheques: [{ num: '', valor: 10 }] }));
+  assert.equal(empty.code, 'INVALID_CHEQUE');
+  await db.ref('erp/chequesCli/ANDERSON').set([{ num: '1', banco: 'Itaú', valor: 300, status: 'Pendente', tipo: 'Adiantamento' }]);
+  const preview = await call({ action: 'payment-preview', client: 'ANDERSON', date: '2026-12-14', method: 'Cheque', cheques: one });
+  const taken = await failure(call({ action: 'payment-receive', client: 'ANDERSON', date: '2026-12-14', method: 'Cheque', cheques: one, expected: preview.key }));
+  assert.equal(taken.code, 'CHEQUE_EXISTS');
+  assert.equal((await read('erp/contasReceber/CRA')).status, 'Pendente');
+  const sale = await failure(call({ action: 'payment-preview', client: 'ANDERSON', saleId: 'VD-2', date: '2026-12-14', method: 'Cheque', cheques: [{ num: '9', valor: 400 }] }));
+  assert.equal(sale.code, 'INVALID_AMOUNT');
+  assert.match(sale.message, /R\$ 500,00 em aberto/);
+  const { result } = await pay({ client: 'ANDERSON', saleId: 'VD-2', date: '2026-12-14', method: 'Cheque', cheques: [{ num: '9', valor: 500 }] });
+  assert.equal(result.payment.valor, 500);
+  assert.equal((await read('erp/contasReceber/CRC')).forma, 'Cheque');
+});
+
+test('cheque pela ficha: estorno tira os cheques; cheque já compensado trava o estorno; cheque não serve de crédito em venda', async () => {
+  const { result } = await pay({ client: 'ANDERSON', amount: 600, date: '2026-12-14', method: 'Cheque', cheques: [{ num: '77', banco: 'Itaú', valor: 600 }] });
+  const id = result.payment.id;
+  const delCheque = await failure(changeClientCredit(identity, { action: 'delete-cheque', cliente: 'ANDERSON', num: '77', banco: 'Itaú', idx: 0 }, { db, now: () => NOW }));
+  assert.equal(delCheque.code, 'CHEQUE_FROM_RECEIPT');
+  assert.match(delCheque.message, /Estornar/);
+  const list = await read('erp/chequesCli/ANDERSON');
+  await db.ref('erp/chequesCli/ANDERSON').set([{ ...list[0], status: 'Compensado' }]);
+  const blocked = await failure(call({ action: 'payment-reverse', paymentId: id }));
+  assert.equal(blocked.code, 'CHEQUE_ALREADY_USED');
+  assert.equal((await read('erp/contasReceber/CRA')).status, 'Recebido');
+  await db.ref('erp/chequesCli/ANDERSON').set([{ ...list[0], status: 'Pendente' }, { num: '88', banco: 'X', valor: 5, status: 'Pendente' }]);
+  const reversed = await call({ action: 'payment-reverse', paymentId: id });
+  assert.deepEqual(reversed.cheques.list.map((c) => c.num), ['88']);
+  assert.deepEqual((await read('erp/chequesCli/ANDERSON')).map((c) => c.num), ['88']);
+  const cra = await read('erp/contasReceber/CRA');
+  assert.deepEqual([cra.status, cra.forma, cra.clientPaymentId ?? null], ['Pendente', '—', null]);
+  const { openClientCheque } = await import('../server/modules/sales/domain/sales.ts');
+  assert.equal(openClientCheque({ ...list[0] }), false);
 });

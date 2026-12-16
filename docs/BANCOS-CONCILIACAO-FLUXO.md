@@ -223,6 +223,54 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Cheque no "Receber pagamento" da ficha do cliente (16/12/2026, v336)
+
+**Defeito.**
+- O "Receber pagamento" da ficha do cliente (v328) aceitava PIX, TED, Depósito, Dinheiro, Boleto e Cartão.
+- Faltava Cheque, que o "✅ Receber" de Contas a Receber já aceitava ("Recebido em cheques? ＋ Adicionar cheque").
+- Queixa da Elaine em 16/12: o ANDERSON pagou em cheque e não havia como dizer isso na ficha.
+
+**Correção.**
+- **Forma de pagamento:** "Cheque" entra na lista (`PAYMENT_METHODS`). Ao escolher Cheque:
+  - somem o campo de valor e a escolha de banco;
+  - aparece "Cheques recebidos", com número, banco, valor e bom para de cada cheque, e o botão "＋ Adicionar cheque";
+  - o valor do pagamento é a soma dos cheques.
+- **No servidor (`client-payments.ts`):**
+  - Recusa pagamento em cheque sem cheque (`CHEQUES_REQUIRED`), com cheque inválido (`cleanCheques`), com valor diferente da soma dos cheques e com cheque que já está na lista do cliente (mesmo número e banco).
+  - Pagamento de uma venda só aceita cheques que somam o aberto da venda. Para outro valor, a mensagem manda usar o "Receber pagamento" geral.
+  - Não lança nada no extrato. O cheque vai para `erp/chequesCli/<cliente>` como Pendente, tipo Recebimento, com `clientPaymentId`. A conta a receber recebe forma Cheque e banco "—".
+- **Estorno:**
+  - Apaga os cheques do pagamento.
+  - É recusado se algum cheque já mudou de situação (`CHEQUE_ALREADY_USED`: "Volte a situação para Pendente em Cheques de clientes antes de estornar.").
+- **Cheques de clientes:**
+  - Cheque que veio da ficha não pode ter número, banco ou valor trocados, nem ser excluído por lá. A mensagem manda estornar pela ficha.
+  - Mudar a situação (Compensado, Devolvido) continua livre.
+  - Como os outros cheques de recebimento, não serve de crédito em venda.
+- **Fichas:**
+  - O pagamento aparece uma vez só: "Pagamento R$ X (Cheque) — cheques nº …". O cheque não é contado de novo como depósito.
+  - Cheque devolvido vira débito: "Cheque nº … devolvido (era do pagamento de …)" na aba da ficha e "CH DEVOL. … ⚠️ não pago" na janela.
+  - As duas fichas conferem nos 36 clientes da cópia de 16/12.
+
+**Testado no simulador com a cópia da produção (16/12), pela tela e com o servidor de verdade:**
+- dois cheques para o ANDERSON (R$ 4.000);
+- prévia "em 2 cheque(s)… Não entra no extrato";
+- cheques Pendente com o vínculo do pagamento e nenhum lançamento novo no extrato;
+- uma linha na ficha;
+- estorno apagando os cheques.
+
+**Conferência da produção em 16/12 (uso, não defeito):**
+- **ANDERSON:** a Elaine lançou 30 pagamentos pela ficha (05/11 a 11/12, R$ 244.074,87, cada um com entrada no extrato).
+  - O lançamento manual "SALDO ANTERIOR AO SISTEMA" (R$ 252.311,71, 02/12) continua na ficha, e por isso o recebido fica contado duas vezes.
+  - Depois de lançar todos os pagamentos, inclusive os em cheque, esse lançamento tem que ser excluído ou ajustado.
+  - A diferença (R$ 8.236,84) deve ser o que foi pago em cheque.
+- **Os 39 pagamentos da ficha:** cada um tem a entrada no extrato com o mesmo valor e banco, e as contas e créditos somam o valor pago.
+- **Outras áreas:** sem diferença nova em compras x contas, adiantamentos, extrato, cheques, vales, almoxarifado (só as diferenças de antes da v305), notinhas (404), recibos de vale (48) e de EPI (34). A varredura de cliques nas abas não achou erro.
+
+**Testes:**
+- `test/client-payment.test.js`: recebimento em cheque, validações e estorno (recusa com cheque compensado, mensagem de Cheques de clientes, cheque fora do crédito de venda).
+- `test/client-ficha-tab.test.js`: pagamento em cheque contado uma vez, devolvido como débito, janela da ficha.
+- `test/customer-ledger-forms.test.js`: formulário com cheque.
+
 ## Lista de funcionários vazia para quem não é do RH e aviso de regras não publicadas (15/12/2026, v335)
 
 **Defeito.**
