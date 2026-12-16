@@ -7864,8 +7864,9 @@ function _fcMovimentos(cli){
   (typeof VENDAS_DB!=='undefined'?VENDAS_DB:[]).forEach(function(v){
     if(!v||!_fcMesmoNome(v.cliente,cli)) return;
     const kg=(v.itens||[]).reduce((s,it)=>s+Number(it.qt||0),0);
+    const mats=[...new Set((v.itens||[]).map(it=>String(it&&(it.mat||it.material)||'').trim()).filter(Boolean))];
     const aberta=_fcVendaAberta(v);
-    mov.push({ord:_fcData2Ord(v.data), data:v.data||'—', tipo:'venda', desc:'Venda'+(v.nf?' NF '+esc(v.nf):'')+(v.itens&&v.itens[0]?' — '+esc(v.itens[0].mat||''):'')+(v.id?_fcSituacaoVenda(aberta):''), kg:kg, deb:Number(v.total||0), cred:0, acao:aberta.recebivel>0.009?_fcBotaoRecebido(v,cli):''});
+    mov.push({ord:_fcData2Ord(v.data), data:v.data||'—', tipo:'venda', desc:'Venda'+(v.nf?' NF '+esc(v.nf):'')+(mats.length?' — '+esc(mats.join(', ')):'')+(v.id?_fcSituacaoVenda(aberta):''), kg:kg, deb:Number(v.total||0), cred:0, acao:aberta.recebivel>0.009?_fcBotaoRecebido(v,cli):''});
   });
   _fcPagamentosCliente(cli).forEach(function(p){
     mov.push({ord:_fcData2Ord(p.data), data:p.data||'—', tipo:'pag', desc:esc(_fcPagamentoTexto(p)), kg:0, deb:0, cred:p.valor, acao:_fcAcoesPagamento(p)});
