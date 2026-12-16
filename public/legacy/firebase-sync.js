@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-16-1400-v336-cheque-no-receber-pagamento-da-ficha';
+  const _APP_BUILD = '2026-12-16-1600-v337-corrigir-pagamento-da-ficha';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

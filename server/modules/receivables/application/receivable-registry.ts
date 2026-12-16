@@ -19,7 +19,12 @@ import {
   removableCheques,
   type Row,
 } from '../domain/receivable-rules.js';
-import { previewClientPayment, receiveClientPayment, reverseClientPayment } from './client-payments.js';
+import {
+  editClientPayment,
+  previewClientPayment,
+  receiveClientPayment,
+  reverseClientPayment,
+} from './client-payments.js';
 
 export interface ReceivableDeps {
   db?: Database;
@@ -374,7 +379,7 @@ async function deleteOne(context: Context, body: Row) {
   });
 }
 
-const PAYMENT_ACTIONS = new Set(['payment-preview', 'payment-receive', 'payment-reverse']);
+const PAYMENT_ACTIONS = new Set(['payment-preview', 'payment-receive', 'payment-reverse', 'payment-edit']);
 
 function allowed(identity: Identity, action: string): boolean {
   if (identity.erpAccess !== true) return false;
@@ -413,6 +418,7 @@ export async function changeReceivable(identity: Identity, input: unknown, deps:
   else if (action === 'payment-preview') return previewClientPayment(context, request);
   else if (action === 'payment-receive') result = await receiveClientPayment(context, request);
   else if (action === 'payment-reverse') result = await reverseClientPayment(context, request);
+  else if (action === 'payment-edit') result = await editClientPayment(context, request);
   else return fail(422, 'INVALID_ACTION', 'Ação desconhecida.');
   const stored = clean(result);
   if (opRef) await opRef.set({ result: stored, createdAt: context.now() });

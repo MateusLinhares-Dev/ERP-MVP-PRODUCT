@@ -312,3 +312,9 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.fc-acao-editar {
+  background: #eef4fb;
+  border: 1px solid #b9d0ea;
+  padding: 2px 6px;
+}

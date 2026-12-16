@@ -98,6 +98,42 @@ async function bankOf(db: Database, code: string): Promise<{ cod: string; banco:
   return { cod: text(bank?.cod) || code, banco: text(bank?.banco) };
 }
 
+function paymentDate(value: unknown, today: string): string {
+  const date = text(value, 10);
+  if (!isISODate(date)) fail(422, 'INVALID_DATE', 'Informe a data do pagamento.');
+  const year = wrongYear(date, 'A data do pagamento');
+  if (year) fail(422, 'INVALID_DATE', year);
+  if (date > today)
+    fail(
+      422,
+      'INVALID_DATE',
+      'A data do pagamento não pode ser depois de hoje. Lance no dia em que o dinheiro entrou.',
+    );
+  return date;
+}
+
+function paymentMethod(value: unknown): string {
+  const method = text(value, 40);
+  if (!(PAYMENT_METHODS as readonly string[]).includes(method))
+    fail(422, 'INVALID_METHOD', 'Escolha a forma do pagamento: ' + PAYMENT_METHODS.join(', ') + '.');
+  return method;
+}
+
+async function paymentBank(
+  db: Database,
+  method: string,
+  value: unknown,
+): Promise<{ cod: string; banco: string } | null> {
+  const bankCode = method === CHEQUE_METHOD ? '' : text(value, 130);
+  if (!bankCode && method !== CASH_METHOD && method !== CHEQUE_METHOD)
+    fail(
+      422,
+      'BANK_REQUIRED',
+      'Escolha a conta bancária onde o dinheiro entrou. Sem conta, só para dinheiro em caixa.',
+    );
+  return bankCode ? bankOf(db, bankCode) : null;
+}
+
 async function paymentInput(context: PaymentContext, body: Row, today: string): Promise<PaymentInput> {
   const typed = text(body.client, 160).replace(/\s+/g, ' ');
   if (!typed) fail(422, 'CLIENT_REQUIRED', 'Escolha o cliente.');
@@ -110,29 +146,11 @@ async function paymentInput(context: PaymentContext, body: Row, today: string): 
     );
   const saleId = text(body.saleId, 130);
   if (saleId && !ID.test(saleId)) fail(422, 'INVALID_SALE', 'Venda inválida. Atualize a tela.');
-  const date = text(body.date, 10);
-  if (!isISODate(date)) fail(422, 'INVALID_DATE', 'Informe a data do pagamento.');
-  const year = wrongYear(date, 'A data do pagamento');
-  if (year) fail(422, 'INVALID_DATE', year);
-  if (date > today)
-    fail(
-      422,
-      'INVALID_DATE',
-      'A data do pagamento não pode ser depois de hoje. Lance no dia em que o dinheiro entrou.',
-    );
-  const method = text(body.method, 40);
-  if (!(PAYMENT_METHODS as readonly string[]).includes(method))
-    fail(422, 'INVALID_METHOD', 'Escolha a forma do pagamento: ' + PAYMENT_METHODS.join(', ') + '.');
+  const date = paymentDate(body.date, today);
+  const method = paymentMethod(body.method);
   const byCheque = method === CHEQUE_METHOD;
   const cheques = byCheque ? chequesOf(body) : [];
-  const bankCode = byCheque ? '' : text(body.bank, 130);
-  if (!bankCode && method !== CASH_METHOD && !byCheque)
-    fail(
-      422,
-      'BANK_REQUIRED',
-      'Escolha a conta bancária onde o dinheiro entrou. Sem conta, só para dinheiro em caixa.',
-    );
-  const bank = bankCode ? await bankOf(context.db, bankCode) : null;
+  const bank = await paymentBank(context.db, method, body.bank);
   const value = body.amount == null || body.amount === '' ? null : money(body.amount);
   if (body.amount != null && body.amount !== '' && (value == null || value <= 0 || value > 1e10))
     fail(422, 'INVALID_AMOUNT', 'Informe um valor maior que zero.');
@@ -331,26 +349,19 @@ export async function receiveClientPayment(context: PaymentContext, body: Row) {
       advances = [...list, advance];
       updates['erp/adtCli/' + input.client] = clean(advances);
     }
-    const cutoff = text(await read(context.db, 'erp/config/legacyRepairs/bankMovement/cutoffDate'), 10);
-    const numbers = paymentNumbers(plan.allocations);
-    let movement: Row | null = null;
-    if (input.bank && !(cutoff && input.date < cutoff)) {
-      movement = {
-        id: 'LB-FP-' + context.now() + '-' + context.uuid().replace(/-/g, '').slice(0, 6),
-        bancoCod: input.bank.cod,
-        data: toBRDate(input.date),
-        descricao:
-          'Recebto pagamento: ' +
-          input.client +
-          (numbers.length ? ' (' + numbers.join(', ') + ')' : '') +
-          (plan.leftoverCents > 0 ? ' + crédito ' + brl(plan.leftoverCents) : ''),
-        tipo: 'Entrada',
-        valor: fromCents(amountCents),
-        clientPaymentId: paymentId,
-        origem: 'pagamento-ficha',
-      };
-      updates['erp/lancBanco/' + text(movement.id)] = movement;
-    }
+    const movement = (await bankMovementDue(context.db, input.bank, input.date))
+      ? paymentMovement(context, {
+          id: '',
+          client: input.client,
+          bank: input.bank as { cod: string; banco: string },
+          date: input.date,
+          numbers: paymentNumbers(plan.allocations),
+          leftoverCents: plan.leftoverCents,
+          amountCents,
+          paymentId,
+        })
+      : null;
+    if (movement) updates['erp/lancBanco/' + text(movement.id)] = movement;
     const record: Row = {
       id: paymentId,
       cliente: input.client,
@@ -380,6 +391,44 @@ export async function receiveClientPayment(context: PaymentContext, body: Row) {
       bankMovements: movement ? [movement] : [],
     };
   });
+}
+
+async function bankMovementDue(
+  db: Database,
+  bank: { cod: string; banco: string } | null,
+  date: string,
+): Promise<boolean> {
+  if (!bank) return false;
+  const cutoff = text(await read(db, 'erp/config/legacyRepairs/bankMovement/cutoffDate'), 10);
+  return !(cutoff && date < cutoff);
+}
+
+interface MovementInput {
+  id: string;
+  client: string;
+  bank: { cod: string; banco: string };
+  date: string;
+  numbers: string[];
+  leftoverCents: number;
+  amountCents: number;
+  paymentId: string;
+}
+
+function paymentMovement(context: PaymentContext, input: MovementInput): Row {
+  return {
+    id: input.id || 'LB-FP-' + context.now() + '-' + context.uuid().replace(/-/g, '').slice(0, 6),
+    bancoCod: input.bank.cod,
+    data: toBRDate(input.date),
+    descricao:
+      'Recebto pagamento: ' +
+      input.client +
+      (input.numbers.length ? ' (' + input.numbers.join(', ') + ')' : '') +
+      (input.leftoverCents > 0 ? ' + crédito ' + brl(input.leftoverCents) : ''),
+    tipo: 'Entrada',
+    valor: fromCents(input.amountCents),
+    clientPaymentId: input.paymentId,
+    origem: 'pagamento-ficha',
+  };
 }
 
 function chequeRows(input: PaymentInput, paymentId: string, numbers: string[]): Row[] {
@@ -538,6 +587,262 @@ export async function reverseClientPayment(context: PaymentContext, body: Row) {
       removedReceivables: removed,
       advances: advances ? { client, list: clean(advances) } : null,
       cheques: cheques ? { client, list: clean(cheques) } : null,
+      bankUndone,
+    };
+  });
+}
+
+interface ChequeFix {
+  num: string;
+  banco: string;
+  bomPara: string;
+}
+
+function chequeFixes(body: Row, stored: Row[]): ChequeFix[] | null {
+  if (!Array.isArray(body.cheques)) return null;
+  const rows = body.cheques.filter(isRow);
+  if (rows.length !== stored.length)
+    fail(
+      422,
+      'INVALID_CHEQUE',
+      'A quantidade de cheques não pode mudar aqui. Para tirar ou pôr cheque, estorne e lance de novo.',
+    );
+  const { cheques, problem } = cleanCheques(rows.map((row, at) => ({ ...row, valor: stored[at]?.valor })));
+  if (problem) fail(422, problem.code, problem.message);
+  return cheques.map((cheque) => ({ num: cheque.num, banco: cheque.banco, bomPara: cheque.bomPara }));
+}
+
+function editedCheques(
+  list: Row[],
+  stored: Row[],
+  fixes: ChequeFix[] | null,
+  paymentId: string,
+  date: string,
+  context: PaymentContext,
+): { list: Row[]; record: Row[]; changed: boolean } {
+  const mine = list
+    .map((row, at) => ({ row, at }))
+    .filter((entry) => text(entry.row.clientPaymentId) === paymentId);
+  const next = list.slice();
+  const record: Row[] = [];
+  let changed = false;
+  stored.forEach((saved, index) => {
+    const found =
+      mine.find(
+        (entry) => text(entry.row.num) === text(saved.num) && text(entry.row.banco) === text(saved.banco),
+      ) ?? mine[index];
+    if (!found)
+      fail(
+        409,
+        'PAYMENT_CHANGED',
+        `O cheque nº ${text(saved.num)} deste pagamento não está mais em Cheques de clientes. Atualize a tela.`,
+      );
+    const entry = found as { row: Row; at: number };
+    const fix = fixes ? fixes[index] : null;
+    const updated: Row = {
+      ...entry.row,
+      num: fix ? fix.num : entry.row.num,
+      banco: fix ? fix.banco : entry.row.banco,
+      bomPara: fix ? (fix.bomPara ? toBRDate(fix.bomPara) : '') : entry.row.bomPara,
+      data: toBRDate(date),
+    };
+    if (
+      text(updated.num) !== text(entry.row.num) ||
+      text(updated.banco) !== text(entry.row.banco) ||
+      text(updated.bomPara) !== text(entry.row.bomPara) ||
+      text(updated.data) !== text(entry.row.data)
+    ) {
+      updated.alteradoPor = actor(context.identity);
+      updated._upd = context.now();
+      next[entry.at] = updated;
+      changed = true;
+    }
+    record.push({ num: updated.num, banco: updated.banco, valor: saved.valor });
+  });
+  const repeated = next.find(
+    (row, at) =>
+      text(row.clientPaymentId) === paymentId &&
+      next.some(
+        (other, index) =>
+          index !== at && text(other.num) === text(row.num) && text(other.banco) === text(row.banco),
+      ),
+  );
+  if (repeated)
+    fail(
+      409,
+      'CHEQUE_EXISTS',
+      `O cheque nº ${text(repeated.num)} já está na lista de cheques deste cliente.`,
+    );
+  return { list: next, record, changed };
+}
+
+const sobraNote = (date: string): string => 'Sobra do pagamento recebido pela ficha em ' + toBRDate(date);
+
+export async function editClientPayment(context: PaymentContext, body: Row) {
+  const paymentId = text(body.paymentId, 130);
+  if (!ID.test(paymentId)) fail(422, 'INVALID_PAYMENT', 'Pagamento inválido. Atualize a tela.');
+  const first = await read(context.db, 'erp/clientPayments/' + paymentId);
+  if (!isRow(first)) fail(404, 'PAYMENT_NOT_FOUND', 'Pagamento não encontrado. Atualize a tela.');
+  const client = text((first as Row).cliente, 160);
+  const date = paymentDate(body.date, businessTodayISO(context.now()));
+  const method = paymentMethod(body.method);
+  const bank = await paymentBank(context.db, method, body.bank);
+  return lock(context, client, async () => {
+    const record = (await read(context.db, 'erp/clientPayments/' + paymentId)) as Row | null;
+    if (!isRow(record)) return fail(404, 'PAYMENT_NOT_FOUND', 'Pagamento não encontrado. Atualize a tela.');
+    if (text(record.status) !== PAYMENT_ACTIVE)
+      fail(409, 'PAYMENT_REVERSED', 'Este pagamento foi estornado. Atualize a tela.');
+    const wasCheque = text(record.forma) === CHEQUE_METHOD;
+    if (wasCheque !== (method === CHEQUE_METHOD))
+      fail(
+        422,
+        'METHOD_CHANGE_NOT_ALLOWED',
+        wasCheque
+          ? 'Este pagamento foi recebido em cheque. Para receber de outra forma, estorne e lance de novo.'
+          : 'Para trocar para cheque, estorne este pagamento e lance de novo informando os cheques.',
+      );
+    const storedCheques = listOf(record.cheques);
+    const fixes = wasCheque ? chequeFixes(body, storedCheques) : null;
+    const before = {
+      data: text(record.data, 10),
+      forma: text(record.forma, 40),
+      bancoCod: text(record.bancoCod, 130),
+    };
+    const after = { data: toBRDate(date), forma: method, bancoCod: bank ? bank.cod : '' };
+    const updates: Row = {};
+    let cheques: Row[] | null = null;
+    let chequeRecord = storedCheques;
+    if (wasCheque) {
+      const list = listOf(await read(context.db, 'erp/chequesCli/' + client));
+      const result = editedCheques(list, storedCheques, fixes, paymentId, date, context);
+      if (result.changed) {
+        cheques = result.list;
+        chequeRecord = result.record;
+        updates['erp/chequesCli/' + client] = clean(cheques);
+      }
+    }
+    const headerChanged =
+      before.data !== after.data || before.forma !== after.forma || before.bancoCod !== after.bancoCod;
+    if (!headerChanged && !cheques)
+      fail(422, 'NOTHING_CHANGED', 'Nada foi mudado. Corrija a data, a forma, o banco ou os cheques.');
+    const changed: Row[] = [];
+    for (const entry of listOf(record.alocacoes)) {
+      const target = text(entry.partId, 130) || text(entry.receivableId, 130);
+      const row = await read(context.db, 'erp/contasReceber/' + target);
+      if (!isRow(row) || text(row.clientPaymentId) !== paymentId || text(row.status) !== RECEIVED)
+        fail(
+          409,
+          'PAYMENT_CHANGED',
+          `A parcela da venda ${text(entry.nf) || text(entry.vendaId)} mudou depois deste pagamento. Atualize a tela e confira em Contas a Receber.`,
+        );
+      if (!headerChanged) continue;
+      const next: Row = {
+        ...(row as Row),
+        id: target,
+        dataReceb: after.data,
+        forma: method,
+        banco: bank ? bank.banco : '—',
+        bancoCod: after.bancoCod,
+        atualizadoEm: context.now(),
+        alteradoPor: actor(context.identity),
+      };
+      updates['erp/contasReceber/' + target] = clean(next);
+      changed.push(next);
+    }
+    const sobra = isRow(record.sobra) ? record.sobra : null;
+    let advances: Row[] | null = null;
+    if (headerChanged && sobra && text(sobra.cod)) {
+      const list = listOf(await read(context.db, 'erp/adtCli/' + client));
+      const index = list.findIndex((item) => text(item.cod) === text(sobra.cod));
+      if (index < 0)
+        fail(
+          409,
+          'PAYMENT_CHANGED',
+          `O crédito ${text(sobra.cod)} que sobrou deste pagamento não está mais na lista do cliente. Atualize a tela.`,
+        );
+      const current = list[index] as Row;
+      advances = list.map((item, at) =>
+        at === index
+          ? {
+              ...current,
+              data: after.data,
+              forma: method,
+              bancoCod: after.bancoCod,
+              bancoNome: bank ? bank.banco : '',
+              obs: text(current.obs) === sobraNote(before.data) ? sobraNote(date) : current.obs,
+              alteradoPor: actor(context.identity),
+            }
+          : item,
+      );
+      updates['erp/adtCli/' + client] = clean(advances);
+    }
+    const oldMovementId = text(record.movBancoId, 130);
+    const bankMovements: Row[] = [];
+    const bankUndone: string[] = [];
+    let movementId = oldMovementId;
+    if (headerChanged) {
+      const due = await bankMovementDue(context.db, bank, date);
+      if (due) {
+        const stored = ID.test(oldMovementId)
+          ? await read(context.db, 'erp/lancBanco/' + oldMovementId)
+          : null;
+        const movement: Row = isRow(stored)
+          ? { ...stored, id: oldMovementId, bancoCod: after.bancoCod, data: after.data }
+          : paymentMovement(context, {
+              id: '',
+              client,
+              bank: bank as { cod: string; banco: string },
+              date,
+              numbers: paymentNumbers(listOf(record.alocacoes).map((entry) => ({ number: text(entry.nf) }))),
+              leftoverCents: sobra ? toCents(sobra.valor) : 0,
+              amountCents: toCents(record.valor),
+              paymentId,
+            });
+        movementId = text(movement.id, 130);
+        updates['erp/lancBanco/' + movementId] = clean(movement);
+        bankMovements.push(movement);
+        if (ID.test(oldMovementId) && oldMovementId !== movementId) {
+          updates['erp/lancBanco/' + oldMovementId] = null;
+          updates['erp/lancBancoDeletedV2/' + oldMovementId] = true;
+          bankUndone.push(oldMovementId);
+        }
+      } else if (ID.test(oldMovementId)) {
+        updates['erp/lancBanco/' + oldMovementId] = null;
+        updates['erp/lancBancoDeletedV2/' + oldMovementId] = true;
+        bankUndone.push(oldMovementId);
+        movementId = '';
+      }
+    }
+    const next: Row = {
+      ...record,
+      data: after.data,
+      forma: method,
+      bancoCod: after.bancoCod,
+      bancoNome: bank ? bank.banco : '',
+      movBancoId: movementId,
+      cheques: chequeRecord,
+      edicoes: [
+        ...listOf(record.edicoes),
+        {
+          em: new Date(context.now()).toISOString(),
+          por: actor(context.identity),
+          antes: { ...before, cheques: storedCheques.map((cheque) => text(cheque.num)) },
+          depois: { ...after, cheques: chequeRecord.map((cheque) => text(cheque.num)) },
+        },
+      ],
+    };
+    updates['erp/clientPayments/' + paymentId] = clean(next);
+    updates['erp/_ts'] = context.now();
+    await context.db.ref().update(updates);
+    return {
+      action: 'payment-edit',
+      paymentId,
+      client,
+      payment: clean(next),
+      receivables: clean(changed),
+      advances: advances ? { client, list: clean(advances) } : null,
+      cheques: cheques ? { client, list: clean(cheques) } : null,
+      bankMovements: clean(bankMovements),
       bankUndone,
     };
   });

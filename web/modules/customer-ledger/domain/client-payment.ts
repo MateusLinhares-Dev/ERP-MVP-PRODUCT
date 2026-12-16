@@ -1,5 +1,5 @@
 import { PAYMENT_METHODS } from '../../../../server/modules/receivables/domain/client-payment-rules.js';
-import { isISODate } from '../../../shared/domain/dates.js';
+import { isISODate, toISODate } from '../../../shared/domain/dates.js';
 import { parseDecimal } from '../../../shared/domain/decimal.js';
 
 export { PAYMENT_METHODS };
@@ -188,4 +188,110 @@ export function paymentSummary(
   summary.amount = (cents + creditCents) / 100;
   summary.credit = creditCents / 100;
   return summary;
+}
+
+export interface PaymentEditForm {
+  paymentId: string;
+  client: string;
+  amount: number;
+  sales: string[];
+  credit: number;
+  date: string;
+  method: string;
+  bank: string;
+  cheques: ChequeDraft[];
+}
+
+const rows = (list: unknown): Raw[] => (Array.isArray(list) ? list.filter(isRaw) : []);
+
+export function paymentEditForm(
+  paymentId: string,
+  receivables: readonly unknown[],
+  advances: Record<string, readonly unknown[]>,
+  cheques: Record<string, readonly unknown[]> = {},
+): PaymentEditForm | null {
+  const summary = paymentSummary(paymentId, receivables, advances, cheques);
+  const mine = (row: Raw) => text(row.clientPaymentId) === paymentId;
+  const receivable = rows(receivables).find((row) => mine(row) && text(row.status) === 'Recebido');
+  let client = receivable ? text(receivable.cli) : '';
+  let credit: Raw | undefined;
+  for (const [name, list] of Object.entries(advances)) {
+    credit = rows(list).find(mine);
+    if (credit) {
+      client ||= name;
+      break;
+    }
+  }
+  const source = receivable ?? credit;
+  if (!source) return null;
+  const drafts: ChequeDraft[] = [];
+  for (const [name, list] of Object.entries(cheques))
+    for (const row of rows(list).filter(mine)) {
+      client ||= name;
+      drafts.push({
+        key: drafts.length + 1,
+        num: text(row.num),
+        banco: text(row.banco),
+        valor: formatChequeValue(amount(row.valor)),
+        bomPara: toISODate(row.bomPara),
+      });
+    }
+  const method = text(source.forma);
+  return {
+    paymentId,
+    client,
+    amount: summary.amount,
+    sales: summary.sales,
+    credit: summary.credit,
+    date: toISODate(receivable ? source.dataReceb : source.data),
+    method: (PAYMENT_METHODS as readonly string[]).includes(method) ? method : '',
+    bank: text(source.bancoCod),
+    cheques: drafts,
+  };
+}
+
+const formatChequeValue = (value: number): string =>
+  value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const editKey = (form: PaymentEditForm): string =>
+  JSON.stringify([
+    form.date,
+    form.method,
+    form.method === CHEQUE ? '' : form.bank,
+    form.cheques.map((cheque) => [cheque.num.trim(), cheque.banco.trim(), cheque.bomPara]),
+  ]);
+
+export function paymentEditRequest(
+  form: PaymentEditForm,
+  original: PaymentEditForm,
+  today: string,
+): { ok: true; payload: Raw } | { ok: false; message: string } {
+  const fail = (message: string) => ({ ok: false as const, message });
+  if (!isISODate(form.date)) return fail('Informe a data do pagamento.');
+  if (form.date > today) return fail('A data do pagamento não pode ser depois de hoje.');
+  if (!(PAYMENT_METHODS as readonly string[]).includes(form.method))
+    return fail('Escolha a forma do pagamento.');
+  if (needsBank(form.method) && !form.bank) return fail('Escolha o banco onde o dinheiro entrou.');
+  if (form.method === CHEQUE)
+    for (const [index, cheque] of form.cheques.entries()) {
+      if (!cheque.num.trim()) return fail(`Preencha o número do cheque ${index + 1}.`);
+      if (cheque.bomPara && !isISODate(cheque.bomPara))
+        return fail(`Data "bom para" inválida no cheque ${index + 1}.`);
+    }
+  if (editKey(form) === editKey(original))
+    return fail('Nada foi mudado. Corrija a data, a forma, o banco ou os cheques.');
+  const payload: Raw = {
+    action: 'payment-edit',
+    paymentId: form.paymentId,
+    date: form.date,
+    method: form.method,
+  };
+  if (form.method !== CHEQUE && form.bank) payload.bank = form.bank;
+  if (form.method === CHEQUE)
+    payload.cheques = form.cheques.map((cheque) => ({
+      num: cheque.num.trim(),
+      banco: cheque.banco.trim(),
+      bomPara: cheque.bomPara,
+    }));
+  return { ok: true, payload };
 }

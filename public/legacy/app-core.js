@@ -159,7 +159,7 @@ function _crAplicarResultado(r){
     ADT_CLI[r.advances.client]=r.advances.list;
     try{ localStorage.setItem('mm_adt_cli',JSON.stringify(ADT_CLI)); }catch(e){}
   }
-  (r.bankMovements||[]).forEach(function(m){ if(m&&m.id&&!LANC_BANCO_DB.some(function(l){ return l&&l.id===m.id; })) LANC_BANCO_DB.push(m); });
+  (r.bankMovements||[]).forEach(function(m){ if(!m||!m.id) return; const i=LANC_BANCO_DB.findIndex(function(l){ return l&&l.id===m.id; }); if(i>=0) LANC_BANCO_DB[i]=m; else LANC_BANCO_DB.push(m); });
   (r.bankUndone||[]).forEach(function(id){ const i=LANC_BANCO_DB.findIndex(function(l){ return l&&l.id===id; }); if(i>=0) _syncLancBanco.remover(i); });
   if(r.cheques&&r.cheques.client){
     if(Array.isArray(r.cheques.list)) CHEQUES_CLI[r.cheques.client]=r.cheques.list;
@@ -7835,6 +7835,9 @@ function _fcBotaoRecebido(v,cli){
 function _fcBotaoEstorno(p){
   return '<button type="button" class="fc-acao fc-acao-estorno" title="Desfaz este pagamento: as vendas voltam a ficar em aberto, sai do banco e o crédito some" data-pagamento="'+esc(p.id)+'" onclick="_fcEstornarPagamento(this)">↩ Estornar</button>';
 }
+function _fcAcoesPagamento(p){
+  return '<button type="button" class="fc-acao fc-acao-editar" title="Corrigir data, forma, banco ou dados dos cheques deste pagamento, sem estornar" aria-label="Corrigir pagamento" data-pagamento="'+esc(p.id)+'" onclick="_fcEditarPagamento(this)">✏️</button> '+_fcBotaoEstorno(p);
+}
 function _fcSituacaoVenda(aberta){
   return aberta.total>0.009
     ?' <span class="fc-pill fc-pill-aberta">em aberto R$ '+_fcValorBR(aberta.total)+'</span>'
@@ -7865,7 +7868,7 @@ function _fcMovimentos(cli){
     mov.push({ord:_fcData2Ord(v.data), data:v.data||'—', tipo:'venda', desc:'Venda'+(v.nf?' NF '+esc(v.nf):'')+(v.itens&&v.itens[0]?' — '+esc(v.itens[0].mat||''):'')+(v.id?_fcSituacaoVenda(aberta):''), kg:kg, deb:Number(v.total||0), cred:0, acao:aberta.recebivel>0.009?_fcBotaoRecebido(v,cli):''});
   });
   _fcPagamentosCliente(cli).forEach(function(p){
-    mov.push({ord:_fcData2Ord(p.data), data:p.data||'—', tipo:'pag', desc:esc(_fcPagamentoTexto(p)), kg:0, deb:0, cred:p.valor, acao:_fcBotaoEstorno(p)});
+    mov.push({ord:_fcData2Ord(p.data), data:p.data||'—', tipo:'pag', desc:esc(_fcPagamentoTexto(p)), kg:0, deb:0, cred:p.valor, acao:_fcAcoesPagamento(p)});
   });
   Object.keys(ADT_CLI||{}).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){ (ADT_CLI[k]||[]).forEach(function(a){
     if(a&&a.clientPaymentId) return;
@@ -8082,9 +8085,14 @@ function _fcEstornarPagamento(el){
   const estornar=_fcJanela('erpClientPaymentReverse');
   if(estornar) estornar(el.getAttribute('data-pagamento')||'');
 }
+function _fcEditarPagamento(el){
+  const editar=_fcJanela('erpClientPaymentEdit');
+  if(editar) editar(el.getAttribute('data-pagamento')||'');
+}
 window.fcVendaRapida=fcVendaRapida;
 window._fcReceberVenda=_fcReceberVenda;
 window._fcEstornarPagamento=_fcEstornarPagamento;
+window._fcEditarPagamento=_fcEditarPagamento;
 
 function _popularClientesSel(){
   const opts='<option value="">— Selecione o cliente —</option>'+(CLIENTES||[]).slice().sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{sensitivity:'base'})).map(c=>`<option value="${esc(c.nome)}">${esc(c.nome)}</option>`).join('');
@@ -18645,7 +18653,7 @@ function initDespesas(){
             credito=e.raw.valor;
             hist=esc(_fcPagamentoTexto(e.raw));
             rowBg='background:#f3f8fd;'; barra='border-left:3px solid #90b8e0;';
-            acoes=_fcBotaoEstorno(e.raw);
+            acoes=_fcAcoesPagamento(e.raw);
           } else if(e.kind==='deposito_receb'){
             var c=e.raw; credito=Number(c.valor||0);
             hist='DEP.'+((c.obs||c.nf)?esc(String(c.obs||('NF '+c.nf))):'PAGAMENTO')+(c.forma?' - '+esc(c.forma):'');
