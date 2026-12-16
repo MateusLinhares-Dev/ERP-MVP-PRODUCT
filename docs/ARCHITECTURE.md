@@ -309,6 +309,11 @@ Para criar a próxima tela React:
 | `api/help/articles.ts` | `help/application/help-center.ts` |
 | `api/agenda/services.ts` | `agenda/application/agenda-services.ts` |
 | `api/fiscal/staff.ts` | `fiscal/application/fiscal-staff-query.ts` |
+| `api/master-data/employees.ts` | `staff/application/staff-directory-query.ts` |
+| `api/admin/rules-status.ts` | `shared/firebase/rules-status.ts` |
+| `api/master-data/payroll-trips.ts` (GET) | `staff/application/payroll-trips-query.ts`: diárias de viagem para a Folha sem Frota |
+| `api/finance/sales.ts` (GET) | `sales/application/sale-receivables-query.ts`: contas a receber das vendas para Vendas sem Financeiro |
+| `api/finance/payables.ts` (GET) | `payables/application/expense-payables-query.ts`: contas a pagar que não são de compra, para Despesas do grupo sem Financeiro |
 | `api/engineering/logs.ts`, `telemetry.ts` | `audit/application/audit-log.ts`, `client-telemetry.ts` |
 
 - **Fachada:** cada módulo tem `index.ts`, e os endpoints importam só dela.

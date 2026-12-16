@@ -277,6 +277,8 @@ npm run deploy:rules:prod
 
 O script publica somente Database Rules e Storage Rules.
 
+Depois de publicar o código, entre como administradora. Se as regras do banco desta versão não estiverem no ar, aparece no topo a faixa "Atualização incompleta: as permissões do banco de dados desta versão ainda não foram publicadas". Rode o comando acima e a faixa some em até 10 minutos. A comparação usa `server/shared/firebase/rules-fingerprint.ts`, gerado por `npm run generate:rules:candidate`.
+
 ---
 
 # 7. Como o build funciona

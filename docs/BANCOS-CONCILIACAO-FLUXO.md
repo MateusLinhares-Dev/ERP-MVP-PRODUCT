@@ -223,6 +223,89 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Lista de funcionários vazia para quem não é do RH e aviso de regras não publicadas (15/12/2026, v335)
+
+**Defeito.**
+- A lista de funcionários (`FUNCIONARIOS`) vem de `erp/funcEdit`, que só o RH lê (`canHR`).
+- Quem tem Almoxarifado, Coordenação ou EPI sem RH usava a lista guardada no navegador (`mm_funcionarios_edit`). Essa lista existe só se alguém do RH já entrou naquele computador.
+- Num computador limpo, ou depois de limpar o navegador, a lista vinha vazia. Assim, não dava para lançar entrega de EPI, saída do almoxarifado por funcionário, advertência nem reunião.
+- Funcionário novo ou desligado só aparecia certo para essa pessoa depois que alguém do RH entrasse no mesmo computador.
+- Simulador com a cópia da produção, perfil da Marlene (Almoxarifado e Coordenação, sem RH) e navegador limpo: 0 funcionários.
+
+**Correção.**
+- Rota nova `GET /api/master-data/employees` (`server/modules/staff`). Ela devolve só matrícula, nome, cargo, situação, empresa, data de rescisão e se está ativo. Não devolve salário, CPF, endereço, banco nem documentos.
+  - Responde a quem tem RH, Almoxarifado/Coordenação (`canCoordination`), EPI (`canSafetyGear`) ou Frota (`canFleet`). Os outros perfis recebem 403.
+  - Funcionário excluído no RH (`erp/funcEditDel`) não vem na lista.
+- Depois de cada leitura do servidor, quem não pode ler `funcEdit` e tem Almoxarifado/Coordenação, EPI ou Frota pede essa lista uma vez por sessão.
+  - A lista é aplicada só na memória da tela.
+  - Nada é gravado no navegador nem na nuvem. O cadastro do RH continua sendo gravado só por quem tem RH.
+  - Nome, cargo e situação vêm do servidor. Funcionário que o RH excluiu sai da lista daquele computador.
+  - As listas do Almoxarifado, da Coordenação, do EPI, de Viagem (motorista) e de Combustível são redesenhadas. O funcionário já escolhido num campo continua escolhido.
+- Quem tem RH continua lendo o cadastro direto, como antes, e não chama a rota.
+
+**Simulador com a cópia da produção (15/12, noite):**
+- Marlene, navegador limpo: 28 funcionários, 25 ativos nas listas do Almoxarifado, das Advertências e do EPI, nenhum com salário ou CPF, nada gravado no navegador, cadastro do RH no servidor sem mudança.
+- Só a aba EPI: o mesmo resultado.
+- RH: lê o cadastro direto, sem chamar a rota.
+- Compras e Adiantamentos: não recebe a lista.
+
+**Aviso de regras do banco desatualizadas (novo na v335).**
+- O gerador de regras (`npm run generate:rules:candidate`) passa a gravar também `server/shared/firebase/rules-fingerprint.ts`: a impressão (SHA-256) das regras de `database.rules.json`, sem depender da ordem das chaves.
+- Rota nova `GET /api/admin/rules-status`, só para administradora. Ela lê as regras no ar (`db.getRules()`), compara com essa impressão e guarda o resultado por 10 minutos. Se não conseguir ler, responde "não sei" e a tela não avisa.
+- Quando a administradora entra, a tela pergunta uma vez. Se as regras no ar forem diferentes das desta versão, aparece no topo: "Atualização incompleta: as permissões do banco de dados desta versão ainda não foram publicadas…". A faixa tem o botão Fechar.
+- Na produção, em 15/12 à noite, a rota responde "desatualizadas", como esperado. Depois de rodar `deploy:rules:prod`, o aviso some em até 10 minutos.
+- Um teste garante que a impressão confere com `database.rules.json`. Quem mudar as regras sem rodar o gerador vê o teste falhar.
+- O aviso de gravação recusada dizia "registrado para a equipe técnica". Agora diz "ficou registrado para correção".
+
+**Regras do Firebase da v331 ainda não publicadas.** A leitura das regras no ar em 15/12 à noite mostrou que `npm run deploy:rules:prod` da v331 não foi rodado.
+- `erp/epi` ainda exige RH. `almoxa` e `almoxaMov` não aceitam a aba EPI. `bags` não aceita Coordenação. `despGrupo` não aceita Despesas do grupo.
+- Enquanto isso, quem não é do RH vê o aviso "alteração(ões) não foram aceitas pelo Firebase" ao entregar EPI. A saída do almoxarifado é gravada, e o EPI é refeito a partir dela quando alguém do RH abre o sistema.
+- As 34 entregas de EPI de 20/11 a 15/12 já foram refeitas no servidor, uma por saída do almoxarifado.
+- A regra de `clientPayments` (v328) também não está no ar. Isso não muda nada, porque esse nó só é lido e gravado pelo servidor.
+
+**Conferência da produção (15/12, 20h30):** compras x contas, adiantamentos, extrato, vendas x contas a receber, cheques compensados x saída no banco, vales e a conta das 377 notinhas, sem diferença.
+- VICTOR (F664): depois do "Desfazer" da Elaine às 20h23, da correção da T3432 (de 8.526,5 kg para 7.218 kg) e do ajuste de R$ 60 da T3478, cada adiantamento fecha (usado mais saldo igual ao valor original), e T3432, T3478 e T2357 estão pagas com o valor da notinha.
+- V0031 (MOISES): as 5 parcelas continuam sem entrada no extrato. Falta "↩ Reabrir" e "✔ Pago" (ver v317).
+
+**Testes:**
+- `test/staff-directory.test.js`: campos da lista do servidor, excluídos, permissão por perfil, aplicação na tela sem gravar nada e chamada depois de cada leitura.
+- `test/rules-status.test.js`: impressão das regras, leitura das regras no ar (em dia, desatualizadas, ilegíveis) e aviso só para administradora.
+- `test/api-endpoints-contract.test.js`: rotas novas só por GET e com login.
+
+## Telas que mostravam menos para quem não tem a permissão de outro módulo: comparação aba por aba (15/12/2026, v335)
+
+**Como foi achado.**
+- O simulador abriu cada uma das 40 abas com a cópia da produção (lida em 15/12) duas vezes: como administradora e como um perfil que só tem aquela aba.
+- O texto da tela dos dois lados foi comparado linha por linha, e as rotas recusadas (403) e os erros do navegador foram anotados.
+- Antes da correção, 18 abas mostravam coisa diferente. As diferenças de defeito estão abaixo. As outras eram de esperar: botões e avisos só da administradora, aniversários que precisam do RH e nome do usuário no topo.
+
+**Defeitos e correções (todos de leitura; nada novo é gravado):**
+- **Viagem e Combustível:** quem tem Frota sem RH via a lista de motoristas vazia. A rota `GET /api/master-data/employees` passa a responder também a Frota, e as duas listas são redesenhadas quando a lista chega.
+- **Vendas:** quem tem Vendas sem Financeiro não lê `contasReceber`. A situação da venda era calculada sem as parcelas, e 4 vendas da LATASA (NF 7269 e 7321, venda e complementar) apareciam "A prazo" com as parcelas já recebidas.
+  - Rota nova `GET /api/finance/sales` (exige Vendas). Ela devolve só as contas a receber ligadas a vendas que existem, sem as excluídas, com no máximo 20 mil linhas.
+  - A tela usa essa lista no lugar de `CONTAS_RECEBER` quando o perfil não tem Financeiro, e pede de novo depois de salvar, marcar como pago ou reabrir.
+- **Adiantamentos:** quem não lê `fornecedores` via o código do fornecedor no lugar do nome. Agora a tela busca os nomes na rota de adiantamentos (`/api/finance/advance-banks`), que já existia, só para quem tem Adiantamentos.
+- **Cheques a compensar:** quem tem Cheques sem Bancos via a lista de bancos vazia. Agora a tela busca os bancos em `/api/finance/bank-options` (só perfis que podem consultar bancos), e os bancos seguem a ordem do cadastro (BC-001, BC-002…), como para a administradora. Antes vinham em ordem alfabética, e a primeira página e as cores mudavam.
+- **Fluxo de caixa:** a linha "Adiantamentos Forn." dava R$ 23.471,41 a menos para quem não lê as compras. O valor do adiantamento já usado em compra era contado como o resto, não como o original.
+  - Agora o original é usado também quando o adiantamento tem `valorCompensado` (marcado quando uma compra usa o adiantamento).
+  - Na cópia da produção, os totais conferem com os da administradora em todos os fornecedores e meses (R$ 18.803.824,66 no ano).
+- **Despesas do grupo:** quem tem Despesas sem Financeiro não via as despesas lançadas em Contas a Pagar. Rota nova `GET /api/finance/payables` (exige Despesas do grupo). Ela devolve só as contas que não são de compra, sem as excluídas, com o nome da empresa do banco.
+  - Excluir uma despesa que gerou conta a pagar confere essa conta pelo servidor antes. Se não conseguir conferir, avisa e não exclui.
+- **Folha de pagamento:** quem tem Folha sem Frota não lia `viagem`, e as diárias de viagem ficavam fora da folha. Rota nova `GET /api/master-data/payroll-trips` (exige Folha), só com data, motorista e diárias, sem as viagens excluídas.
+  - "Fechar folha" espera essas diárias chegarem. Se ainda estiverem carregando, avisa e não fecha.
+  - Na produção de hoje as diárias são todas zero (10 viagens), então nenhuma folha fechada saiu errada.
+- **Painel:** cartões de Compras, Vendas, Resultado, Estoque, Funcionários e Cheques mostravam zero para quem não tem aquela permissão. Agora mostram "—" e o motivo ("Sem acesso a Compras", "Precisa de Compras e Vendas"…).
+
+**Sem correção, só registro:** Rodoviária/balança e Balanceiro mostram as listas de fornecedores e materiais vazias para quem só tem essas abas. A produção não tem nenhuma pesagem (as 377 notinhas são de compra) nem lançamento de combustível nessas abas, então elas não estão em uso.
+
+**Depois da correção:** a comparação das abas corrigidas dá igual à da administradora, sem nenhuma rota recusada. No Painel, a única diferença é o "—" proposital. Em Viagem, o rótulo do motorista às vezes mostra o cargo e às vezes a matrícula, também para a administradora, conforme a ordem em que a lista é montada. O valor gravado é sempre o nome.
+
+**Testes:**
+- `test/sale-receivables-query.test.js`, `test/expense-payables-query.test.js`, `test/payroll-trips-query.test.js`: o que cada rota devolve, sem excluídos, limite de linhas e 403 para quem não tem a permissão.
+- `test/cash-flow.test.js`: quem não lê as compras vê o mesmo total de adiantamentos de quem lê.
+- `test/cross-module-client-guards.test.js`: a tela só pede bancos e nomes de fornecedores ao servidor quando o perfil pode, a ordem dos bancos segue o cadastro, e o painel mostra o motivo no lugar de zero.
+- `test/api-endpoints-contract.test.js`: as rotas novas só por GET e com login.
+
 ## "Desfazer" recusava quando o resto do adiantamento tinha sido usado em outra compra (15/12/2026, v334)
 
 **Queixa (15/12, 16h49).** Na notinha T3432 do VICTOR JOSÉ RAINERT DIAS, o "Desfazer" da compensação de 15/12 dava: "O adiantamento usado neste pagamento foi usado de novo depois. Exclua primeiro o pagamento mais recente." Com isso não dava para baixar o total da notinha.

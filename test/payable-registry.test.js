@@ -191,7 +191,7 @@ test('criadores do navegador (folha, despesas, combustível, tanque, contrato, c
     assert.match(core, new RegExp("origem:'" + origin + "'"), origin);
   assert.doesNotMatch(core, /CONTAS_PAGAR\.push\(\{\s*id:'CP_(CR|TK)_/);
   assert.doesNotMatch(core, /patch\['contasPagar\/'\+cp\.id\]/);
-  assert.match(core, /async function excluirDespesa\(id\)\{[\s\S]*?_cpExcluirDaOrigem\(CONTAS_PAGAR\.filter\(c=>c&&c\.despId===id\)/);
+  assert.match(core, /async function excluirDespesa\(id\)\{[\s\S]*?_cpExcluirDaOrigem\(_despContasPagar\(\)\.filter\(c=>c&&c\.despId===id\)/);
   assert.match(core, /async function excluirTanque\(id\)\{[\s\S]*?_cpExcluirDaOrigem\(\[reg\.contaPagarId\]/);
   const overrides = readFileSync(new URL('../public/legacy/security-overrides.js', import.meta.url), 'utf8');
   assert.match(overrides, /_cpExcluirDaOrigem\(CONTAS_PAGAR\.filter/);

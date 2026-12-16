@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-15-1700-v334-desfazer-adiantamento-usado-depois';
+  const _APP_BUILD = '2026-12-15-2330-v335-dados-de-outros-modulos-pelo-servidor';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
@@ -56,6 +56,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
       const ref = window._fbDB.ref('erp/_appBuild');
       _rtdbClaimsAtuais().then(function(claims){
         if(claims.admin!==true)return;
+        _checarRegrasPublicadas();
         return ref.transaction(function(atual){
           if(!atual || String(_APP_BUILD) > String(atual)) return _APP_BUILD;
           return;
@@ -109,6 +110,33 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') _checarVersaoPublicada(); });
     _versaoPublicadaTimer=setInterval(_checarVersaoPublicada,180000);
     setTimeout(_checarVersaoPublicada,20000);
+  }
+  let _regrasChecadas=false;
+  function _checarRegrasPublicadas(){
+    if(_regrasChecadas) return;
+    _regrasChecadas=true;
+    (async function(){
+      const user=firebase.auth&&firebase.auth().currentUser;
+      if(!user) return;
+      const resposta=await fetch('/api/admin/rules-status',{method:'GET',credentials:'same-origin',headers:{Authorization:'Bearer '+await user.getIdToken()}});
+      if(!resposta.ok) return;
+      const corpo=await resposta.json();
+      if(corpo&&corpo.upToDate===false) _avisarRegrasDesatualizadas();
+    })().catch(function(e){ console.warn('Regras publicadas:', e); });
+  }
+  function _avisarRegrasDesatualizadas(){
+    if(document.getElementById('aviso-regras-banco') || !document.body) return;
+    const b=document.createElement('div');
+    b.id='aviso-regras-banco';
+    b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99997;background:#b45309;color:#fff;padding:8px 14px;font-size:.85rem;font-weight:700;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.25)';
+    b.textContent='Atualização incompleta: as permissões do banco de dados desta versão ainda não foram publicadas. Algumas telas podem recusar gravações. Avise o responsável pelo sistema. ';
+    const fechar=document.createElement('button');
+    fechar.type='button';
+    fechar.textContent='Fechar';
+    fechar.style.cssText='margin-left:8px;background:#fff;color:#b45309;border:none;border-radius:5px;padding:3px 12px;font-weight:800;cursor:pointer';
+    fechar.onclick=function(){ b.remove(); };
+    b.appendChild(fechar);
+    document.body.appendChild(b);
   }
   function _avisarVersaoDesatualizada(){
     if(document.getElementById('aviso-versao-nova') || !document.body) return;
@@ -872,7 +900,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     const nomes=[...new Set(reais.map(function(r){ const no=String(r.chave).split('/')[0]; return _FB_NOMES_NOS[no]||no; }))];
     try{
       showToast('⚠️ '+reais.length+' alteração(ões) não foram aceitas pelo Firebase e ficaram só neste computador ('+nomes.slice(0,4).join(', ')+
-        '). O restante foi salvo normalmente. O erro foi registrado para a equipe técnica.','warning',12000);
+        '). O restante foi salvo normalmente. O erro ficou registrado para correção.','warning',12000);
     }catch(e){}
   }
 
@@ -1454,6 +1482,26 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
       if(typeof window._epiCompletarDoAlmoxarifado==='function') window._epiCompletarDoAlmoxarifado();
     }catch(e){ console.warn('EPI do almoxarifado:', e); }
   }
+  let _fbFuncServidor={uid:'',pedido:null};
+  function _fbFuncionariosDoServidor(){
+    try{
+      const aplicar=window._erpAplicarFuncionariosDoServidor;
+      const user=firebase.auth&&firebase.auth().currentUser;
+      if(typeof aplicar!=='function'||!user) return;
+      if(_fbFuncServidor.uid!==user.uid) _fbFuncServidor={uid:user.uid,pedido:null};
+      if(_fbFuncServidor.pedido){ _fbFuncServidor.pedido.then(function(){ aplicar(); }); return; }
+      const atual=_fbFuncServidor;
+      atual.pedido=(async function(){
+        const claims=await _rtdbClaimsAtuais();
+        if(_rtdbPodeAcessar('funcEdit','read',claims)) return;
+        if(claims.canCoordination!==true && claims.canSafetyGear!==true && claims.canFleet!==true) return;
+        const resposta=await fetch('/api/master-data/employees',{method:'GET',credentials:'same-origin',headers:{Authorization:'Bearer '+await user.getIdToken()}});
+        if(!resposta.ok){ console.warn('Funcionários do servidor: HTTP '+resposta.status); return; }
+        const corpo=await resposta.json();
+        aplicar(Array.isArray(corpo&&corpo.employees)?corpo.employees:[]);
+      })().catch(function(e){ atual.pedido=null; console.warn('Funcionários do servidor:', e); });
+    }catch(e){ console.warn('Funcionários do servidor:', e); }
+  }
   function _lerErpSemPesados(onOk, onErr){
     (async function(){
       try{
@@ -1722,6 +1770,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
         }
         _fbAtualizando = false;
         _fbEpiDoAlmoxarifado(d);
+        _fbFuncionariosDoServidor();
         _fcRedesenharSeAberta();
         _fbDadosCarregados = Boolean(d._ts);
         window.__FB_DATA_READY__ = _fbDadosCarregados;
@@ -2136,6 +2185,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
         } catch(e){}
         _fbAtualizando = false;
         _fbEpiDoAlmoxarifado(d);
+        _fbFuncionariosDoServidor();
 
         const _modalAbertoAgora = document.querySelector('.modal-ov.open');
         const _campoAtivo = document.activeElement;
