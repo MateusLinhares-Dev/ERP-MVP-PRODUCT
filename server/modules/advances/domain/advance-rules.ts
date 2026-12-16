@@ -173,7 +173,19 @@ export function advanceRecords(value: unknown): AdvanceRecord[] {
   );
 }
 
-export function assertLinkedBankMovement(advance: AdvanceRecord | null | undefined, movement: unknown): void {
+export function hasRefund(entries: readonly AdvanceRecord[], advance: AdvanceRecord): boolean {
+  if (Number(advance.valorDevolvido || 0) > 0 || advance.origem === 'devolucao') return true;
+  const code = String(advance.cod || '');
+  return entries.some(
+    (row) => row !== advance && row.origem === 'devolucao' && String(row.adiantamentoOrigem || '') === code,
+  );
+}
+
+export function assertLinkedBankMovement(
+  advance: AdvanceRecord | null | undefined,
+  movement: unknown,
+  action = 'delete',
+): void {
   const movementId = clean(advance?.movBancoId || '');
   if (!movementId || !advance) return;
   const wrong: string[] = [];
@@ -195,7 +207,9 @@ export function assertLinkedBankMovement(advance: AdvanceRecord | null | undefin
       'BANK_LEDGER_CHANGED',
       'O movimento bancário deste adiantamento está divergente (' +
         wrong.join(', ') +
-        '). A exclusão foi impedida para proteger os saldos. É necessária conciliação financeira, não repetição do clique.',
+        '). A ' +
+        (action === 'edit' ? 'alteração' : 'exclusão') +
+        ' foi impedida para proteger os saldos. É necessária conciliação financeira, não repetição do clique.',
     );
   }
 }

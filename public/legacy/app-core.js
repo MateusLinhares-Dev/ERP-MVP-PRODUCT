@@ -19247,6 +19247,7 @@ function initDespesas(){
               ?'<button onclick="ffSaldoParaContas(this)" data-forn="'+cod+'" style="background:#8a6d0b;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem;margin-right:3px">Levar para Contas a Pagar</button>'
               :'';
           if(e.tipo==='devolucao_adt'||(e.tipo==='adiantamento'&&(Number(e.raw.valorDevolvido)>0||e.raw.origem==='devolucao'||e.raw.fechamento))){ editBtn=''; delKey=''; }
+          if(e.tipo==='adiantamento'&&(ADT_POR_FORN[cod]||[]).some(function(x){ return x&&x.origem==='devolucao'&&String(x.adiantamentoOrigem||'')===String(e.raw.cod||''); })){ editBtn=''; delKey=''; }
           if((e.tipo==='compra'&&_ffPrecisaServidor())||(e.tipo==='pagamento_cp'&&!_ffPodePagar())){ editBtn=''; delKey=''; }
           var devBtn=e.tipo==='adiantamento'&&!e.orig&&String(e.raw.status||'')==='Pendente'&&Number(e.raw.valor||0)>0.005&&e.raw.forma!=='Crédito'
             ?'<button onclick="ffRegistrarDevolucao(this)" data-forn="'+cod+'" data-cod="'+esc(e.raw.cod||'')+'" title="O fornecedor devolveu o dinheiro deste adiantamento" style="background:#1565c0;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem;margin-right:4px">↩ Devolvido</button>'

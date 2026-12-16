@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-16-1700-v338-ficha-mostra-todos-os-materiais';
+  const _APP_BUILD = '2026-12-16-1800-v339-adiantamento-explica-por-que-nao-exclui';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
