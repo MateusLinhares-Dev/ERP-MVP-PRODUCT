@@ -37,7 +37,7 @@ test('ficha da aba: pagamento pela ficha vira uma linha só, venda mostra em abe
     _fcMesmoNome: (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase(),
     VENDAS_DB: [
       { id: 'VD-1', nf: 'V0039', cliente: 'ANDERSON', data: '04/12/2026', total: 1000, itens: [{ mat: 'FERRO', qt: 100 }] },
-      { id: 'VD-2', nf: 'V0045', cliente: 'ANDERSON', data: '10/12/2026', total: 500, itens: [{ mat: 'COBRE', qt: 10 }] },
+      { id: 'VD-2', nf: 'V0045', cliente: 'ANDERSON', data: '10/12/2026', total: 500, itens: [{ mat: 'COBRE', qt: 6 }, { mat: 'LATÃO', qt: 3 }, { mat: 'COBRE', qt: 1 }] },
     ],
     ADT_CLI: { ANDERSON: [{ cod: 'ADTC1', data: '14/12/2026', valor: 40, valorOriginal: 100, forma: 'PIX', bancoNome: 'Sicredi', clientPaymentId: 'FP1' }] },
     CHEQUES_CLI: {},
@@ -67,6 +67,8 @@ test('ficha da aba: pagamento pela ficha vira uma linha só, venda mostra em abe
   assert.match(v39.acao, /_fcReceberVenda/);
   const v45 = t.mov.find((m) => m.tipo === 'venda' && m.desc.includes('V0045'));
   assert.match(v45.desc, /fc-pill-paga/);
+  assert.match(v45.desc, /V0045 — COBRE, LATÃO /, 'venda com vários materiais mostra todos, sem repetir');
+  assert.equal(v45.kg, 10);
   assert.equal(v45.acao, '');
 });
 

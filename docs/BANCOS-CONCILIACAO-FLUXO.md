@@ -223,6 +223,42 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Ficha da aba Clientes mostra todos os materiais da venda (16/12/2026, v338)
+
+**Defeito.**
+- Na aba Clientes, a linha da venda mostrava só o primeiro material ("Venda NF V0051 — ALUMINIO DURO 100 %"), mas o peso somava todos.
+- A janela "Ficha Financeira" já listava todos.
+- Com a Venda rápida, que aceita vários materiais na mesma carga, a aba escondia parte da venda.
+- Achado na conferência do pacote pago, que lançou uma venda com dois materiais.
+
+**Correção:** a linha lista todos os materiais da venda, sem repetir ("— COBRE, LATÃO"). Peso e valor não mudam.
+
+**Conferência do pacote pago (v328) em 16/12, simulador com a cópia da produção e o servidor de verdade (23 de 23):**
+- **Venda rápida:**
+  - botões nas duas fichas;
+  - total da carga com vários materiais;
+  - número V00xx na sequência de Vendas;
+  - grafia do cadastro;
+  - saída do estoque (100 kg e 50,5 kg);
+  - Vendas (mês) do Painel subiu o valor da venda;
+  - conta a receber com o vencimento;
+  - aparece em Vendas;
+  - "Já recebido" lança no banco na data.
+- **"✔ Recebido" na linha:** baixa a venda e lança no banco, e a ficha mostra "pago".
+- **Receber pagamento:**
+  - prévia da mais antiga para a mais nova;
+  - parcela paga em parte fica com o resto em aberto;
+  - uma entrada só no banco;
+  - a sobra vira crédito;
+  - dinheiro no caixa fica fora do extrato;
+  - Estornar desfaz tudo.
+- **Vale:** "📝 Papel" e "marcar vários como assinados no papel".
+- **Também na tela, com o servidor de verdade:**
+  - Cheques a compensar: o da empresa (adiantamento) sai do banco ao compensar, o de terceiro não, e Reabrir tira a saída;
+  - extrato do banco: lançamento manual de saída e exclusão, com o saldo atualizado.
+
+**Teste:** `test/client-ficha-tab.test.js` (venda com três itens de dois materiais).
+
 ## Lápis para corrigir pagamento lançado pela ficha do cliente (16/12/2026, v337)
 
 **Pedido da Elaine (16/12), ajuste do pacote da v328.**
