@@ -9,7 +9,7 @@ import {
   quickTotal,
   readyOrder,
 } from '../web/modules/customer-ledger/domain/quick-sale.ts';
-import { blankCheque, blankPayment, chequesTotal, needsBank, paymentPreview, paymentRequest, paymentSummary } from '../web/modules/customer-ledger/domain/client-payment.ts';
+import { blankCheque, blankPayment, chequesTotal, needsBank, paymentEditForm, paymentEditRequest, paymentPreview, paymentRequest, paymentSummary } from '../web/modules/customer-ledger/domain/client-payment.ts';
 
 const TODAY = '2026-12-14';
 const MATERIALS = ['FERRO', 'COBRE MEL'];
@@ -111,4 +111,62 @@ test('receber pagamento em cheque: sem banco, com número e valor de cada cheque
   assert.equal(paymentRequest({ ...base, cheques: [] }, TODAY).message, 'Adicione o cheque recebido: número e valor.');
   assert.equal(paymentRequest({ ...base, cheques: [{ ...cheques[0], num: '' }] }, TODAY).message, 'Preencha número e valor do cheque 1.');
   assert.deepEqual(paymentRequest({ ...base, saleId: 'VD-2' }, TODAY).payload.saleId, 'VD-2');
+});
+
+test('corrigir pagamento: valores atuais vêm das contas e do crédito; pedido só com o que mudou', () => {
+  const receivables = [
+    { id: 'A', cli: 'ANDERSON', nf: 'V0039', valor: 600, status: 'Recebido', dataReceb: '12/12/2026', forma: 'PIX', banco: 'Sicredi', bancoCod: 'B1', clientPaymentId: 'FP1' },
+    { id: 'B', cli: 'ANDERSON', nf: 'V0045', valor: 400, status: 'Recebido', dataReceb: '12/12/2026', forma: 'PIX', banco: 'Sicredi', bancoCod: 'B1', clientPaymentId: 'FP1' },
+    { id: 'C', cli: 'ANDERSON', nf: 'V0050', valor: 70, status: 'Pendente', forma: '—' },
+  ];
+  const advances = { ANDERSON: [{ cod: 'ADTC2', valor: 100, valorOriginal: 100, data: '12/12/2026', forma: 'PIX', bancoCod: 'B1', clientPaymentId: 'FP1' }] };
+  const original = paymentEditForm('FP1', receivables, advances);
+  assert.deepEqual(
+    [original.client, original.amount, original.sales, original.credit, original.date, original.method, original.bank, original.cheques],
+    ['ANDERSON', 1100, ['V0039', 'V0045'], 100, '2026-12-12', 'PIX', 'B1', []],
+  );
+  assert.equal(paymentEditRequest(original, original, TODAY).message, 'Nada foi mudado. Corrija a data, a forma, o banco ou os cheques.');
+  assert.deepEqual(paymentEditRequest({ ...original, bank: 'B2' }, original, TODAY).payload, {
+    action: 'payment-edit',
+    paymentId: 'FP1',
+    date: '2026-12-12',
+    method: 'PIX',
+    bank: 'B2',
+  });
+  assert.equal(paymentEditRequest({ ...original, bank: '' }, original, TODAY).message, 'Escolha o banco onde o dinheiro entrou.');
+  assert.equal(paymentEditRequest({ ...original, method: 'Dinheiro', bank: '' }, original, TODAY).payload.bank, undefined);
+  assert.equal(paymentEditRequest({ ...original, date: '2026-12-15' }, original, TODAY).ok, false);
+  const onlyCredit = paymentEditForm('FP9', [], { TUPY: [{ cod: 'ADTC3', valor: 50, data: '10/12/2026', forma: 'TED', bancoCod: 'B2', clientPaymentId: 'FP9' }] });
+  assert.deepEqual([onlyCredit.client, onlyCredit.amount, onlyCredit.date, onlyCredit.method, onlyCredit.bank], ['TUPY', 50, '2026-12-10', 'TED', 'B2']);
+  assert.equal(paymentEditForm('FP0', receivables, advances), null);
+});
+
+test('corrigir pagamento em cheque: cheques do pagamento com valor fixo, sem banco', () => {
+  const receivables = [{ id: 'A', cli: 'ANDERSON', nf: 'V0039', valor: 1600, status: 'Recebido', dataReceb: '14/12/2026', forma: 'Cheque', banco: '—', bancoCod: '', clientPaymentId: 'FP2' }];
+  const cheques = {
+    ANDERSON: [
+      { num: '900', banco: 'Itaú', valor: 5 },
+      { num: '501', banco: 'Sicredi', valor: 1000, bomPara: '20/12/2026', clientPaymentId: 'FP2' },
+      { num: '502', banco: 'Sicredi', valor: 600, clientPaymentId: 'FP2' },
+    ],
+  };
+  const original = paymentEditForm('FP2', receivables, {}, cheques);
+  assert.equal(original.method, 'Cheque');
+  assert.deepEqual(original.cheques.map((c) => [c.num, c.banco, c.valor, c.bomPara]), [
+    ['501', 'Sicredi', '1.000,00', '2026-12-20'],
+    ['502', 'Sicredi', '600,00', ''],
+  ]);
+  const fixed = { ...original, cheques: original.cheques.map((c) => (c.num === '501' ? { ...c, num: ' 511 ' } : c)) };
+  assert.deepEqual(paymentEditRequest(fixed, original, TODAY).payload, {
+    action: 'payment-edit',
+    paymentId: 'FP2',
+    date: '2026-12-14',
+    method: 'Cheque',
+    cheques: [
+      { num: '511', banco: 'Sicredi', bomPara: '2026-12-20' },
+      { num: '502', banco: 'Sicredi', bomPara: '' },
+    ],
+  });
+  const blank = { ...original, cheques: original.cheques.map((c, i) => (i === 1 ? { ...c, num: '' } : c)) };
+  assert.equal(paymentEditRequest(blank, original, TODAY).message, 'Preencha o número do cheque 2.');
 });

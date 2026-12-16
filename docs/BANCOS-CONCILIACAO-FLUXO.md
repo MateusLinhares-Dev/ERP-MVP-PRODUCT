@@ -223,6 +223,52 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Lápis para corrigir pagamento lançado pela ficha do cliente (16/12/2026, v337)
+
+**Pedido da Elaine (16/12), ajuste do pacote da v328.**
+- Para corrigir só o banco ou a data de um pagamento lançado pelo "Receber pagamento", era preciso estornar e lançar de novo.
+- Entre 13h35 e 13h44 a Elaine estornou os 32 pagamentos do ANDERSON para refazer. Os estornos desfizeram contas, créditos e extrato sem sobra.
+- Depois ela tirou as vendas V0039 e V0049, trocou o saldo anterior por um débito de R$ 6.319,76 (04/12) e lançou a V0050 (R$ 169.049,28).
+
+**O que mudou.**
+- **Onde fica:** cada linha de pagamento das duas fichas (aba Clientes e janela "Ficha Financeira") tem ✏️ ao lado de "↩ Estornar".
+- **A janela "Corrigir pagamento":** mostra valor, vendas e crédito, só para leitura, e deixa mudar:
+  - data, forma e banco;
+  - no pagamento em cheque, número, banco e bom para de cada cheque. A forma continua Cheque, e valor e quantidade de cheques não mudam.
+- **No servidor:** ação nova `payment-edit` em `/api/finance/receivables` (`editClientPayment`), com as mesmas permissões do "Receber pagamento".
+  - Usa as mesmas recusas de data (futura, ano errado) e de banco obrigatório do recebimento.
+  - Recusa:
+    - trocar para cheque ou de cheque (`METHOD_CHANGE_NOT_ALLOWED`);
+    - pagamento estornado;
+    - parcela mudada por fora (`PAYMENT_CHANGED`);
+    - cheque com número que o cliente já tem;
+    - pedido sem mudança (`NOTHING_CHANGED`).
+  - Atualiza:
+    - as contas a receber do pagamento (data, forma, banco);
+    - o crédito que sobrou (data, forma, banco e a data da observação);
+    - os cheques em Cheques de clientes.
+- **Extrato:**
+  - Troca de banco ou data muda o mesmo lançamento `LB-FP-` (mesmo id, mesmo valor).
+  - Passar para dinheiro sem banco tira o lançamento (com marca de excluído).
+  - Voltar para banco cria um lançamento novo, respeitando a data de corte de `legacyRepairs`.
+- **Histórico:** o pagamento guarda `edicoes` com o antes, o depois, quem e quando. O estorno continua funcionando depois da correção.
+- **Extrato na tela:** `_crAplicarResultado` troca o lançamento atualizado na lista. Antes, só acrescentava lançamento novo.
+
+**Simulador com a cópia de 16/12, pela tela e com o servidor de verdade:**
+- PLAZINCO, pagamento de R$ 42.439,00: o banco passou de BC-015 para BC-001 no mesmo lançamento, sem lançamento a mais.
+- A conta a receber, a tela de Bancos e a janela da ficha mostram o banco novo.
+- Pagamento em cheque do ANDERSON: número e data corrigidos em Cheques de clientes e na ficha da aba.
+- O estorno depois da correção funciona.
+
+**Testes:**
+- `test/client-payment.test.js`:
+  - correção de banco e data no mesmo lançamento;
+  - dinheiro tira do extrato, e banco de novo cria lançamento;
+  - recusas e perfil de vendas;
+  - correção de cheques.
+- `test/client-ficha-tab.test.js`: lápis nas duas fichas.
+- `test/customer-ledger-forms.test.js`: formulário da correção (valores atuais pelas contas, pelo crédito e pelos cheques; o pedido leva só o que mudou).
+
 ## Cheque no "Receber pagamento" da ficha do cliente (16/12/2026, v336)
 
 **Defeito.**

@@ -6,8 +6,9 @@ import type { SaleOrder } from '../../server/modules/sales/domain/sale-order.js'
 import { todayISO } from '../shared/domain/dates.js';
 import { messageOf } from '../shared/domain/errors.js';
 import { formatAmount } from '../shared/domain/money.js';
-import { paymentSummary } from '../modules/customer-ledger/domain/client-payment.js';
+import { paymentEditForm, paymentSummary } from '../modules/customer-ledger/domain/client-payment.js';
 import { ClientPaymentDialog } from '../modules/customer-ledger/ui/ClientPaymentDialog.js';
+import { ClientPaymentEditDialog } from '../modules/customer-ledger/ui/ClientPaymentEditDialog.js';
 import { QuickSaleDialog } from '../modules/customer-ledger/ui/QuickSaleDialog.js';
 import type { LedgerPort } from '../modules/customer-ledger/ui/ports.js';
 import '../modules/customer-ledger/ui/customer-ledger.css';
@@ -146,6 +147,20 @@ export function installCustomerLedger(): void {
     show(() => <ClientPaymentDialog key={sale} client={name} saleId={sale} port={port()} onClose={close} />);
   }
 
+  function editPayment(paymentId: unknown): void {
+    const id = text(paymentId);
+    if (!id) return;
+    const current = snapshot();
+    const original = paymentEditForm(
+      id,
+      current.receivables,
+      current.clientAdvances as Record<string, unknown[]>,
+      current.clientCheques ?? {},
+    );
+    if (!original) return notify('Pagamento não encontrado. Atualize a tela.', 'error');
+    show(() => <ClientPaymentEditDialog key={id} original={original} port={port()} onClose={close} />);
+  }
+
   async function reversePayment(paymentId: unknown): Promise<void> {
     const id = text(paymentId);
     if (!id) return;
@@ -183,5 +198,6 @@ export function installCustomerLedger(): void {
     erpQuickSaleOpen: quickSale,
     erpClientPaymentOpen: receivePayment,
     erpClientPaymentReverse: (paymentId: unknown) => void reversePayment(paymentId),
+    erpClientPaymentEdit: editPayment,
   });
 }

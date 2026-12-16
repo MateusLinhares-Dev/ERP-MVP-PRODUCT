@@ -56,6 +56,8 @@ test('ficha da aba: pagamento pela ficha vira uma linha só, venda mostra em abe
   const t = ctx.totais('ANDERSON');
   const pagamentos = t.mov.filter((m) => m.acao && m.acao.includes('_fcEstornarPagamento'));
   assert.equal(pagamentos.length, 1);
+  assert.match(pagamentos[0].acao, /onclick="_fcEditarPagamento\(this\)"[^>]*>✏️<\/button>/);
+  assert.match(pagamentos[0].acao, /data-pagamento="FP1"/);
   assert.equal(pagamentos[0].cred, 1000);
   assert.match(pagamentos[0].desc, /Pagamento R\$ 1\.000,00 \(PIX · Sicredi\) — vendas V0039, V0039 \(parte\) — sobra R\$ 100,00 ficou de crédito/);
   assert.equal(t.cred, 1500, 'pagamento 1.000 + recebido avulso 500; a sobra não entra duas vezes');
@@ -75,6 +77,9 @@ test('janela da ficha: pagamento agrupado, venda com Recebido e peso das vendas 
   assert.match(body, /!c\.clientPaymentId/);
   assert.match(body, /a && !a\.clientPaymentId/);
   assert.match(body, /_fcBotaoRecebido\(e\.raw,nomeCliente\)/);
+  assert.match(body, /acoes=_fcAcoesPagamento\(e\.raw\)/);
+  assert.match(core, /function _fcEditarPagamento\(el\)\{\s*const editar=_fcJanela\('erpClientPaymentEdit'\);/);
+  assert.match(core, /window\._fcEditarPagamento=_fcEditarPagamento;/);
   assert.match(body, /kgItem=Number\(it\.qt\|\|0\)/);
 });
 
