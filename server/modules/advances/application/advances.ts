@@ -21,6 +21,7 @@ import {
   clean,
   expectedMatches,
   failure,
+  hasRefund,
   isGenericChequeBank,
   isoDate,
   operationKeyOf,
@@ -713,9 +714,8 @@ export async function changeAdvance(identity: Identity, input: Row, deps: Advanc
   };
   const existing = await replay((await opRef.get()).val() as StoredOperation | null);
   if (existing) return existing;
-  const candidate = advanceRecords((await instance.ref('erp/adiantamentos/' + fornCod).get()).val()).find(
-    (row) => String(row.cod) === adtCod,
-  );
+  const candidates = advanceRecords((await instance.ref('erp/adiantamentos/' + fornCod).get()).val());
+  const candidate = candidates.find((row) => String(row.cod) === adtCod);
   if (
     action === 'delete' &&
     candidate &&
@@ -739,7 +739,7 @@ export async function changeAdvance(identity: Identity, input: Row, deps: Advanc
     }
   }
   if (candidate && expectedMatches(candidate, input.expected)) {
-    if (Number(candidate.valorDevolvido || 0) > 0 || candidate.origem === 'devolucao')
+    if (hasRefund(candidates, candidate))
       failure(
         409,
         'ADVANCE_REFUNDED',
@@ -756,6 +756,7 @@ export async function changeAdvance(identity: Identity, input: Row, deps: Advanc
       assertLinkedBankMovement(
         candidate,
         (await instance.ref('erp/lancBanco/' + pathKey(candidate.movBancoId)).get()).val(),
+        action,
       );
     }
   }
@@ -813,7 +814,7 @@ export async function changeAdvance(identity: Identity, input: Row, deps: Advanc
         'O adiantamento foi alterado por outra sessão. Atualize antes de salvar.',
       );
     }
-    if (Number(previous.valorDevolvido || 0) > 0 || previous.origem === 'devolucao')
+    if (hasRefund(source, previous))
       failure(
         409,
         'ADVANCE_REFUNDED',
@@ -834,7 +835,7 @@ export async function changeAdvance(identity: Identity, input: Row, deps: Advanc
     const originalMovement: unknown = oldMovementId
       ? (await instance.ref('erp/lancBanco/' + pathKey(oldMovementId)).get()).val()
       : null;
-    assertLinkedBankMovement(previous, originalMovement);
+    assertLinkedBankMovement(previous, originalMovement, action);
     let changed: AdvanceRecord | null = null;
     let movement: Row | null = null;
     let movementRemovedId = '';

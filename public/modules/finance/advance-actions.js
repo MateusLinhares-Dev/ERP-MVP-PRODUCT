@@ -180,7 +180,10 @@ const alertUser=(message,type='error')=>{if(typeof global.showToast==='function'
         alertUser('Você não tem permissão para excluir este adiantamento. Solicite autorização ao responsável financeiro.');
       }else{
         console.warn('advance.delete.rejected',{code,status:error?.status,reason:message});
-        alertUser('Não foi possível concluir a exclusão. Nenhuma alteração foi confirmada. Solicite suporte ao administrador.');
+        const status=Number(error?.status||0);
+        alertUser(status>=400&&status<500&&message&&/^[A-Z_]+$/.test(code)
+          ?'Não excluí: '+message
+          :'Não foi possível concluir a exclusão. Nenhuma alteração foi confirmada. Solicite suporte ao administrador.');
       }
       if(!detachUses&&!undoPayments)return false;
     } finally {

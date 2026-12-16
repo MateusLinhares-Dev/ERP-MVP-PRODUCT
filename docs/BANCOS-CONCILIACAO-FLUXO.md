@@ -223,6 +223,44 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Adiantamento que não pode ser excluído diz o motivo e o que fazer (16/12/2026, v339)
+
+**Defeito 1: devolução parcial.**
+- Na Ficha do fornecedor, "Registrar devolução" de parte do adiantamento cria uma parte separada ("Devolução parcial", `origem: 'devolucao'`, `adiantamentoOrigem` = original) e baixa o valor do original.
+- Depois disso, editar ou excluir o original era recusado com "O movimento bancário deste adiantamento está divergente (valor)", porque a saída do banco continua com o valor cheio.
+- A tela mostrava "precisa de conferência com o extrato bancário... Peça ao responsável pelo financeiro". Na edição, a mensagem ainda dizia "A exclusão foi impedida".
+- A recusa certa já existia para a devolução total: "Este adiantamento tem devolução registrada. Desfaça a devolução na Ficha do fornecedor antes de alterar ou excluir."
+- **Correção:**
+  - `hasRefund` (advance-rules) também considera devolvido o adiantamento que tem uma parte de devolução ligada a ele. Editar ou excluir recebe a recusa `ADVANCE_REFUNDED`, com a mensagem acima.
+  - A recusa por divergência do banco diz "alteração" na edição e "exclusão" na exclusão.
+  - Na Ficha do fornecedor, o adiantamento com devolução parcial fica sem os botões Editar e Excluir, como já acontecia na devolução total. O botão "Desfazer" continua na linha da devolução.
+- Na produção não há devolução parcial até hoje, então nenhum dado precisa de ajuste.
+
+**Defeito 2: a tela escondia a explicação.**
+- Ao excluir um adiantamento, toda recusa sem tratamento próprio aparecia como "Não foi possível concluir a exclusão... Solicite suporte ao administrador".
+- Exemplo comum: adiantamento em cheque com um cheque já compensado. O servidor responde "O cheque nº X deste adiantamento já foi compensado. Para alterar ou excluir o adiantamento, primeiro reabra o cheque em Cheques a compensar", mas a tela trocava pela mensagem genérica.
+- **Correção:** recusas de regra (erro 4xx com código) aparecem como "Não excluí: " seguido da explicação do servidor. Só falha inesperada (5xx) continua com a mensagem de suporte.
+
+**Conferência pela tela em 16/12, com a cópia da produção e o servidor de verdade:**
+- **Adiantamento de fornecedor:**
+  - PIX com saída no banco;
+  - editar valor e banco no mesmo lançamento;
+  - devolução parcial com entrada no banco;
+  - desfazer devolução;
+  - excluir;
+  - cheque da empresa com 2 cheques a compensar, sem saída na hora e com saída ao compensar;
+  - cheque de terceiro compensando sem tirar do banco.
+- **Compra de Sucata:**
+  - com adiantamento: pagar parte em Contas a Pagar, editar e excluir (desfazendo o pagamento antes);
+  - sem adiantamento: "Compensar adiantamento" em Contas a Pagar, excluir no 🕒 e excluir a compra.
+- **Venda com 2 parcelas:** receber uma com banco, editar (a parcela recebida fica travada) e excluir (desfaz o banco e devolve o estoque).
+- **Vale:** criar, assinar na tela, recibo com a assinatura e excluir.
+- Cliques em todas as abas sem erro.
+
+**Testes:**
+- `test/advance-refund.test.js`: devolução parcial; editar ou excluir dá `ADVANCE_REFUNDED`; depois de desfazer, exclui com o lançamento do banco;
+- `test/advance-friendly-review-flow.test.js`: cheque compensado e devolução mostram a explicação; erro 500 continua com a mensagem de suporte, sem detalhe técnico.
+
 ## Ficha da aba Clientes mostra todos os materiais da venda (16/12/2026, v338)
 
 **Defeito.**

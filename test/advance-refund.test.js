@@ -81,3 +81,21 @@ test('adiantamento com devolução registrada não pode ser excluído nem editad
   await assert.rejects(call({ action: 'edit', adtCod: 'ADTL', expected: adt, valor: 400, data: '2026-11-20', forma: 'PIX', bancoCod: 'B1' }), { code: 'ADVANCE_REFUNDED' });
   assert.ok(await read('erp/lancBanco/' + adt.movDevolucaoId));
 });
+
+test('devolução parcial: editar ou excluir o adiantamento pede para desfazer a devolução, não conferência do extrato', async () => {
+  srv.seed('erp/adiantamentos/F1', [{ cod: 'ADTP', data: '16/12/2026', valor: 1000, status: 'Pendente', forma: 'PIX', bancoCod: 'B1', bancoNome: 'Sicredi', ticket: '', movBancoId: 'LB-P' }]);
+  srv.seed('erp/lancBanco', { 'LB-P': { id: 'LB-P', bancoCod: 'B1', data: '16/12/2026', descricao: 'Adiantamento: JEFERSON SERAFIM BORBA', tipo: 'Saida', valor: 1000, advanceCode: 'ADTP' } });
+  await call({ action: 'refund', adtCod: 'ADTP', valor: 200, data: '2026-12-16', bancoCod: 'B1' });
+  const adt = await byCod('ADTP');
+  const part = (await list()).find((a) => a.origem === 'devolucao');
+  assert.deepEqual([adt.valor, adt.status, part.valor, part.adiantamentoOrigem], [800, 'Pendente', 200, 'ADTP']);
+  await assert.rejects(call({ action: 'delete', adtCod: 'ADTP', expected: adt }), { code: 'ADVANCE_REFUNDED', message: /Desfaça a devolução/ });
+  await assert.rejects(call({ action: 'edit', adtCod: 'ADTP', expected: adt, valor: 800, data: '2026-12-16', forma: 'PIX', bancoCod: 'B1', obs: 'x' }), { code: 'ADVANCE_REFUNDED' });
+  assert.ok(await read('erp/lancBanco/LB-P'));
+  await call({ action: 'refund-undo', adtCod: part.cod });
+  const back = await byCod('ADTP');
+  assert.equal(back.valor, 1000);
+  await call({ action: 'delete', adtCod: 'ADTP', expected: back });
+  assert.equal(await byCod('ADTP'), undefined);
+  assert.equal(await read('erp/lancBanco/LB-P'), null);
+});

@@ -66,3 +66,11 @@ test('ficha: linha de uso no fechamento não tem editar nem excluir e o total pa
   assert.match(core, /\}\)\.reduce\(function\(s,e\)\{return s\+_ffEntryAmount\(e\);\},0\);/);
   assert.match(core, /closingUses:_ffClosingAdvanceUses\(\)/);
 });
+
+test('ficha: adiantamento com devolução parcial não tem editar nem excluir (desfazer fica na linha da devolução)', () => {
+  assert.match(
+    core,
+    /if\(e\.tipo==='adiantamento'&&\(ADT_POR_FORN\[cod\]\|\|\[\]\)\.some\(function\(x\)\{ return x&&x\.origem==='devolucao'&&String\(x\.adiantamentoOrigem\|\|''\)===String\(e\.raw\.cod\|\|''\); \}\)\)\{ editBtn=''; delKey=''; \}/,
+  );
+  assert.match(core, /:e\.tipo==='devolucao_adt'\s*\?'<button onclick="ffDesfazerDevolucao\(this\)"/);
+});

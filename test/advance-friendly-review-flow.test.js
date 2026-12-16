@@ -7,7 +7,7 @@ const actions=readFileSync(new URL('../public/modules/finance/advance-actions.js
 const core=readFileSync(new URL('../public/legacy/app-core.js',import.meta.url),'utf8');
 const sample={cod:'ADT124',status:'Pendente',valor:124,bancoCod:'BC-005',movBancoId:'LB-ORPHAN'};
 
-function setup({canBanking=false,withButton=true,code='BANK_LEDGER_CHANGED'}={}){
+function setup({canBanking=false,withButton=true,code='BANK_LEDGER_CHANGED',message='O movimento bancário deste adiantamento está divergente (ausente).',status=409}={}){
   const children=[],alerts=[],requests=[];
   const parent={children,querySelector:()=>children[0]||null,appendChild:child=>children.push(child)};
   const button=withButton?{dataset:{cod:'ADT124',forn:'Teste'},parentElement:parent,textContent:'Excluir',isConnected:true}:null;
@@ -16,7 +16,7 @@ function setup({canBanking=false,withButton=true,code='BANK_LEDGER_CHANGED'}={})
     confirm:()=>true,showToast:(message)=>alerts.push(message),
     firebase:{auth:()=>({currentUser:{getIdTokenResult:async()=>({claims:{canAdvances:true,canBanking}}),getIdToken:async()=> 'token'}})},
     document:{createElement:()=>({dataset:{},style:{},addEventListener(name,cb){this.handler=cb;},remove(){this.removed=true;}})},
-    _adtCommitTransacional:async()=>{const error=new Error('O movimento bancário deste adiantamento está divergente (ausente).');error.code=code;error.status=409;throw error;},
+    _adtCommitTransacional:async()=>{const error=new Error(message);error.code=code;error.status=status;throw error;},
     fetch:async(url,options)=>{requests.push({url,payload:JSON.parse(options.body)});return {ok:true,json:async()=>({eligible:true,signature:'a'.repeat(64),amount:124,missingMovementId:'LB-ORPHAN'})};},
     alert:msg=>alerts.push(msg),
   };
@@ -61,4 +61,19 @@ test('código estruturado do backend é preservado no erro da API',async()=>{
   runInNewContext(core.slice(start,end),ctx);
   await assert.rejects(ctx.window._adtCommitTransacional({action:'delete',fornCod:'F675',adtCod:'ADT124'}),error=>
     error.code==='BANK_LEDGER_CHANGED'&&error.status===409);
+});
+
+test('exclusão recusada por regra mostra o que fazer em vez de pedir suporte',async()=>{
+  const cheque='O cheque nº 990001 deste adiantamento já foi compensado. Para alterar ou excluir o adiantamento, primeiro reabra o cheque em "Cheques a compensar".';
+  const a=setup({code:'CHEQUE_ALREADY_CLEARED',message:cheque});
+  assert.equal(await a.ctx.ERPAdvanceActions.deleteAdvance('F675','ADT124',a.button),false);
+  assert.ok(a.alerts.some(message=>message.includes('reabra o cheque em "Cheques a compensar"')));
+  assert.ok(a.alerts.every(message=>!/Solicite suporte/.test(message)));
+  const b=setup({code:'ADVANCE_REFUNDED',message:'Este adiantamento tem devolução registrada. Desfaça a devolução na Ficha do fornecedor antes de alterar ou excluir.'});
+  await b.ctx.ERPAdvanceActions.deleteAdvance('F675','ADT124',b.button);
+  assert.ok(b.alerts.some(message=>/Desfaça a devolução/.test(message)));
+  const c=setup({code:'INTERNAL',message:'boom',status:500});
+  await c.ctx.ERPAdvanceActions.deleteAdvance('F675','ADT124',c.button);
+  assert.ok(c.alerts.some(message=>/Solicite suporte/.test(message)));
+  assert.ok(c.alerts.every(message=>!message.includes('boom')));
 });
