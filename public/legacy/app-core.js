@@ -7785,7 +7785,7 @@ function _fcR2(v){ return Math.round((Number(v)||0)*100)/100; }
 function _fcValorBR(v){ return _fcR2(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function _fcPagamentosCliente(cli){
   const mapa={}, ordem=[];
-  const pegar=function(id,data){ if(!mapa[id]){ mapa[id]={id:id,data:data||'',forma:'',banco:'',valor:0,vendas:[],sobra:0}; ordem.push(id); } return mapa[id]; };
+  const pegar=function(id,data){ if(!mapa[id]){ mapa[id]={id:id,data:data||'',forma:'',banco:'',valor:0,vendas:[],sobra:0,cheques:[]}; ordem.push(id); } return mapa[id]; };
   (typeof CONTAS_RECEBER!=='undefined'?CONTAS_RECEBER:[]).forEach(function(cr){
     const id=String(cr&&cr.clientPaymentId||'');
     if(!id||cr.status!=='Recebido'||!_fcMesmoNome(cr.cli,cli)) return;
@@ -7806,10 +7806,16 @@ function _fcPagamentosCliente(cli){
     p.forma=p.forma||String(a.forma||'');
     p.banco=p.banco||String(a.bancoNome||'');
   }); });
+  const chq=typeof CHEQUES_CLI!=='undefined'&&CHEQUES_CLI?CHEQUES_CLI:{};
+  Object.keys(chq).filter(function(k){ return _fcMesmoNome(k,cli); }).forEach(function(k){ (Array.isArray(chq[k])?chq[k]:[]).forEach(function(c){
+    const id=String(c&&c.clientPaymentId||'');
+    if(id&&mapa[id]&&c.num) mapa[id].cheques.push(String(c.num));
+  }); });
   return ordem.map(function(id){ return mapa[id]; });
 }
 function _fcPagamentoTexto(p){
   return 'Pagamento R$ '+_fcValorBR(p.valor)+([p.forma,p.banco].filter(Boolean).length?' ('+[p.forma,p.banco].filter(Boolean).join(' · ')+')':'')
+    +((p.cheques||[]).length?' — cheque'+(p.cheques.length>1?'s':'')+' nº '+p.cheques.join(', '):'')
     +(p.vendas.length?' — vendas '+p.vendas.join(', '):'')
     +(p.sobra>0?' — sobra R$ '+_fcValorBR(p.sobra)+' ficou de crédito':'');
 }
@@ -7866,6 +7872,10 @@ function _fcMovimentos(cli){
     mov.push({ord:_fcData2Ord(a.data), data:a.data||'—', tipo:'adt', desc:'Adiantamento'+(a.forma?' ('+esc(a.forma)+')':'')+(a.vinculo?' — '+esc(a.vinculo):''), kg:0, deb:0, cred:_fcAdtValor(a)});
   }); });
   Object.keys(CHEQUES_CLI||{}).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){ (CHEQUES_CLI[k]||[]).forEach(function(c){
+    if(c&&c.clientPaymentId){
+      if(c.status==='Devolvido') mov.push({ord:_fcData2Ord(c.bomPara||c.data), data:(c.bomPara||c.data||'—'), tipo:'cheq', desc:'Cheque nº '+esc(c.num||'—')+(c.banco?' — '+esc(c.banco):'')+' devolvido (era do pagamento de '+esc(c.data||'—')+')', kg:0, deb:Number(c.valor||0), cred:0});
+      return;
+    }
     mov.push({ord:_fcData2Ord(c.bomPara||c.data), data:(c.bomPara||c.data||'—'), tipo:'cheq', desc:'Cheque nº '+esc(c.num||'—')+(c.banco?' — '+esc(c.banco):'')+(c.status==='Devolvido'?' (devolvido, não conta)':''), kg:0, deb:0, cred:(c.status==='Devolvido'?0:Number(c.valor||0))});
   }); });
   try{
@@ -18537,6 +18547,10 @@ function initDespesas(){
           if(!ch) return;
           var st = ch.status||'Pendente';
           var dt = ch.data||ch.bomPara||'';
+          if(ch.clientPaymentId){
+            if(st==='Devolvido') entries.push({ data: ch.bomPara||dt, ord:2, kind:'cheque_devol_fp', raw:ch, chave:k, idx:i });
+            return;
+          }
           if(st==='Devolvido'){
             entries.push({ data: dt, ord:2, kind:'cheque_devol', raw:ch, chave:k, idx:i });
           } else {
@@ -18588,7 +18602,7 @@ function initDespesas(){
         var statusBadge = function(e, ehEnt, credStruck){
           var s=function(bg,fg,t){ return '<span style="background:'+bg+';color:'+fg+';padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">'+t+'</span>'; };
           if(e.kind==='entrega') return s('#fdecea','#c0392b','Entrega');
-          if(e.kind==='cheque_devol') return s('#fff8e1','#856404','⚠️ Devolvido');
+          if(e.kind==='cheque_devol'||e.kind==='cheque_devol_fp') return s('#fff8e1','#856404','⚠️ Devolvido');
           if(e.kind==='cheque_dep') return s('#e8f5e9','#1a5e2a', e.pago?'Reembolso':'Cheque');
           if(e.kind==='deposito_adt'&&e.raw&&e.raw.forma==='Permuta') return s('#ede7f6','#4527a0','Permuta');
           if(e.kind==='pagamento') return s('#e3f0fb','#1565c0','Pagamento');
@@ -18648,6 +18662,11 @@ function initDespesas(){
             rowBg='background:#fff8e1;'; barra='border-left:3px solid #f1c40f;';
             acoes=' <span style="cursor:pointer;font-size:.9rem" title="Editar cheque" data-cli="'+esc(e.chave)+'" data-num="'+esc(chv.num||'')+'" data-banco="'+esc(chv.banco||'')+'" data-idx="'+e.idx+'" onclick="_fcEditarChequeFicha(this)">✏️</span>'
                  + ' <span style="cursor:pointer;font-size:.9rem" title="Excluir cheque" data-cli="'+esc(e.chave)+'" data-num="'+esc(chv.num||'')+'" data-banco="'+esc(chv.banco||'')+'" data-idx="'+e.idx+'" onclick="_fcExcluirChequeFicha(this)">🗑️</span>';
+          } else if(e.kind==='cheque_devol_fp'){
+            var chf=e.raw; debito=Number(chf.valor||0);
+            hist='CH DEVOL.'+esc(chf.num||'')+(chf.banco?' - '+esc(chf.banco):'')+' (era do pagamento de '+esc(chf.data||'—')+')'+(chf.motivoDevolucao?' (motivo: '+esc(chf.motivoDevolucao)+')':'')+' ⚠️ não pago';
+            rowBg='background:#fff8e1;'; barra='border-left:3px solid #f1c40f;';
+            acoes=' <span style="cursor:pointer;font-size:.9rem" title="Editar cheque" data-cli="'+esc(e.chave)+'" data-num="'+esc(chf.num||'')+'" data-banco="'+esc(chf.banco||'')+'" data-idx="'+e.idx+'" onclick="_fcEditarChequeFicha(this)">✏️</span>';
           } else if(e.kind==='manual'){
             var l=e.raw;
             if(l.tipo==='pendente'){

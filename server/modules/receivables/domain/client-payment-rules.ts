@@ -3,8 +3,9 @@ import { toCents } from '../../../shared/domain/money.js';
 import { nameKey } from '../../../shared/domain/person.js';
 import { RECEIVED, type Row } from './receivable-rules.js';
 
-export const PAYMENT_METHODS = ['PIX', 'TED', 'Depósito', 'Dinheiro', 'Boleto', 'Cartão'] as const;
+export const PAYMENT_METHODS = ['PIX', 'TED', 'Depósito', 'Dinheiro', 'Cheque', 'Boleto', 'Cartão'] as const;
 export const CASH_METHOD = 'Dinheiro';
+export const CHEQUE_METHOD = 'Cheque';
 export const PAYMENT_ACTIVE = 'Ativo';
 export const PAYMENT_REVERSED = 'Estornado';
 const BARTER = 'Permuta';
