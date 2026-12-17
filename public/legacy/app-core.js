@@ -7889,14 +7889,17 @@ function _permutaSaldo(nome,extra){
 }
 function _permutaAvisoFicha(alvo,nome){
   if(!alvo) return;
-  alvo.dataset.nome=nome; alvo.innerHTML=''; alvo.hidden=true;
+  const limpar=function(){ alvo.innerHTML=''; alvo.hidden=true; };
+  if(alvo.dataset.nome!==nome||!nome) limpar();
+  alvo.dataset.nome=nome;
   if(!nome) return;
   _permutaSaldo(nome).then(function(saldo){
-    if(alvo.dataset.nome!==nome||!saldo) return;
+    if(alvo.dataset.nome!==nome) return;
+    if(!saldo){ limpar(); return; }
     const partes=[];
     if(saldo.forPurchaseCents>0) partes.push('<b>Permuta pendente:</b> '+esc(nome)+' deve '+_fcMoneyFmt(saldo.forPurchaseCents/100)+' em material'+(saldo.sales&&saldo.sales.length?' (venda '+esc(saldo.sales.join(', '))+')':'')+'. Na próxima compra dele, use o botão de permuta para abater.');
     if(saldo.forSaleCents>0) partes.push('<b>Permuta a favor do cliente:</b> '+esc(nome)+' tem '+_fcMoneyFmt(saldo.forSaleCents/100)+' de permuta'+(saldo.purchases&&saldo.purchases.length?' da compra '+esc(saldo.purchases.join(', ')):'')+' para abater na próxima venda.');
-    if(!partes.length) return;
+    if(!partes.length){ limpar(); return; }
     alvo.innerHTML=partes.map(function(t){ return '<div style="margin:2px 0">'+t+'</div>'; }).join('');
     alvo.hidden=false;
   }).catch(function(){});

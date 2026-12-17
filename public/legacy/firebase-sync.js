@@ -1940,6 +1940,12 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     precos_clientes:'renderPrecosCliTab',
     contratos:'renderContratos',
     despesas_grupo:'despAtualizar',
+    fin_clientes:function(){
+      const sub=typeof _fcAba!=='undefined'&&_fcAba?_fcAba:'extrato';
+      _fbChamarDesenho('renderFichaCliente');
+      if(sub==='resumo') _fbChamarDesenho('fcRenderResumo');
+      if(sub==='antigo'){ _fbChamarDesenho('renderAdtCli'); _fbChamarDesenho('renderChequesCli'); }
+    },
     almoxarifado:function(){
       const sub=typeof _alxSubTabAtiva!=='undefined'&&_alxSubTabAtiva?_alxSubTabAtiva:'itens';
       _fbChamarDesenho('alxRenderItens');
