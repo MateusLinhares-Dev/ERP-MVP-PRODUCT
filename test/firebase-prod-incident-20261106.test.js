@@ -34,24 +34,18 @@ test('Firebase: carregar snapshot confirma base sem ReferenceError de _fbConfiav
   assert.equal(remoteErrors,0);
 });
 
-test('Compra: saldo legado incerto não esconde outros adiantamentos pendentes',()=>{
-  const start=purchase.indexOf('function historicalAppliedAdvances(');
-  const end=purchase.indexOf('function currentState(',start);
-  assert.ok(start>=0&&end>start);
-  const clicks={'cssdv':{checked:false},'csadt-0':{checked:true},'csadt-1':{checked:false}};
-  const ctx={
-    ADT_POR_FORN:{F1:[{cod:'ADT12',valor:12,status:'Pendente',forma:'PIX'},{cod:'ADT124',valor:124,status:'Pendente',forma:'PIX'}]},
-    CHEQUES_POR_FORN:{},SALDO_DEVEDOR_FORN:{F1:{valor:200,ticket:'T284'}},
-    tickets:()=>({T284:{ticket:'T284',fornecedorCod:'F1',status:'Pago',totalGeral:300,adiantamento:500}}),
-    jsonDataset:()=>[],document:{getElementById:key=>clicks[key]||null},console
-  };
-  runInNewContext(purchase.slice(start,end)+';this.financialData=financialData;this.validatePurchaseCredits=validatePurchaseCredits;',ctx);
-  const fin=ctx.financialData(null,'F1');
+test('Compra: saldo legado incerto não esconde outros adiantamentos pendentes',async()=>{
+  const {emptyOrder,financialData,validatePurchaseCredits}=await import('../web/modules/purchase-order/domain/order-form.ts');
+  const data={tickets:{T284:{ticket:'T284',fornecedorCod:'F1',status:'Pago',totalGeral:300,adiantamento:500}},payables:[],
+    advances:{F1:[{cod:'ADT12',valor:12,status:'Pendente',forma:'PIX'},{cod:'ADT124',valor:124,status:'Pendente',forma:'PIX'}]},
+    cheques:{},supplierBalances:{F1:{valor:200,ticket:'T284'}},suppliers:[],materials:[],prices:{}};
+  const fin=financialData(data,'F1',[],'');
   assert.equal(fin.balance,0,'saldo antigo sem comprovante não é liberado');
   assert.deepEqual(Array.from(fin.adts,a=>a.cod),['ADT12','ADT124']);
   assert.ok(fin.issues.length,'aviso de conciliação permanece visível');
-  assert.doesNotThrow(()=>ctx.validatePurchaseCredits({supplierCode:'F1',sourceTicketKeys:[],adts:fin.adts,cheques:fin.cheques,previousCredit:0}));
+  assert.doesNotThrow(()=>validatePurchaseCredits(data,{...emptyOrder(),supplierCode:'F1',adts:fin.adts,selectedAdts:[true,false],cheques:fin.cheques,previousCredit:0},''));
 });
+
 
 function dbFixture(){
   const state={erp:{bancos:{b:{cod:'B1',banco:'Conta Teste'}},fornecedores:{f:{cod:'F1',nome:'Fornecedor de teste'}},adiantamentos:{F1:[]}}};

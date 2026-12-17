@@ -289,8 +289,13 @@ function renderDetail(){
   const visibleTargets=state.showAllTargets?candidates.slice(0,60):[...candidates.slice(0,5),...candidates.slice(5).filter(t=>state.allocation[targetKey(t)])].filter((t,i,arr)=>arr.findIndex(x=>targetKey(x)===targetKey(t))===i);
   const typeLabel={bankEntry:'Movimento no ERP',payable:'Conta a pagar',receivable:'Conta a receber'};
   const outgoing=cents(entry.amountCents)<0n;
+  const away=ofx.elsewhere({...entry,bankCode:workspace.code},state.targets||[],q);
+  const awayList=list=>list.map(t=>'<b>'+esc(t.description||t.id)+'</b> ('+esc(bankName(t.account))+', '+esc(dateBR(t.date))+')').join('; ');
+  const awayNote=(!state.expenseOpen&&away.sameValue.length?'<p class="erp-rec-expense-warning" data-other-account>Este valor está no ERP em outra conta: '+awayList(away.sameValue)+'. Lançamento de outra conta não aparece aqui para conciliar. Se este extrato for daquela conta, clique em "Importações", exclua a importação e importe o arquivo na conta certa. Não lance de novo.</p>':'')+
+    (q&&!candidates.length&&away.byName.length?'<p class="erp-rec-expense-warning" data-other-account-search>Nesta conta não há lançamento com "'+esc(state.targetQuery.trim())+'" para conciliar. Em outra conta: '+awayList(away.byName)+'. Lançamento de outra conta não aparece aqui; confira em "Importações" se o extrato é mesmo desta conta.</p>':'');
   const expenseBlock=outgoing?'<div class="erp-rec-expense-bar"><span>Pagamento que ainda não está no ERP?</span><button type="button" class="erp-reconcile-secondary" data-expense-open>'+(state.expenseOpen?'Fechar':'Lançar despesa')+'</button></div>'+(state.expenseOpen?expenseForm(entry):''):'';
   pane.innerHTML=head+expenseBlock+
+    awayNote+
     (d?.status==='reversed'?'<p class="erp-rec-reopened">Conciliação anterior já desfeita. Selecione um ou mais lançamentos abaixo e confirme a nova conciliação.</p>':'')+
     '<div class="erp-rec-form-header"><h4>Correspondências sugeridas</h4><span>'+candidates.length+' lançamentos disponíveis</span></div>'+ 
     '<label class="erp-rec-search-label">Pesquisar títulos<input type="search" data-target-search placeholder="Fornecedor, cliente, documento ou ID" value="'+esc(state.targetQuery)+'"></label>'+ 

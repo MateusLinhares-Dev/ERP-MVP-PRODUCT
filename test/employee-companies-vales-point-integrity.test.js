@@ -8,7 +8,7 @@ import {normalizeEmployeeCompanies} from '../server/modules/company/index.ts';
 const core=readFileSync(new URL('../public/legacy/app-core.js',import.meta.url),'utf8');
 const master=readFileSync(new URL('../public/modules/master-data/master-data-forms.js',import.meta.url),'utf8');
 const template=readFileSync(new URL('../public/index.template.html',import.meta.url),'utf8');
-const print=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
+const print=readFileSync(new URL('../web/modules/purchase-order/domain/order-print.ts',import.meta.url),'utf8');
 
 function pointContext(batidas,manual=[]){
   const start=core.indexOf('function _pontoMinutosRHiD(');

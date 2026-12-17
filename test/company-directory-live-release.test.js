@@ -10,7 +10,7 @@ const sync=read('public/legacy/firebase-sync.js');
 const api=read('api/admin/employee-companies.ts')+'\n'+read('server/modules/company/application/company-directory-service.ts');
 const bootstrap=read('public/app/bootstrap.js');
 const template=read('public/index.template.html');
-const print=read('public/modules/purchase-order/purchase-order.js');
+const print=read('web/modules/purchase-order/domain/order-print.ts');
 
 function backend(){
   return {changeCompanyConfig,normalizeEmployeeCompanies};

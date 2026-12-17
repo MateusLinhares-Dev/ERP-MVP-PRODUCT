@@ -813,6 +813,7 @@
           <div class="kpi o"><div class="kpi-lbl">Pendentes</div><div class="kpi-val" id="adt-kpi-pend">0</div><div class="kpi-sub">A descontar</div></div>
           <div class="kpi g"><div class="kpi-lbl">Quitados</div><div class="kpi-val" id="adt-kpi-quit">0</div><div class="kpi-sub">Descontados na carga</div></div>
         </div>
+        <div id="phase2-adt-intro" class="phase2-adt-intro"><b>Adiantamentos</b><span>Valor pago antes da compra. <strong>Compra relacionada</strong> é opcional: use somente quando o valor já pertence a um ticket específico.</span><span>Quando for abatido de uma compra, ele passa para <strong>Histórico / quitados</strong>.</span></div>
         <div style="display:flex;gap:0;border-bottom:2px solid #e0e0e0;margin-bottom:16px">
           <button id="adt-btn-controle" onclick="adtSubTab('controle')"
             style="background:none;border:none;padding:9px 22px;font-size:.92rem;font-weight:700;color:#1a3a2a;border-bottom:3px solid #1a3a2a;cursor:pointer;margin-bottom:-2px">
@@ -835,16 +836,7 @@
                 <button class="btn-add" onclick="om('adiantamento')">+ Novo Adiantamento</button>
               </div>
             </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px;align-items:center">
-              <input type="text" id="adt-busca-forn" placeholder="🔍 Buscar por fornecedor..." oninput="renderAdiantamentos()"
-                style="flex:1;min-width:160px;max-width:280px;padding:7px 12px;border:1.5px solid #1a3a2a;border-radius:8px;font-size:.88rem">
-              <button onclick="document.getElementById('adt-busca-forn').value='';renderAdiantamentos()"
-                style="background:#eee;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:.82rem;color:#555">✖ Limpar</button>
-            </div>
-            <table>
-              <thead><tr><th>Cód.</th><th>Data</th><th>Fornecedor</th><th>Valor R$</th><th>Forma Pgto</th><th>Banco Saída</th><th>Empresa</th><th>Vinculado Ticket</th><th>Status</th><th>Obs.</th></tr></thead>
-              <tbody id="tb-adiantamentos-list"></tbody>
-            </table>
+            <div id="adiantamentos-lista-app"></div>
           </div>
         </div>
         <div id="adt-cheques-report" class="adt-report" hidden></div>

@@ -43,7 +43,9 @@ test('Contas pessoais da dona ficam separadas do Contas a Pagar empresarial',()=
 });
 
 test('Adiantamentos explicam compra relacionada e destacam histórico',()=>{
-  has('Compra relacionada (opcional)','Histórico / quitados','phase2-adt-intro');
+  has('Compra relacionada (opcional)');
+  const html=fs.readFileSync(path.join(root,'public/index.template.html'),'utf8');
+  assert.match(html,/<div id="phase2-adt-intro" class="phase2-adt-intro"><b>Adiantamentos<\/b>.*<strong>Compra relacionada<\/strong> é opcional.*<strong>Histórico \/ quitados<\/strong>/);
 });
 
 test('Almoxarifado e EPI usam fluxo único com estoque real e quantidade inteira',()=>{

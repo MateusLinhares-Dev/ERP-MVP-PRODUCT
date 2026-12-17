@@ -73,8 +73,12 @@ test('compra antiga gravada com fração de centavo no item (como a T1954) volta
   assert.equal(edited.totalGeral, 499375.48);
 });
 
-test('tela soma os itens já arredondados, como o servidor', () => {
-  const source = readFileSync(new URL('../public/modules/purchase-order/purchase-order.js', import.meta.url), 'utf8');
-  assert.match(source, /return sum\+Math\.round\(Number\(item\.quantidade\|\|0\)\*Number\(item\.preco\|\|0\)\*100\);\n  \},0\)\/100;/);
-  assert.equal((source.match(/(sub)?total:Math\.round\((amount|quantity)\*price\*100\)\/100/g) || []).length, 4);
+test('tela soma os itens já arredondados, como o servidor', async () => {
+  const { emptyOrder, newItem, orderTotals } = await import('../web/modules/purchase-order/domain/order-form.ts');
+  const source = readFileSync(new URL('../web/modules/purchase-order/domain/order-form.ts', import.meta.url), 'utf8');
+  assert.match(source, /state\.items\.reduce\(\(sum, item\) => sum \+ Math\.round\(num\(item\.quantidade\) \* num\(item\.preco\) \* 100\), 0\) \/\s*100;/);
+  assert.equal((source.match(/(sub)?total: Math\.round\((amount|quantity) \* price \* 100\) \/ 100/g) || []).length, 4);
+  const items = [{ ...newItem(), mat: 'A', quantidade: 3.333, preco: 1.005 }, { ...newItem(), mat: 'B', quantidade: 1.555, preco: 2.005 }];
+  assert.equal(orderTotals({ ...emptyOrder(), items }).productTotal, 6.47);
 });
+

@@ -83,7 +83,9 @@ test('compras por fornecedor usam índice e mantêm a ordem e as regras antigas'
 });
 
 test('lista de adiantamentos é paginada (antes desenhava todas as linhas)', () => {
-  assert.match(read('public/legacy/app-core.js'), /_erpPaginarDados\('adiantamentos-lista',allFiltrado,'tb-adiantamentos-list',renderAdiantamentos\)/);
+  const list = read('web/modules/advance-list/ui/AdvanceList.tsx');
+  assert.match(list, /const current = pageOf\(filtered, page, size\);/);
+  assert.match(list, /current\.rows\.map\(/);
 });
 
 test('cache longo só para endereços com ?v= e a revisão leva o hash do conteúdo no build', () => {

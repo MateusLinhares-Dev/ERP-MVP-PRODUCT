@@ -195,6 +195,24 @@ O ERP antigo continua sendo a "casca" (menu, abas, login, sincronização). Cada
     - `renderTickets` passou a redesenhar a versão React; saíram do `app-core.js` a lista, a ordenação e o limpar filtros antigos, e do `phase1-purchase.js` o remendo do histórico;
     - o paginador fica sempre visível (`Pager alwaysShow`), como já era no histórico antigo;
     - a aba "Lançamento" e a fila de pesagens continuam na tela antiga.
+  - Pedido de compra: impressão e "Pesagens a fechar" (`web/modules/purchase-order/`, ligado em `web/erp/purchase-order.tsx`), 17/12/2026, v342:
+    - a impressão do pedido (notinha) é montada por `web/modules/purchase-order/domain/order-print.ts`: situação financeira, adiantamentos no fechamento e depois, saldo devedor anterior, permuta, pagamentos posteriores, parcelas e o CSS A4;
+    - `phase4PurchasePrint` e `phase1PurchasePrint` (Histórico, detalhe da compra e canhoto) abrem essa impressão;
+    - a fila "Pesagens a fechar" (`#cs-pesagens-list`) é React (`ui/PendingWeighings.tsx`); `csRenderPesagens` redesenha a fila; os botões chamam `csAbrirImpureza` e `phase4OpenTicketForPurchase`;
+    - os dados vêm de `window.erpPurchaseOrderBridge.snapshot()` (tickets, contas a pagar, adiantamentos, cheques, fornecedores, dados da empresa e endereço da logo), definido em `purchase-order.js`;
+    - saíram do `purchase-order.js` a impressão antiga (cerca de 540 linhas) e a fila antiga;
+    - o formulário do pedido (aba "Lançamento") passou para React na v343: regras em `domain/order-form.ts`, sequência em `application/order-controller.ts`, API em `application/purchase-api.ts`, tela em `ui/PurchaseOrderForm.tsx` montada em `#cs-lanc-body`; `purchase-order.js` ficou como adaptador (`erpPurchaseOrderBridge`) que grava nas listas da tela depois da confirmação do servidor; testes do controlador usam `test/support/purchase-order-harness.mjs`.
+  - Ficha do fornecedor (`web/modules/supplier-ledger/`, ligada em `web/erp/supplier-ledger.tsx`), 17/12/2026, v344:
+    - o cálculo das linhas (compras, saldo anterior, saldo devedor ou crédito, contas antigas, adiantamentos e suas partes, uso no fechamento, devoluções, pagamentos e cheques), do saldo acumulado, dos botões de cada linha e dos quatro totais está em `domain/ledger.ts`;
+    - `ui/SupplierLedger.tsx` desenha as linhas em `#ff-tbody` e os totais em `#ff-kpis`, com estilo na própria marcação porque a impressão e a imagem do WhatsApp copiam esse HTML; a célula dos botões tem `data-ff-actions` (a impressão tira) e os totais têm `data-kpi-label`/`data-kpi-value` (a imagem do WhatsApp lê);
+    - `ffRenderFicha` (app-core.js) continua cuidando do cabeçalho, do botão "Compensar adiantamentos" e da carga pelo servidor para quem não tem permissão de compras; monta os dados em `_ffLedgerInput` e chama `window.erpSupplierLedgerView.render`; avisos e limpeza passam por `notice` e `clear`, nunca por `innerHTML` (o React é dono do `tbody`);
+    - os botões chamam as mesmas funções antigas (`ffAbrirEdicao`, `ffExcluirEntry`, `ffRegistrarDevolucao`, `ffDesfazerDevolucao`, `ffSaldoParaContas`, `_ffTentarDeNovo`) com o botão e os mesmos `data-*`;
+    - cada desenho troca todas as linhas (chave com contador), para o filtro de status de `operations-polish.js` reaplicar pelo `MutationObserver`.
+  - Lista de Adiantamentos (`web/modules/advance-list/`, ligada em `web/erp/advance-list.tsx`), 17/12/2026, v345:
+    - lista com busca e paginação em `#adiantamentos-lista-app`, totais do topo (`adt-kpi-*`) e Histórico em `#adt-historico-cards` (só desenhado com a subaba aberta, como antes);
+    - a ilha assume `window.renderAdiantamentos`; o `app-core.js` entrega os dados por `erpAdvanceListBridge.snapshot()` (lista por fornecedor, nomes, cores das empresas e `bankDisplayTokens`);
+    - `_adtListaExtrato`, `_adtTotaisExtrato`, `_bancoKey` e `_bancoDisplay` continuam no `app-core.js`, porque outras telas antigas usam; a cópia em TypeScript está em `domain/advance-list.ts`;
+    - a busca filtra a lista inteira antes de paginar (antes, remendos do phase1/phase2 escondiam linhas só da página aberta).
   - **CSS das telas React:** o Vite gera `dist/web/erp-islands-<hash>.css` e o `build.mjs` grava a lista em `webIslandsStyles` no `bootstrap.js`, que carrega o CSS antes das ilhas. O `verify-deployment-artifacts.mjs` reprova o deploy sem esse arquivo.
   - As telas React usam os mesmos ids e classes, então o CSS e os testes de tela continuaram valendo.
   - **Menus e redesenho:** quando outro computador grava, a sincronização redesenha a aba ativa. Menu suspenso que morre no redesenho fecha sozinho (foi o defeito do "Mais" em Contas bancárias, 13/11/2026). Menus soltos na página devem se prender de novo ao botão após o redesenho, e a recarga é adiada enquanto um menu listado em `_FB_MENUS_ABERTOS` (`firebase-sync.js`) estiver aberto.

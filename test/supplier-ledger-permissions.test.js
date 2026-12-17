@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { supplierLedgerPurchases } from '../server/modules/purchases/domain/supplier-ledger.ts';
+import { supplierLedger } from '../web/modules/supplier-ledger/domain/ledger.ts';
 
 const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
 const forms = readFileSync(new URL('../public/modules/master-data/master-data-forms.js', import.meta.url), 'utf8');
@@ -36,12 +37,28 @@ test('ficha pelo servidor exige alguma permissão de fornecedor, compra ou finan
 
 test('ficha na tela: sem permissão de compras usa o servidor e esconde editar compra, estorno e compensar', () => {
   assert.match(core, /fetch\('\/api\/finance\/supplier-ledger\?cod='\+encodeURIComponent\(cod\)/);
-  assert.match(core, /_ffComprasDoForn\(cod,forn\)\.forEach\(function\(tk\)\{/);
+  assert.match(core, /purchases:_ffComprasDoForn\(cod,forn\),/);
   assert.match(core, /var tkPg=_ffCompraPorTicket\(cod,c\.ticket\);/);
-  assert.match(core, /if\(_ffSaldoDevedorDe\(cod\)\)\{/);
-  assert.match(core, /if\(\(e\.tipo==='compra'&&_ffPrecisaServidor\(\)\)\|\|\(e\.tipo==='pagamento_cp'&&!_ffPodePagar\(\)\)\)\{ editBtn=''; delKey=''; \}/);
+  assert.match(core, /debt:_ffSaldoDevedorDe\(cod\),/);
+  assert.match(core, /canPay:_ffPodePagar\(\),\s*serverPurchases:_ffPrecisaServidor\(\)/);
   assert.match(core, /ffPlano&&ffPlano\.used>0\.005&&_ffPodePagar\(\)\?'':'none'/);
   assert.match(core, /Carregando as compras deste fornecedor…/);
+  const input = {
+    supplier: { cod: 'F619', nome: 'CICLO' },
+    debt: null,
+    purchases: [{ ticket: 'T1', data: '2026-11-20', status: 'Pendente', totalGeral: 100, saldoPagar: 100 }],
+    advances: [],
+    cheques: [],
+    chequeRefs: [],
+    payables: [{ id: 'CPPO_T1', ticket: 'T1', status: 'Parcial', valor: 60, pagamentos: [{ valor: 40, data: '21/11/2026', banco: 'sicredi' }] }],
+    closingPurchases: [],
+    canPay: true,
+    serverPurchases: false,
+  };
+  const full = supplierLedger(input).rows;
+  assert.deepEqual(full.map((row) => Object.keys(row.actions).sort()), [['edit', 'remove'], ['remove']]);
+  const limited = supplierLedger({ ...input, canPay: false, serverPurchases: true }).rows;
+  assert.deepEqual(limited.map((row) => row.actions), [{}, {}]);
 });
 
 test('cadastros: o botão de ir para Clientes ou Fornecedores some para quem não tem acesso', () => {

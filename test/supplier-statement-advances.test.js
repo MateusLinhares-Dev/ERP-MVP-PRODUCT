@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import * as ReactModule from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { advanceHistory } from '../web/modules/advance-list/domain/advance-list.ts';
+import { AdvanceHistory } from '../web/modules/advance-list/ui/AdvanceHistory.tsx';
+
+globalThis.React ??= ReactModule;
 
 const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
 
@@ -138,19 +144,6 @@ test('adiantamentos de cliente: "Total Recebido" soma o valor original, e a linh
 });
 
 test('aba Adiantamentos, Histórico: total por fornecedor e cards por banco somam o valor original, sem somar de novo a parte compensada', () => {
-  const els = {};
-  const el = (id) => (els[id] = els[id] || { id, innerHTML: '', textContent: '', value: '', style: { display: '' } });
-  const ctx = {
-    document: { getElementById: el },
-    fmtDate: (d) => d,
-    esc: (v) => String(v),
-    _cfgFinanceCompanies: () => [],
-    _cfgFinanceCompanyColor: () => '#000',
-    _erpPaginarDados: () => [],
-    renderAdiantamentos: () => {},
-    _bancoKey: (b) => String(b || 'SEM'),
-    _bancoDisplay: (k) => k,
-  };
   const all = [
     { cod: 'ADTMWM3XD6170F55C97', data: '18/11/2026', valor: 63664.05, valorOriginal: 117900.8, status: 'Quitado', forma: 'Cheque', bancoNome: 'SICOOB', fornNome: 'SERJAO', fornCod: 'F243' },
     { cod: 'ADTmwxkkl6rec1757fb', data: '26/11/2026', valor: 54236.75, status: 'Quitado', forma: 'Cheque', origem: 'compensacao_cp', adiantamentoOrigem: 'ADTMWM3XD6170F55C97', bancoNome: 'SICOOB', fornNome: 'SERJAO', fornCod: 'F243' },
@@ -159,27 +152,26 @@ test('aba Adiantamentos, Histórico: total por fornecedor e cards por banco soma
     { cod: 'ADTmwnx8qzfdd7a2c6b', data: '19/11/2026', valor: 9044.7, status: 'Quitado', forma: 'PIX', origem: 'compensacao_cp', adiantamentoOrigem: 'ADTMWNX8GSRAD91F750', bancoNome: 'BRADESCO', fornNome: 'JEFERSON', fornCod: 'F679' },
     { cod: 'ADTP1', data: '10/12/2026', valor: 400, valorOriginal: 1000, status: 'Pendente', forma: 'PIX', bancoNome: 'BRADESCO', fornNome: 'CICLO', fornCod: 'F619' },
   ];
-  runInNewContext(
-    slice('function _numFinito(', '\n') +
-      '\n' +
-      slice('function _r2(', '\n') +
-      '\n' +
-      slice('function _adtOrigemCod(', 'function onCanhotFornChange(') +
-      '\n' +
-      slice('function _renderAdiantamentosLista(', '\nfunction _adtSincronizaEmpresa('),
-    ctx,
-  );
-  ctx._renderAdiantamentosLista(all, 0);
-  const html = els['adt-historico-cards'].innerHTML.replace(/\s+/g, ' ');
-  const linha = (nome) => (html.match(new RegExp('<tr> <td[^>]*>' + nome + '</td>.*?</tr>')) || [''])[0];
-  assert.match(linha('SERJAO'), /R\$ 228\.416,12<\/td> <\/tr>/);
-  assert.match(linha('JEFERSON'), /R\$ 9\.044,70<\/td> <\/tr>/);
-  assert.match(linha('CICLO'), />R\$ 400,00<\/td>.*>R\$ 600,00<\/td>.*>R\$ 1\.000,00<\/td>/);
-  assert.match(html, /<td style="padding:7px 12px">TOTAL<\/td> <td[^>]*>R\$ 400,00<\/td> <td[^>]*>R\$ 238\.060,82<\/td> <td[^>]*>R\$ 238\.460,82<\/td>/);
+  const history = advanceHistory(all, {});
+  const line = (name) => history.suppliers.find((row) => row.name === name);
+  assert.deepEqual(line('SERJAO'), { name: 'SERJAO', pending: 0, settled: 228416.12, total: 228416.12 });
+  assert.deepEqual(line('JEFERSON'), { name: 'JEFERSON', pending: 0, settled: 9044.7, total: 9044.7 });
+  assert.deepEqual(line('CICLO'), { name: 'CICLO', pending: 400, settled: 600, total: 1000 });
+  assert.equal(history.pending, 400);
+  assert.equal(history.settled, 238060.82);
+  const html = renderToStaticMarkup(ReactModule.createElement(AdvanceHistory, { history, empty: false }));
+  assert.match(html, /<td>TOTAL<\/td><td class="erp-adt-num">R\$ 400,00<\/td><td class="erp-adt-num">R\$ 238\.060,82<\/td><td class="erp-adt-num">R\$ 238\.460,82<\/td>/);
   assert.doesNotMatch(html, /54\.236,75/);
   assert.match(html, /⏳ Pendente: R\$ 400,00/);
   assert.match(html, /R\$ 1\.000,00 \(saldo R\$ 400,00\)/);
   assert.match(html, /✅ Quitados: R\$ 228\.416,12 \(2\)/);
   assert.match(html, /✅ Quitados: R\$ 9\.044,70 \(1\)/);
+  const sicoob = history.banks.find((card) => card.label === 'Sicoob');
+  assert.equal(sicoob.settledTotal, 228416.12);
+  assert.equal(sicoob.settled.length, 2);
+  const bradesco = history.banks.find((card) => card.label === 'Bradesco');
+  assert.equal(bradesco.settledTotal, 9044.7);
+  assert.equal(bradesco.pendingTotal, 400);
+  assert.equal(history.banks[0].label, 'Bradesco');
   assert.equal(all.find((a) => a.cod === 'ADTMWM3XD6170F55C97').valor, 63664.05, 'não altera o registro guardado');
 });

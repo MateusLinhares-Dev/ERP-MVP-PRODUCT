@@ -132,7 +132,9 @@ const alertUser=(message,type='error')=>{if(typeof global.showToast==='function'
     const matches = (list || []).filter(a => String(a?.cod) === String(advanceCode));
     if (matches.length !== 1) { alertUser('Adiantamento não encontrado ou duplicado. Atualize a tela.'); return false; }
     const record = matches[0];
-    if (!global.confirm(`Excluir o adiantamento ${advanceCode} de ${supplierCode}?\nO adiantamento e o movimento bancário vinculado serão removidos juntos.`)) return false;
+    const supplier = (typeof FORNECEDORES !== 'undefined' && Array.isArray(FORNECEDORES) ? FORNECEDORES : []).find(f => f && f.cod === supplierCode);
+    const who = supplier && supplier.nome ? `${supplier.nome} (${supplierCode})` : supplierCode;
+    if (!global.confirm(`Excluir o adiantamento ${advanceCode} de ${who}, R$ ${brl(record.valor)}${record.data ? ' de ' + record.data : ''}?\nO adiantamento e o movimento bancário vinculado serão removidos juntos.`)) return false;
     deleting.add(key);
     let detachUses = null;
     let undoPayments = null;

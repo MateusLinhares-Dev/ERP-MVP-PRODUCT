@@ -115,23 +115,20 @@ test('cliente: fiscalSalvar envia somente meses alterados com update (sem set do
 
 
 test('compra: criação repete com o MESMO operationId em instabilidade (503) e conclui',async()=>{
-  const purchase=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
-  const start=purchase.indexOf('async function purchaseCreateAtomic(');
-  const end=purchase.indexOf('function sourceSignature(',start);
+  const {createPurchase}=await import('../web/modules/purchase-order/application/purchase-api.ts');
   const bodies=[];let call=0;
   const ticket={ticket:'T500',totalGeral:10,_purchaseOperationId:'op'};
-  const ctx={
-    global:{firebase:{auth:()=>({currentUser:{getIdToken:async()=>'tok'}})}},
-    document:{getElementById:()=>null},
-    fetch:async(url,options)=>{bodies.push(JSON.parse(options.body));call++;
-      if(call===1)return {ok:false,status:503,json:async()=>({code:'DATABASE_UNAVAILABLE',message:'oscilou',retryAfterSeconds:1})};
-      return {ok:true,status:200,json:async()=>({ticket,advances:[],cheques:[],saldo:null,payable:null})};},
-    setTimeout:(fn)=>fn(),showToast(){},
-    TICKETS_DB:{},ADT_POR_FORN:{},CHEQUES_POR_FORN:{},SALDO_DEVEDOR_FORN:{},CONTAS_PAGAR:[],localStorage:{setItem(){}},
-    purchaseRememberServerAck(){},JSON,Promise,Object,Array,String,Number,Math,Error};
-  runInNewContext(purchase.slice(start,end)+';this.create=purchaseCreateAtomic;',ctx);
-  const saved=await ctx.create('T500',ticket,{adts:[],cheques:[],supplierCode:'F1',sourceTicketKeys:[]},{dataset:{purchaseOperationId:'11111111-1111-4111-8111-111111111111'}});
-  assert.equal(saved.ticket,'T500');
+  const original=globalThis.fetch;
+  globalThis.fetch=async(url,options)=>{bodies.push(JSON.parse(options.body));call++;
+    if(call===1)return {ok:false,status:503,json:async()=>({code:'DATABASE_UNAVAILABLE',message:'oscilou',retryAfterSeconds:1})};
+    return {ok:true,status:200,json:async()=>({ticket,advances:[],cheques:[],saldo:null,payable:null})};};
+  const retries=[];
+  try{
+    const saved=await createPurchase({getIdToken:async()=>'tok'},{operationId:'11111111-1111-4111-8111-111111111111',ticketNo:'T500',fornecedorCod:'F1',ticket,advanceCodes:[],chequeIds:[],useLegacyCredit:false,sourceTicketKeys:[]},(attempt,ms)=>retries.push([attempt,ms]));
+    assert.equal(saved.ticket.ticket,'T500');
+  }finally{globalThis.fetch=original;}
   assert.equal(bodies.length,2);
   assert.equal(bodies[0].operationId,bodies[1].operationId,'mesma operação: servidor idempotente');
+  assert.deepEqual(retries,[[1,1000]]);
 });
+

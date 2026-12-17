@@ -126,13 +126,15 @@ test('fluxo de caixa não conta permuta como dinheiro que saiu', () => {
 
 test('ficha, edição e exclusão da compra tratam permuta sem falar em saída do banco', () => {
   const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
-  const order = readFileSync(new URL('../public/modules/purchase-order/purchase-order.js', import.meta.url), 'utf8');
+  const ledger = readFileSync(new URL('../web/modules/supplier-ledger/domain/ledger.ts', import.meta.url), 'utf8');
+  const order = readFileSync(new URL('../web/modules/purchase-order/domain/order-form.ts', import.meta.url), 'utf8');
+  const controller = readFileSync(new URL('../web/modules/purchase-order/application/order-controller.ts', import.meta.url), 'utf8');
   const dialog = readFileSync(new URL('../web/modules/payables/ui/PaymentDialogs.tsx', import.meta.url), 'utf8');
-  assert.match(core, /\(cp\.permuta\?'Pagamento em permuta':'Pagamento'\)/);
+  assert.match(ledger, /\(raw\.permuta \? 'Pagamento em permuta' : 'Pagamento'\)/);
   assert.match(core, /s\+\(p\.barter\?0:p\.cash\)/);
   assert.match(core, /r\.barter\?'pagamento em permuta'/);
-  assert.match(order, /if\(payment\.barter\)return payment\.advance>0\.005\?'Permuta e adiantamento':'Pagamento em permuta';/);
-  assert.match(order, /foram em permuta: o banco não é mexido/);
+  assert.match(order, /if \(payment\.barter\) return payment\.advance > 0\.005 \? 'Permuta e adiantamento' : 'Pagamento em permuta';/);
+  assert.match(controller, /foram em permuta: o banco não é mexido/);
   assert.match(dialog, /Permuta \(troca por mercadoria, não sai dinheiro\)/);
   assert.match(dialog, /foram em permuta: o banco não é mexido/);
 });

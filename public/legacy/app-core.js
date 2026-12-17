@@ -8350,174 +8350,20 @@ function _adtIso(d){
   var m=d.match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:'';
 }
 
-function renderAdiantamentos(){
-  const tbody=document.getElementById('tb-adiantamentos-list');
-  if(!tbody)return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const empCor={}; _cfgFinanceCompanies().forEach(function(n){ empCor[n]=_cfgFinanceCompanyColor(n); });
-  const all=[];
+function _adtListaSnapshot(){
+  const companyColors={}; _cfgFinanceCompanies().forEach(function(n){ companyColors[n]=_cfgFinanceCompanyColor(n); });
+  const names={};
   let semNome=false;
   Object.entries(ADT_POR_FORN).forEach(([cod,lista])=>{
     const forn=FORNECEDORES.find(f=>f.cod===cod)||window.__ERP_ADVANCE_SUPPLIER_OPTIONS__?.find(f=>f.cod===cod);
-    if(!forn&&(lista||[]).length) semNome=true;
-    lista.forEach(a=>all.push({...a,fornNome:forn?forn.nome:cod,fornCod:cod}));
+    if(forn) names[cod]=forn.nome;
+    else if((lista||[]).length) semNome=true;
   });
   if(semNome&&window.__ERP_RTD_CLAIMS__&&window.__ERP_RTD_CLAIMS__.canAdvances===true&&!window.__ERP_ADVANCE_BANK_OPTIONS_LOADED__&&!window.__ERP_ADVANCE_BANK_OPTIONS_PROMISE__&&!window.__ERP_ADVANCE_BANK_OPTIONS_ERROR__&&typeof firebase!=='undefined'&&firebase.auth&&firebase.auth().currentUser) setTimeout(function(){ try{ _adtCarregarContasPermitidas(); }catch(e){} },0);
-
-  const _pagCargaOcultos=all.filter(_adtEhPagamentoCarga);
-  const allVis=all.filter(a=>!_adtEhPagamentoCarga(a));
-  return _renderAdiantamentosLista(allVis, _pagCargaOcultos.length);
+  return {advances:ADT_POR_FORN,names,companyColors,bankTokens:(ERP_BUSINESS_CONFIG&&ERP_BUSINESS_CONFIG.bankDisplayTokens)||{}};
 }
-
-function _adtEhPagamentoCarga(a){
-  return !!(a && a.origem==='compra_inline');
-}
-function _renderAdiantamentosLista(all, _qtdCargaOculta){
-  const tbody=document.getElementById('tb-adiantamentos-list');
-  if(!tbody)return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const empCor={}; _cfgFinanceCompanies().forEach(function(n){ empCor[n]=_cfgFinanceCompanyColor(n); });
-  if(all.length===0){
-    tbody.innerHTML=`<tr><td colspan="9" style="color:var(--gray);text-align:center;padding:20px">Nenhum adiantamento lançado ainda</td></tr>`;
-    
-    const kT=document.getElementById('adt-kpi-total'); if(kT) kT.textContent='R$ 0,00';
-    const kP=document.getElementById('adt-kpi-pend');  if(kP) kP.textContent='0';
-    const kQ=document.getElementById('adt-kpi-quit');  if(kQ) kQ.textContent='0';
-    
-    const hEl=document.getElementById('adt-historico-cards'); if(hEl) hEl.innerHTML='<p style="color:var(--gray);text-align:center;padding:20px">Nenhum adiantamento lançado ainda</p>';
-    return;
-  }
-  
-  all.sort((a,b)=>{var _f=d=>{d=String(d||'');return d.indexOf('/')>=0?d.split('/').reverse().join('-'):d;};return _f(b.data).localeCompare(_f(a.data));}); 
-  
-  const buscaForn=(document.getElementById('adt-busca-forn')?.value||'').trim().toLowerCase();
-  const allFiltrado=buscaForn?all.filter(a=>(a.fornNome||'').toLowerCase().includes(buscaForn)):all;
-  if(buscaForn && allFiltrado.length===0){
-    tbody.innerHTML=`<tr><td colspan="9" style="color:var(--gray);text-align:center;padding:20px">Nenhum adiantamento encontrado para "${esc(document.getElementById('adt-busca-forn').value)}"</td></tr>`;
-    
-  }
-  else tbody.innerHTML=_erpPaginarDados('adiantamentos-lista',allFiltrado,'tb-adiantamentos-list',renderAdiantamentos).map(a=>`
-    <tr style="${a.status==='Quitado'?'background:#eaf7ee':''}">
-      <td>${a.cod}</td>
-      <td>${fmtDate(a.data)||'—'}</td>
-      <td><b>${a.fornNome}</b></td>
-      <td style="font-weight:700">R$ ${fmt(a.valor)}</td>
-      <td>${a.forma||'—'}</td>
-      <td style="font-size:.78rem">${a.bancoNome||'—'}</td>
-      <td><input list="dlist-empresas" value="${esc(a.empresa||'')}" placeholder="De quem veio?" onchange="adtSetEmpresaInline('${a.fornCod}','${a.cod}',this.value)" style="width:110px;font-size:.72rem;font-weight:700;color:${empCor[a.empresa]||'#555'};border:1px solid #ddd;border-radius:5px;padding:3px 5px"></td>
-      <td>${a.ticket||'—'}</td>
-      <td><span class="b ${a.status==='Quitado'?'b-pago':'b-pend'}">${a.status}</span></td>
-      <td style="font-size:.78rem;color:#555;max-width:160px">${a.obs?`<span title="${esc(a.obs)}" style="cursor:help">📝 ${esc(a.obs.length>30?a.obs.slice(0,30)+'…':a.obs)}</span>`:'—'}</td>
-      <td style="white-space:nowrap">
-        <button class="btn-edit" onclick="editAdiantamentoLista('${a.fornCod||a.fornNome}','${a.cod}')" title="Editar" style="margin-right:4px">✏️</button>
-        <button class="btn-edit-danger" data-forn="${a.fornNome}" data-cod="${a.cod}" onclick="excluirAdiantamentoLista(this)" title="Excluir">🗑️</button>
-      </td>
-    </tr>`).join('');
-
-  const pend=all.filter(a=>a.status!=='Quitado');
-  const quit=all.filter(a=>a.status==='Quitado');
-  const totalAberto=pend.reduce((s,a)=>s+Number(a.valor),0);
-  const kTotal=document.getElementById('adt-kpi-total');
-  const kPend=document.getElementById('adt-kpi-pend');
-  const kQuit=document.getElementById('adt-kpi-quit');
-  if(kTotal) kTotal.textContent='R$ '+fmt(totalAberto);
-  if(kPend) kPend.textContent=pend.length;
-  if(kQuit) kQuit.textContent=quit.length;
-
-  const histEl=document.getElementById('adt-historico-cards');
-  const histPanel=document.getElementById('adt-panel-historico');
-  if(!histEl||!histPanel||histPanel.style.display==='none') return;
-
-  const histLista=_adtListaExtrato(all,all);
-  const porBanco={};
-  histLista.forEach(a=>{
-    const k=_bancoKey(a.bancoNome);
-    if(!porBanco[k]) porBanco[k]={label:_bancoDisplay(k),pendentes:[],quitados:[]};
-    if(a.status==='Quitado') porBanco[k].quitados.push(a);
-    else porBanco[k].pendentes.push(a);
-  });
-
-  const porForn={};
-  histLista.forEach(a=>{
-    const n=a.fornNome||'—';
-    if(!porForn[n]) porForn[n]={pendentes:[],quitados:[]};
-    if(a.status==='Quitado') porForn[n].quitados.push(a);
-    else porForn[n].pendentes.push(a);
-  });
-
-  const fmtCard=(label,pendentes,quitados,cor)=>{
-    const totPend=_adtTotaisExtrato(pendentes).pendente;
-    const totQuit=_adtTotaisExtrato(quitados).total;
-    const temPend=pendentes.length>0;
-    const bc=temPend?'#c0392b':'#1a5c35';
-    const pendRows=pendentes.map(a=>
-      `<div style="display:flex;gap:8px;padding:5px 10px;border-bottom:1px solid #fde8e8;background:#fff9f9;align-items:center">
-        <span style="font-size:.8rem;color:#555;flex:1">${a.fornNome} · ${fmtDate(a.data)||'—'}</span>
-        <span style="font-weight:800;color:#c0392b;font-size:.85rem">R$ ${fmt(a.valor)}${_adtSaldoTxt(a,fmt)}</span>
-        <span style="font-size:.72rem;color:#888">${a.forma||'—'}</span>
-      </div>`).join('');
-    const quitRows=quitados.slice(0,5).map(a=>
-      `<div style="display:flex;gap:8px;padding:5px 10px;border-bottom:1px solid #e8f5e9;background:#f6fff8;align-items:center">
-        <span style="font-size:.78rem;color:#777;flex:1">${a.fornNome} · ${fmtDate(a.data)||'—'}</span>
-        <span style="font-weight:700;color:#27ae60;font-size:.82rem">R$ ${fmt(a.valor)}</span>
-        <span style="font-size:.7rem;color:#27ae60">${a.ticket||'quitado'}</span>
-      </div>`).join('');
-    return `<div style="background:#fff;border:2px solid ${bc};border-radius:12px;overflow:hidden;flex:1;min-width:260px;max-width:380px">
-      <div style="background:${bc};color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center">
-        <b style="font-size:.9rem">${label}</b>
-        <span style="font-size:.78rem;opacity:.9">${pendentes.length} pend · ${quitados.length} quit</span>
-      </div>
-      ${temPend?`<div style="background:#fff3f3;padding:6px 10px;font-size:.75rem;font-weight:700;color:#c0392b">⏳ Pendente: R$ ${fmt(totPend)}</div>`:''}
-      ${pendRows}
-      ${quitados.length?`<div style="background:#e8f5e9;padding:5px 10px;font-size:.73rem;color:#27ae60;font-weight:700;cursor:pointer" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">✅ Quitados: R$ ${fmt(totQuit)} (${quitados.length}) ▼</div><div style="display:none">${quitRows}${quitados.length>5?'<div style="padding:4px 10px;font-size:.72rem;color:#888">... e mais '+(quitados.length-5)+'</div>':''}</div>`:''}
-    </div>`;
-  };
-
-  const bancosOrdenados=Object.entries(porBanco).sort((a,b)=>b[1].pendentes.length-a[1].pendentes.length);
-  
-  const totForn=v=>_adtTotaisExtrato(v.pendentes.concat(v.quitados));
-  const fornTodos=Object.entries(porForn).sort((a,b)=>totForn(b[1]).total-totForn(a[1]).total);
-  const totaisRows=fornTodos.map(([n,v])=>{
-    const tf=totForn(v);
-    const tPend=tf.pendente;
-    const tQuit=tf.quitado;
-    const tTotal=tf.total;
-    return `<tr>
-      <td style="font-weight:700">${esc(n)}</td>
-      <td style="text-align:right;color:#c0392b;font-weight:700">${tPend>0?'R$ '+fmt(tPend):'—'}</td>
-      <td style="text-align:right;color:#27ae60;font-weight:700">${tQuit>0?'R$ '+fmt(tQuit):'—'}</td>
-      <td style="text-align:right;font-weight:800;color:#1a3a2a">R$ ${fmt(tTotal)}</td>
-    </tr>`;
-  }).join('');
-  const grandTot=_adtTotaisExtrato(histLista);
-  const grandPend=grandTot.pendente;
-  const grandQuit=grandTot.quitado;
-  const totaisHTML=`
-    <div style="font-weight:800;font-size:.9rem;color:var(--primary-dark);margin-bottom:10px;border-bottom:2px solid var(--accent);padding-bottom:6px">💰 Total por Fornecedor</div>
-    <div style="overflow-x:auto;margin-bottom:24px">
-    <table style="width:100%;border-collapse:collapse;font-size:.85rem">
-      <thead><tr style="background:#f0f0f0">
-        <th style="text-align:left;padding:7px 12px">Fornecedor</th>
-        <th style="text-align:right;padding:7px 12px;color:#c0392b">Pendente</th>
-        <th style="text-align:right;padding:7px 12px;color:#27ae60">Quitado</th>
-        <th style="text-align:right;padding:7px 12px">Total Geral</th>
-      </tr></thead>
-      <tbody>${totaisRows}</tbody>
-      <tfoot><tr style="background:#1a3a2a;color:#fff;font-weight:800">
-        <td style="padding:7px 12px">TOTAL</td>
-        <td style="text-align:right;padding:7px 12px">R$ ${fmt(grandPend)}</td>
-        <td style="text-align:right;padding:7px 12px">R$ ${fmt(grandQuit)}</td>
-        <td style="text-align:right;padding:7px 12px">R$ ${fmt(grandPend+grandQuit)}</td>
-      </tr></tfoot>
-    </table></div>`;
-
-
-  histEl.innerHTML= totaisHTML+
-    `<div style="font-weight:800;font-size:.9rem;color:var(--primary-dark);margin-bottom:10px;border-bottom:2px solid var(--accent);padding-bottom:6px">🏦 Por Banco de Saída</div>
-    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:24px">`+
-    (bancosOrdenados.length?bancosOrdenados.map(([b,v])=>fmtCard(v.label,v.pendentes,v.quitados)).join(''):'<p style="color:var(--gray)">—</p>')+
-    `</div>`;
-}
+window.erpAdvanceListBridge={snapshot:_adtListaSnapshot};
+function renderAdiantamentos(){}
 
 function _adtSincronizaEmpresa(bancoSelId, empresaSelId){
   const select=document.getElementById(bancoSelId);
@@ -16472,7 +16318,6 @@ function _saldoFornEsperado(cod){
   if(atual==null) return null;
   return typeof atual==='object'?{valor:Number(atual.valor||0),ticket:String(atual.ticket||'')}:{valor:Number(atual||0),ticket:''};
 }
-function _ffEhDebito(tipo){ return tipo==='compra'||tipo==='saldo_anterior'||tipo==='saldo_devedor_pendente'||tipo==='conta_antiga'; }
 const _ffServidor={cod:'',chave:null,dados:null,erro:'',carregando:null};
 function _ffClaims(){ const c=typeof window!=='undefined'&&window.__ERP_RTD_CLAIMS__; return c&&typeof c==='object'?c:null; }
 function _ffPrecisaServidor(){ const c=_ffClaims(); return !!(c&&c.canPurchasing!==true); }
@@ -16518,7 +16363,6 @@ function _ffSaldoDevedorDe(cod){
   if(!_ffPrecisaServidor()) return SALDO_DEVEDOR_FORN[cod];
   return _ffServidor.cod===cod&&_ffServidor.dados?_ffServidor.dados.saldoDevedor:null;
 }
-function _ffEntryAmount(entry){ return entry&&entry.amount!=null?Number(entry.amount):Number(entry&&entry.raw&&entry.raw.valor||0); }
 function _ffClosingAdvanceUses(lista){
   const uses={};
   (Array.isArray(lista)?lista:_ticketsDeCompra()).forEach(function(ticket){
@@ -16531,28 +16375,6 @@ function _ffClosingAdvanceUses(lista){
     });
   });
   return uses;
-}
-function _ffAdvanceClosingSplit(advance,parts,uses){
-  const own=_r2(advance&&advance.valor);
-  const original=_r2(advance&&advance.valorOriginal);
-  if(!uses.length||original<=0) return {slices:[],rest:own};
-  const partsTotal=parts.reduce(function(sum,part){ return sum+Number(part&&part.valor||0); },0);
-  const usedTotal=uses.reduce(function(sum,use){ return sum+use.valor; },0);
-  let rest=_r2(original-partsTotal-usedTotal);
-  if(rest<-0.005) return {slices:[],rest:own};
-  const slices=uses.slice();
-  if(rest<=0.005&&String(advance.status||'')!=='Pendente'){
-    let index=slices.length-1;
-    slices.forEach(function(use,i){ if(use.ticket===String(advance.ticket||'')) index=i; });
-    rest=_r2(Math.max(0,rest)+slices[index].valor);
-    slices.splice(index,1);
-  }
-  return {
-    slices:slices.map(function(use){
-      return {cod:advance.cod,data:use.data,valor:use.valor,ticket:use.ticket,status:'Quitado',forma:advance.forma||'',bancoNome:advance.bancoNome||'',fechamento:true};
-    }),
-    rest:Math.max(0,rest),
-  };
 }
 function _cpAjustarCompraAntiga(t, extra){
   try{
@@ -18197,8 +18019,7 @@ function initDespesas(){
         var modal=document.getElementById('modal-ficha-forn');
         if(modal) modal.style.display='flex';
         if(!forn){
-          var tb=document.getElementById('ff-tbody');
-          if(tb) tb.innerHTML='<tr><td colspan="5" style="padding:16px;color:#c0392b;text-align:center">Fornecedor nao encontrado.</td></tr>';
+          if(window.erpSupplierLedgerView) window.erpSupplierLedgerView.notice('Fornecedor não encontrado.','',true);
           return false;
         }
         var codReal=String(forn.cod==null?cod:forn.cod).trim();
@@ -18858,31 +18679,39 @@ function initDespesas(){
         ffRenderFicha(_ffCodAtual,de,ate);
       }
 
-      function ffRenderFicha(cod, filtDe, filtAte){
-        var fmt=function(v){ return _numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
-        var fmtD=function(d){ return _fmtDataBR(d)||'-'; };
-        var toIso=function(d){
-          if(!d) return '';
-          d=String(d).trim();
-          if(/^\d{4}-\d{2}-\d{2}/.test(d)) return d.substring(0,10); 
-          if(d.indexOf('/')>=0){ var p=d.split('/'); return (p[2]||'0000')+'-'+(p[1]||'01')+'-'+(p[0]||'01'); }
-          return d;
+      function _ffLedgerInput(cod,forn){
+        var cheques=CHEQUES_POR_FORN[cod]||[];
+        return {
+          supplier:{cod:cod,nome:forn.nome||''},
+          debt:_ffSaldoDevedorDe(cod),
+          purchases:_ffComprasDoForn(cod,forn),
+          advances:ADT_POR_FORN[cod]||[],
+          cheques:cheques,
+          chequeRefs:cheques.map(function(ch){ return _chequeFornRef(ch,cod); }),
+          payables:CONTAS_PAGAR.filter(function(c){
+            if(!c) return false;
+            if(!c.ticket) return c.origem==='compra_antiga'&&c.fornCod===cod;
+            var tkPg=_ffCompraPorTicket(cod,c.ticket);
+            return !!tkPg && _ticketDoForn(tkPg,forn,forn.nome);
+          }),
+          closingPurchases:_ffPrecisaServidor()?_ffComprasDoForn(cod,forn):_ticketsDeCompra(),
+          canPay:_ffPodePagar(),
+          serverPurchases:_ffPrecisaServidor()
         };
+      }
 
+      function ffRenderFicha(cod, filtDe, filtAte){
         var forn=FORNECEDORES.find(function(f){ return f.cod===cod; });
         if(!forn) return;
+        var view=window.erpSupplierLedgerView;
         var _ffRedesenhar=function(){ if(_ffCodAtual===cod) ffRenderFicha(cod,filtDe,filtAte); };
         if(!_ffServidorPronto(cod)){
           _ffServidorAtualizar(cod,_ffRedesenhar);
-          var tbEspera=document.getElementById('ff-tbody');
-          if(tbEspera) tbEspera.innerHTML='<tr><td colspan="5" style="padding:16px;text-align:center;color:#666">'+(_ffServidor.erro&&_ffServidor.cod===cod
-            ?'Não foi possível carregar as compras deste fornecedor: '+esc(_ffServidor.erro)+' <button class="btn-edit" data-cod="'+esc(cod)+'" onclick="_ffTentarDeNovo(this)">Tentar de novo</button>'
-            :'Carregando as compras deste fornecedor…')+'</td></tr>';
-          var kEspera=document.getElementById('ff-kpis'); if(kEspera) kEspera.innerHTML='';
+          var falhou=!!(_ffServidor.erro&&_ffServidor.cod===cod);
+          if(view) view.notice(falhou?'Não foi possível carregar as compras deste fornecedor: '+_ffServidor.erro:'Carregando as compras deste fornecedor…',falhou?cod:'',false);
           return;
         }
         _ffServidorAtualizar(cod,_ffRedesenhar);
-
 
         var infoDiv=document.getElementById('ff-forn-info');
         if(infoDiv) infoDiv.style.display='';
@@ -18891,211 +18720,16 @@ function initDespesas(){
           var ffPlano=typeof window.erpSupplierAdvancePlan==='function'?window.erpSupplierAdvancePlan(cod):null;
           if(ffComp){
             ffComp.style.display=ffPlano&&ffPlano.used>0.005&&_ffPodePagar()?'':'none';
-            if(ffPlano) ffComp.textContent='Compensar adiantamentos (R$ '+fmt(ffPlano.used)+')';
+            if(ffPlano) ffComp.textContent='Compensar adiantamentos (R$ '+_numFinito(ffPlano.used,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+')';
           }
         }catch(e){}
         var tEl=document.getElementById('ff-titulo');
         if(tEl) tEl.textContent=forn.nome;
         var sEl=document.getElementById('ff-subtitulo');
         if(sEl) sEl.textContent=[(forn.cpf||''),(forn.tel||''),(forn.cidade||'')].filter(Boolean).join(' | ');
-
-        var entries=[];
-        
-        if(_ffSaldoDevedorDe(cod)){
-          var sdEntry=_ffSaldoDevedorDe(cod);
-          var sdValor=typeof sdEntry==='object'?(sdEntry.valor||0):Number(sdEntry||0);
-          var sdData=typeof sdEntry==='object'?(sdEntry.data||''):'';
-          var sdTicket=typeof sdEntry==='object'?String(sdEntry.ticket||''):'';
-          if(sdValor>0){
-            entries.push({ data:sdData, tipo:sdTicket?'credito_fornecedor':'saldo_devedor_pendente', sinal:1, raw:{valor:sdValor, data:sdData, ticket:sdTicket} });
-          }
-        }
-        _ffComprasDoForn(cod,forn).forEach(function(tk){
-          entries.push({ data:tk.data, tipo:'compra', sinal:-1, status:tk.status, raw:tk });
-          if(Number(tk.saldoAnterior||0)>0){
-            entries.push({ data:tk.data, tipo:'saldo_anterior', sinal:1, raw:{valor:tk.saldoAnterior, ticket:tk.ticket} });
-          }
-        });
-        var ffAdts=(ADT_POR_FORN[cod]||[]).filter(function(a){ return a&&a.forma!=='Crédito'&&a.forma!=='Credito'; });
-        var ffParteDe=function(a){ return (a.origem==='compensacao_cp'||a.origem==='devolucao')&&a.adiantamentoOrigem?ffAdts.find(function(x){ return x!==a&&x.cod===a.adiantamentoOrigem; })||null:null; };
-        var ffClosingUses=_ffClosingAdvanceUses(_ffPrecisaServidor()?_ffComprasDoForn(cod,forn):undefined);
-        ffAdts.forEach(function(a){
-          if(ffParteDe(a)) return;
-          var partes=ffAdts.filter(function(x){ return ffParteDe(x)===a; });
-          var split=_ffAdvanceClosingSplit(a,partes,ffClosingUses[a.cod]||[]);
-          partes=partes.concat(split.slices);
-          partes.forEach(function(x){ entries.push({ data:a.data||x.data, tipo:'adiantamento', sinal:1, status:x.status, raw:x, orig:a, partes:[], amount:x.fechamento?x.valor:null }); });
-          entries.push({ data:a.data, tipo:'adiantamento', sinal:1, status:a.status, raw:a, orig:null, partes:partes, amount:split.rest });
-          partes.concat([a]).forEach(function(x){
-            if(Number(x.valorDevolvido)>0) entries.push({ data:x.dataDevolucao||x.data, tipo:'devolucao_adt', sinal:-1, status:'Recebido', raw:{valor:-Number(x.valorDevolvido), cod:x.cod, adv:x, origemCod:a.cod} });
-          });
-        });
-        (CHEQUES_POR_FORN[cod]||[]).forEach(function(ch){
-          entries.push({ data:ch.data, tipo:'cheque', sinal:1, status:ch.status, raw:ch });
-        });
-        CONTAS_PAGAR.filter(function(c){ return c&&!c.ticket&&c.origem==='compra_antiga'&&c.fornCod===cod; }).forEach(function(c){
-          var pagos=(Array.isArray(c.pagamentos)?c.pagamentos:[]).reduce(function(s,p){ return s+Number(p&&p.valor||0)+Number(p&&p.adt||0); },0);
-          var original=c.status==='Pago'?(pagos||Number(c.valor||0)):Number(c.valor||0)+pagos;
-          entries.push({ data:c.lancto||c.venc||'', tipo:'conta_antiga', sinal:-1, status:c.status, raw:{valor:_r2(original), desc:c.desc||'', id:c.id, status:c.status||'Pendente', venc:c.venc||''} });
-        });
-
-        CONTAS_PAGAR.filter(function(c){
-          if(!c||!Array.isArray(c.pagamentos)||!c.pagamentos.length) return false;
-          if(!c.ticket) return c.origem==='compra_antiga'&&c.fornCod===cod;
-          var tkPg=_ffCompraPorTicket(cod,c.ticket);
-          return !!tkPg && _ticketDoForn(tkPg,forn,forn.nome);
-        }).forEach(function(c){
-          c.pagamentos.forEach(function(p,pIdx){
-            const valorCash=Number(p&&p.valor||0);
-            if(valorCash<=0) return; 
-            entries.push({ data:(p&&p.data)||c.dataPgto||c.venc||c.lancto||'', tipo:'pagamento_cp', sinal:-1,
-              raw:{ valor:valorCash, adt:Number(p&&p.adt||0), ticket:c.ticket, bancoNome:p&&p.permuta===true?'':(p&&p.banco||c.bancoNome||''), permuta:!!(p&&p.permuta===true), obs:p&&p.obs||'', cpId:c.id, pIdx:pIdx, movBancoId:(p&&p.movBancoId)||'' } });
-          });
-        });
-        entries.sort(function(a,b){ return toIso(a.data).localeCompare(toIso(b.data)); });
-
-        var filtered=filtDe||filtAte ? entries.filter(function(e){
-          
-          if(e.tipo==='saldo_anterior') return true;
-          var iso=toIso(e.data);
-          if(!iso) return true; 
-          return !(filtDe&&iso<filtDe)&&!(filtAte&&iso>filtAte);
-        }) : entries;
-
-        var saldo=0;
-        var rows=filtered.map(function(e){
-          var valor=0, badge='', descHtml='';
-          if(e.tipo==='compra'){
-            var tk=e.raw; valor=Number(tk.totalGeral||0); saldo+=valor;
-            var isPagoTk=tk.status==='Pago'||tk.status==='Quitado'||Number(tk.saldoPagar||0)<=0;
-            badge=isPagoTk?'<span style="background:#e8f5e9;color:#1a5e2a;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pago</span>'
-              :tk.status==='Parcial'?'<span style="background:#fff3cd;color:#856404;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Parcial</span>'
-              :'<span style="background:#fdecea;color:#c0392b;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pendente</span>';
-
-            descHtml='<div style="font-weight:700;color:#c0392b">Ticket '+tk.ticket+'</div>'
-              +'<div style="font-size:.76rem;color:#555;margin-top:2px">'+esc(tk.fornecedor||forn.nome||'')+'</div>';
-          } else if(e.tipo==='saldo_anterior'){
-            valor=Number(e.raw.valor||0); saldo+=valor;
-            badge='<span style="background:#fff3cd;color:#856404;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Saldo Ant.</span>';
-            descHtml='<div style="font-weight:700;color:#856404">&#x23E9; Saldo devedor incorporado'+(e.raw.ticket?' – Ticket '+e.raw.ticket:'')+'</div>'
-              +'<div style="font-size:.76rem;color:#888;margin-top:2px">Saldo devedor do periodo anterior incorporado nesta compra</div>';
-          } else if(e.tipo==='saldo_devedor_pendente'){
-            valor=Number(e.raw.valor||0); saldo+=valor;
-            badge='<span style="background:#fdecea;color:#c0392b;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pendente</span>';
-            descHtml='<div style="font-weight:700;color:#c0392b">Saldo devedor registrado (sem compra de origem)</div>'
-              +'<div style="font-size:.76rem;color:#888;margin-top:2px">Você deve este valor ao fornecedor. Leve para Contas a Pagar para pagar pelo caminho normal.</div>';
-          } else if(e.tipo==='credito_fornecedor'){
-            valor=Number(e.raw.valor||0); saldo-=valor;
-            badge='<span style="background:#e8f5e9;color:#1a5e2a;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Crédito</span>';
-            descHtml='<div style="font-weight:700;color:#27ae60">Crédito do fornecedor – sobra de adiantamento da compra '+esc(e.raw.ticket||'')+'</div>'
-              +'<div style="font-size:.76rem;color:#888;margin-top:2px">O fornecedor deve este valor. Ele é oferecido para abater na próxima compra.</div>';
-          } else if(e.tipo==='conta_antiga'){
-            valor=Number(e.raw.valor||0); saldo+=valor;
-            var stCa=e.raw.status||'Pendente';
-            badge=stCa==='Pago'?'<span style="background:#e8f5e9;color:#1a5e2a;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pago</span>'
-              :stCa==='Parcial'?'<span style="background:#fff3cd;color:#856404;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Parcial</span>'
-              :'<span style="background:#fdecea;color:#c0392b;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pendente</span>';
-            descHtml='<div style="font-weight:700;color:#c0392b">Conta a pagar – '+esc(e.raw.desc||'')+'</div>'
-              +'<div style="font-size:.76rem;color:#888;margin-top:2px">Vencimento '+esc(e.raw.venc||'—')+'. Pagamento e histórico em Contas a Pagar.</div>';
-          } else if(e.tipo==='adiantamento'){
-
-            var a=e.raw; valor=_ffEntryAmount(e);
-            var adtAplicado=a.status==='Pago'||a.status==='Quitado';
-            saldo-=valor;
-            badge=adtAplicado?'<span style="background:#e8f5e9;color:#1a5e2a;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pago</span>':'<span style="background:#fff3cd;color:#856404;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pendente</span>';
-            var det=[(a.forma?'Forma: '+a.forma:''),(a.ticket?'Ticket: '+a.ticket:''),(a.obs||'')].filter(Boolean).join(' | ');
-            var tituloAdt='Adiantamento'+(a.cod?' ('+a.cod+')':'')+(adtAplicado?'':' — ainda sem compra vinculada');
-            if(e.orig){
-              tituloAdt='Parte do adiantamento '+esc(e.orig.cod||'')+(e.orig.data?' de '+fmtD(e.orig.data):'')+(a.origem==='devolucao'?', devolvida pelo fornecedor':(a.ticket?', usada no Ticket '+esc(a.ticket):''));
-              det=[(a.forma?'Forma: '+esc(a.forma):''),(a.data?(a.fechamento?'Usada no fechamento da compra em ':'Compensado em ')+fmtD(a.data):'')].filter(Boolean).join(' | ');
-            } else if(e.partes&&e.partes.length){
-              var somaPartes=e.partes.reduce(function(s2,x){ return s2+Number(x.valor||0); },0);
-              var totalAdt=Number(a.valorOriginal||0)||(valor+somaPartes);
-              det=[(a.forma?'Forma: '+esc(a.forma):''),
-                'Valor total R$ '+fmt(totalAdt)+': '+e.partes.map(function(x){ return 'R$ '+fmt(x.valor)+(x.origem==='devolucao'?' devolvido':(x.ticket?' no Ticket '+esc(x.ticket):'')); }).concat(valor>0.005?['R$ '+fmt(valor)+(Number(a.valorDevolvido)>0?' devolvido':(adtAplicado?(a.ticket?' no Ticket '+esc(a.ticket):' usado'):' ainda livre'))]:[]).join(', ')
-              ].filter(Boolean).join(' | ');
-            }
-            descHtml='<div style="font-weight:700;color:#27ae60">'+tituloAdt+'</div>'+(det?'<div style="font-size:.76rem;color:#555;margin-top:2px">'+det+'</div>':'');
-          } else if(e.tipo==='devolucao_adt'){
-            var dv=e.raw.adv||{}; valor=Math.abs(Number(e.raw.valor||0)); saldo+=valor;
-            badge='<span style="background:#e3f2fd;color:#1565c0;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Recebido</span>';
-            descHtml='<div style="font-weight:700;color:#1565c0">Devolução do adiantamento '+esc(e.raw.origemCod||dv.cod||'')+'</div>'
-              +'<div style="font-size:.76rem;color:#555;margin-top:2px">O fornecedor devolveu R$ '+fmt(valor)+' em '+fmtD(dv.dataDevolucao)+' | '+esc(dv.bancoDevolucaoNome||'Dinheiro')+'</div>';
-          } else if(e.tipo==='pagamento_cp'){
-            var cp=e.raw; valor=Number(cp.valor||0); saldo-=valor;
-            badge='<span style="background:#e8f5e9;color:#1a5e2a;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pago</span>';
-            var detp=[(cp.permuta?'Permuta: troca por mercadoria, sem dinheiro':''),(cp.bancoNome?'Banco: '+cp.bancoNome:''),(cp.ticket?'Ticket: '+cp.ticket:''),(cp.obs||'')].filter(Boolean).join(' | ');
-            descHtml='<div style="font-weight:700;color:#2980b9">'+(cp.permuta?'Pagamento em permuta':'Pagamento')+(cp.ticket?' – Ticket '+esc(cp.ticket):'')+'</div>'+(detp?'<div style="font-size:.76rem;color:#555;margin-top:2px">'+esc(detp)+'</div>':'');
-          } else {
-            var ch=e.raw; valor=Number(ch.valor||0); saldo-=valor;
-            badge=ch.status==='Compensado'||ch.status==='Pago'?'<span style="background:#e8f5e9;color:#1a5e2a;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Compensado</span>':'<span style="background:#fff3cd;color:#856404;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700">Pendente</span>';
-            var cd=[(ch.ticket?'Ticket: '+ch.ticket:''),(ch.banco?'Banco: '+ch.banco:''),(ch.obs||'')].filter(Boolean).join(' | ');
-            descHtml='<div style="font-weight:700;color:#8e44ad">Cheque'+(ch.cod?' ('+ch.cod+')':'')+'</div>'+(cd?'<div style="font-size:.76rem;color:#555;margin-top:2px">'+cd+'</div>':'');
-          }
-          saldo=Math.round(saldo*100)/100;
-          var sc=saldo>0?'#2980b9':saldo<0?'#c0392b':'#27ae60';
-          
-          var _quemDeve=saldo>0
-            ?'<span style="color:#2980b9;font-weight:700">\uD83D\uDD35 voc\u00EA deve</span>'
-            :saldo<0
-              ?'<span style="color:#c0392b;font-weight:700">\uD83D\uDD34 '+esc(forn.nome||'fornecedor')+' te deve</span>'
-              :'<span style="color:#27ae60;font-weight:700">\u2714\uFE0F quitado</span>';
-          var saldoTxt='<span style="font-weight:800;color:'+sc+'">R$ '+fmt(Math.abs(saldo))+'</span><div style="font-size:.7rem;margin-top:2px;font-weight:400">'+_quemDeve+'</div>';
-          var rowBg=e.tipo==='compra'||e.tipo==='conta_antiga'?'#fff8f0':e.tipo==='cheque'?'#f9f0ff':e.tipo==='saldo_anterior'||e.tipo==='saldo_devedor_pendente'?'#fffde7':'#f0fff4';
-          var valColor=_ffEhDebito(e.tipo)||e.tipo==='devolucao_adt'?'#c0392b':'#27ae60';
-          var delKey='';
-          if(e.tipo==='compra') delKey=e.raw.ticket||'';
-          else if(e.tipo==='adiantamento') delKey=e.raw.cod||'';
-          else if(e.tipo==='cheque') delKey=_chequeFornRef(e.raw,cod);
-          else if(e.tipo==='saldo_devedor_pendente'||e.tipo==='credito_fornecedor') delKey='__saldo__';
-          else if(e.tipo==='pagamento_cp') delKey=(e.raw.cpId||'')+'§'+(e.raw.pIdx);
-          var canEdit=e.tipo==='adiantamento'||e.tipo==='cheque'||e.tipo==='compra';
-          var editBtn=canEdit&&delKey
-            ?'<button onclick="ffAbrirEdicao(this)" data-tipo="'+e.tipo+'" data-id="'+delKey+'" data-forn="'+cod+'" style="background:#2980b9;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem;margin-right:3px">&#x270F; Editar</button>'
-            :e.tipo==='saldo_devedor_pendente'
-              ?'<button onclick="ffSaldoParaContas(this)" data-forn="'+cod+'" style="background:#8a6d0b;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem;margin-right:3px">Levar para Contas a Pagar</button>'
-              :'';
-          if(e.tipo==='devolucao_adt'||(e.tipo==='adiantamento'&&(Number(e.raw.valorDevolvido)>0||e.raw.origem==='devolucao'||e.raw.fechamento))){ editBtn=''; delKey=''; }
-          if(e.tipo==='adiantamento'&&(ADT_POR_FORN[cod]||[]).some(function(x){ return x&&x.origem==='devolucao'&&String(x.adiantamentoOrigem||'')===String(e.raw.cod||''); })){ editBtn=''; delKey=''; }
-          if((e.tipo==='compra'&&_ffPrecisaServidor())||(e.tipo==='pagamento_cp'&&!_ffPodePagar())){ editBtn=''; delKey=''; }
-          var devBtn=e.tipo==='adiantamento'&&!e.orig&&String(e.raw.status||'')==='Pendente'&&Number(e.raw.valor||0)>0.005&&e.raw.forma!=='Crédito'
-            ?'<button onclick="ffRegistrarDevolucao(this)" data-forn="'+cod+'" data-cod="'+esc(e.raw.cod||'')+'" title="O fornecedor devolveu o dinheiro deste adiantamento" style="background:#1565c0;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem;margin-right:4px">↩ Devolvido</button>'
-            :e.tipo==='devolucao_adt'
-              ?'<button onclick="ffDesfazerDevolucao(this)" data-forn="'+cod+'" data-cod="'+esc(e.raw.cod||'')+'" title="Desfazer o registro desta devolução" style="background:#fff;color:#1565c0;border:1px solid #1565c0;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem;margin-right:4px">Desfazer</button>'
-              :'';
-          var delBtn=delKey
-            ?'<button onclick="ffExcluirEntry(this)" data-tipo="'+e.tipo+'" data-id="'+delKey+'" data-forn="'+cod+'" style="background:#e74c3c;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.8rem">&#x1F5D1; Excluir</button>'
-            :'';
-          return '<tr style="background:'+rowBg+';border-bottom:2px solid #e8e8e8;vertical-align:top">'
-            +'<td style="padding:8px 10px;white-space:nowrap;font-size:.8rem;color:#555">'+fmtD(e.data)+'</td>'
-            +'<td style="padding:8px 10px">'+badge+'</td>'
-            +'<td style="padding:8px 10px">'+descHtml+'</td>'
-            +'<td style="padding:8px 10px;text-align:right;font-weight:700;color:'+valColor+'">'+(_ffEhDebito(e.tipo)||e.tipo==='devolucao_adt'?'+ ':'- ')+'R$ '+fmt(valor)+'</td>'
-            +'<td style="padding:8px 10px;text-align:right;font-weight:800;color:'+sc+';white-space:nowrap">'+saldoTxt+'</td>'
-            +'<td style="padding:6px 8px;text-align:center;white-space:nowrap">'+devBtn+editBtn+delBtn+'</td>'
-            +'</tr>';
-        }).join('');
-
-        var totC=filtered.reduce(function(s,e){ return e.tipo==='compra'?s+Number(e.raw.totalGeral||0):_ffEhDebito(e.tipo)?s+Number(e.raw.valor||0):s; },0);
-        var _ffOutrasDividas=filtered.some(function(e){ return e.tipo!=='compra'&&_ffEhDebito(e.tipo); });
-
-        var totP=filtered.filter(function(e){
-          return !_ffEhDebito(e.tipo);
-        }).reduce(function(s,e){return s+_ffEntryAmount(e);},0);
-        var sF=Math.round((totC-totP)*100)/100;
-        var scF=sF>0?'#2980b9':sF<0?'#c0392b':'#27ae60', bgF=sF>0?'#e8f0fe':sF<0?'#fff0f0':'#e8f5e9';
-        var kpiBgF=sF>0?'R$ '+fmt(sF)+' a pagar':sF<0?'Forn. deve R$ '+fmt(Math.abs(sF)):'Quitado';
-        var kEl=document.getElementById('ff-kpis');
-        if(kEl) kEl.innerHTML=
-          '<div style="background:#fff8f0;border-radius:7px;padding:8px 12px;text-align:center;border-left:3px solid #e67e22"><div style="font-size:.7rem;color:#888;font-weight:700">'+(_ffOutrasDividas?'COMPRAS E DÍVIDAS':'TOTAL COMPRADO')+'</div><div style="font-weight:800;color:#e67e22">R$ '+fmt(totC)+'</div></div>'
-          +'<div style="background:#f0fff4;border-radius:7px;padding:8px 12px;text-align:center;border-left:3px solid #27ae60"><div style="font-size:.7rem;color:#888;font-weight:700">TOTAL PAGO</div><div style="font-weight:800;color:#27ae60">R$ '+fmt(totP)+'</div></div>'
-          +'<div style="background:'+bgF+';border-radius:7px;padding:8px 12px;text-align:center;border-left:3px solid '+scF+'"><div style="font-size:.7rem;color:#888;font-weight:700">SALDO ATUAL</div><div style="font-weight:800;color:'+scF+'">'+kpiBgF+'</div></div>'
-          +'<div style="background:#f5f5f5;border-radius:7px;padding:8px 12px;text-align:center;border-left:3px solid #888"><div style="font-size:.7rem;color:#888;font-weight:700">MOVIMENTACOES</div><div style="font-weight:800;color:#555">'+filtered.length+' reg.</div></div>';
-        var tb=document.getElementById('ff-tbody');
-        if(tb) tb.innerHTML=rows||'<tr><td colspan="5" style="text-align:center;padding:20px;color:#aaa">Nenhuma movimentacao encontrada.</td></tr>';
+        if(view) view.render(_ffLedgerInput(cod,forn),filtDe||'',filtAte||'');
         var ac=document.getElementById('ff-actions'); if(ac) ac.style.display='flex';
-      
-      try{document.dispatchEvent(new CustomEvent('erp:supplier-ficha-rendered',{detail:{fornCod:cod,nome:forn.nome}}));}catch(error){console.warn('supplier.ficha.event',error);}
+        try{document.dispatchEvent(new CustomEvent('erp:supplier-ficha-rendered',{detail:{fornCod:cod,nome:forn.nome}}));}catch(error){console.warn('supplier.ficha.event',error);}
       }
 
       function ffImprimir(){
@@ -19104,7 +18738,8 @@ function initDespesas(){
         var titulo=document.getElementById('ff-titulo')?document.getElementById('ff-titulo').textContent:'';
         var sub=document.getElementById('ff-subtitulo')?document.getElementById('ff-subtitulo').textContent:'';
         var kpis=document.getElementById('ff-kpis')?document.getElementById('ff-kpis').innerHTML:'';
-        var tbody=document.getElementById('ff-tbody')?document.getElementById('ff-tbody').innerHTML:'';
+        var tbEl=document.getElementById('ff-tbody'),tbody='';
+        if(tbEl){ var copia=tbEl.cloneNode(true); [].slice.call(copia.querySelectorAll('[data-ff-actions]')).forEach(function(td){ td.remove(); }); tbody=copia.innerHTML; }
         var hoje=new Date().toLocaleDateString('pt-BR');
         var filtDe=(document.getElementById('ff-de')||{}).value||'';
         var filtAte=(document.getElementById('ff-ate')||{}).value||'';
@@ -19126,8 +18761,8 @@ function initDespesas(){
         var forn=FORNECEDORES.find(function(f){ return f.cod===_ffCodAtual; })||{};
         var hoje=new Date().toLocaleDateString('pt-BR');
         var kpisEl=document.getElementById('ff-kpis');
-        var kDivs=kpisEl?kpisEl.querySelectorAll('div[style*="font-weight:800"]'):[];
-        var kLbls=kpisEl?kpisEl.querySelectorAll('div[style*="font-weight:700"]'):[];
+        var kDivs=kpisEl?kpisEl.querySelectorAll('[data-kpi-value]'):[];
+        var kLbls=kpisEl?kpisEl.querySelectorAll('[data-kpi-label]'):[];
         var kHtml='';
         for(var ki=0;ki<kDivs.length;ki++){
           kHtml+='<tr><td style="padding:4px 10px;color:#555;font-size:12px">'+(kLbls[ki]?kLbls[ki].textContent:'')+'</td><td style="padding:4px 10px;text-align:right;font-weight:800;font-size:13px;color:'+(kDivs[ki].style.color||'#222')+'">'+kDivs[ki].textContent+'</td></tr>';
@@ -19498,8 +19133,7 @@ function initDespesas(){
         if(dl) dl.innerHTML=(getFornAtivos()||[]).map(function(f){ return '<option value="'+esc(f.nome||'')+'">'; }).join('');
         ['ff-busca'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
         var info=document.getElementById('ff-forn-info'); if(info) info.style.display='none';
-        var kpis=document.getElementById('ff-kpis'); if(kpis) kpis.innerHTML='';
-        var tb=document.getElementById('ff-tbody'); if(tb) tb.innerHTML='';
+        if(window.erpSupplierLedgerView) window.erpSupplierLedgerView.clear();
         var modal=document.getElementById('modal-ficha-forn'); if(modal) modal.style.display='flex';
       };
       window['__abrirFichaFornAcao']=__abrirFichaFornAcao;

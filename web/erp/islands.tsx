@@ -24,6 +24,9 @@ import { installBanking } from './banking.js';
 import { installChequeControl } from './cheque-control.js';
 import { installCustomerLedger } from './customer-ledger.js';
 import { installPurchaseHistory } from './purchase-history.js';
+import { installPurchaseOrder } from './purchase-order.js';
+import { installSupplierLedger } from './supplier-ledger.js';
+import { installAdvanceList } from './advance-list.js';
 
 const CHEQUE_REPORT = 'adt-cheques-report';
 const roots = new Map<string, Root>();
@@ -252,3 +255,6 @@ installChequeControl();
 installSales();
 installCustomerLedger();
 installPurchaseHistory();
+installPurchaseOrder();
+installSupplierLedger();
+installAdvanceList();

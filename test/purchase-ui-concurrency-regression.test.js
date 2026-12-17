@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {runInNewContext} from 'node:vm';
+import {cloudSourceProblem} from '../web/modules/purchase-order/domain/order-form.ts';
+import {fillNewOrder,purchaseHarness,supplier} from './support/purchase-order-harness.mjs';
 
 const file=p=>fs.readFileSync(new URL(p,import.meta.url),'utf8');
 const po=file('../public/modules/purchase-order/purchase-order.js');
+const controller=file('../web/modules/purchase-order/application/order-controller.ts');
+const form=file('../web/modules/purchase-order/domain/order-form.ts');
 const core=file('../public/legacy/app-core.js');
 const sync=file('../public/legacy/firebase-sync.js');
 const pager=file('../public/modules/phase1/list-pagination.js');
@@ -12,78 +15,64 @@ const html=file('../public/index.template.html');
 const bootstrap=file('../public/app/bootstrap.js');
 const part=(text,start,end)=>{const a=text.indexOf(start),b=text.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,`Unable to extract ${start}`);return text.slice(a,b);};
 
-test('numeração escolhida na nuvem é obrigatória na criação legada, e nunca é gerada uma segunda vez',()=>{
+test('numeração escolhida na nuvem é obrigatória na criação legada, e nunca é gerada uma segunda vez',async()=>{
  const legacy=part(core,'async function csConfirmarEntrada(fornNome){','function _balGetHistorico(){');
  assert.match(legacy,/const ticketNum=__integratedPurchase\?reserved:getNextTicketId\(\)/);
  assert.match(legacy,/if\(TICKETS_DB\[ticketNum\]\)throw/);
- assert.match(po,/global\.__ERP_PURCHASE_SELECTED_NUMBER__=availableNumber/);
- assert.match(po,/const key=availableNumber/);
- assert.doesNotMatch(po,/const key=created\[created\.length-1\]/);
+ assert.match(po,/reserveNumber:checkAvailablePurchaseNumber/);
+ assert.match(controller,/const number = reservedNumber \|\| \(await bridge\.reserveNumber\(\)\);/);
+ const h=purchaseHarness({snapshot:{activeSuppliers:[supplier]},reserved:'T151',replies:[
+   {status:409,body:{code:'ADVANCE_CHANGED',message:'O adiantamento mudou.'}},
+   {status:200,body:body=>({ticket:{...body.ticket},advances:[],cheques:[],payables:[]})}
+ ]});
+ fillNewOrder(h.controller);
+ assert.equal(await h.controller.save(),false);
+ assert.equal(await h.controller.save(),true);
+ assert.equal(h.reserveCount(),1);
+ assert.deepEqual(h.requests.map(([,body])=>body.ticketNo),['T151','T151']);
+ assert.equal(h.requests[0][1].operationId,h.requests[1][1].operationId);
+ assert.equal(h.requests[1][1].ticket._purchaseOperationId,h.requests[1][1].operationId);
 });
 
-test('cancelamento da transação descarta pedido temporário e preserva conta de outro usuário',()=>{
- const rollback=part(po,'function purchaseTakeLocalSnapshot(state){','function purchaseEditError(result,status){');
- const TICKETS_DB={T150:{ticket:'T150',status:'Aguard. Preço',_balFinalizado:true},T100:{ticket:'T100',status:'Pago'}};
- const ADT_POR_FORN={F1:[{cod:'ADT1',status:'Pendente',valor:500}]};
- const CHEQUES_POR_FORN={F1:[{id:'CH1',_aplicadoTicket:''}]};
- const SALDO_DEVEDOR_FORN={F1:{valor:12}};
- const PRECOS_FORN_DATA={F1:{COBRE:10}};
- const CONTAS_PAGAR=[{id:'CP1',ticket:'T100',valor:50}];
- const _DEL_SETS={saldoDevedor:new Set()};
- const localValues={};
- const ctx={TICKETS_DB,ADT_POR_FORN,CHEQUES_POR_FORN,SALDO_DEVEDOR_FORN,PRECOS_FORN_DATA,CONTAS_PAGAR,_DEL_SETS,
-   _DEL_LS_KEY:{saldoDevedor:'deleted-saldos'},
-   global:{__ERP_PURCHASE_SELECTED_NUMBER__:'T151'},tickets:()=>TICKETS_DB,
-   localStorage:{setItem(k,v){localValues[k]=v;}},saveDB(){},renderTickets(){}};
- runInNewContext(rollback+'\nvar savedState=purchaseTakeLocalSnapshot({supplierCode:"F1",sourceTicketKeys:["T150"]});',ctx);
- TICKETS_DB.T151={ticket:'T151',totalGeral:1000};
- TICKETS_DB.T150.status='Consolidado';
- ADT_POR_FORN.F1[0].status='Quitado';
- CHEQUES_POR_FORN.F1[0]._aplicadoTicket='T151';
- SALDO_DEVEDOR_FORN.F1.valor=800;
- _DEL_SETS.saldoDevedor.add('F1');
- PRECOS_FORN_DATA.F1.COBRE=19;
- CONTAS_PAGAR.push({id:'NEW',ticket:'T151',valor:500});
- CONTAS_PAGAR.push({id:'OTHER',ticket:'T200',valor:600});
- runInNewContext(rollback+'\npurchaseRollbackLocal(savedState);',ctx);
- assert.equal(TICKETS_DB.T151,undefined);
- assert.equal(TICKETS_DB.T150.status,'Aguard. Preço');
- assert.equal(ADT_POR_FORN.F1[0].status,'Pendente');
- assert.equal(CHEQUES_POR_FORN.F1[0]._aplicadoTicket,'');
- assert.equal(SALDO_DEVEDOR_FORN.F1.valor,12);
- assert.equal(_DEL_SETS.saldoDevedor.has('F1'),false);
- assert.equal(localValues['deleted-saldos'],'[]');
- assert.equal(PRECOS_FORN_DATA.F1.COBRE,10);
- assert.deepEqual(CONTAS_PAGAR.map(row=>row.id),['CP1','OTHER']);
+test('cancelamento da transação descarta pedido temporário e preserva conta de outro usuário',async()=>{
+ const snapshot={activeSuppliers:[supplier],tickets:{T100:{ticket:'T100',status:'Pago'}},payables:[{id:'CP1',ticket:'T100',valor:50}],
+   advances:{F001:[{cod:'ADT1',status:'Pendente',valor:500,data:'2026-11-01'}]}};
+ const h=purchaseHarness({snapshot,reserved:'T151',replies:[{status:409,body:{code:'ADVANCE_CHANGED',message:'O adiantamento ADT1 foi usado em outra compra.'}}]});
+ fillNewOrder(h.controller);
+ h.controller.toggleAdvance(0,true);
+ assert.equal(await h.controller.save(),false);
+ assert.equal(h.called('applyCreated').length,0);
+ assert.equal(h.called('syncPrices').length,0);
+ assert.equal(h.snap.tickets.T151,undefined);
+ assert.equal(h.snap.advances.F001[0].status,'Pendente');
+ assert.deepEqual(h.snap.payables.map(row=>row.id),['CP1']);
+ assert.equal(h.controller.view().kind,'form');
+ assert.match(h.toasts.at(-1)[0],/O adiantamento ADT1 foi usado em outra compra\. Os dados continuam na tela\./);
+ assert.deepEqual(h.called('end').at(-1),['end',false]);
+ assert.match(form,/export function buildCreatedTicket\(/);
+ assert.doesNotMatch(po,/purchaseTakeLocalSnapshot|purchaseRollbackLocal/);
 });
 
-test('edicao recusada no servidor restaura ticket e contas a pagar originais sem afetar outras compras',()=>{
- const rollback=part(po,'function purchaseTakeLocalSnapshot(state){','function purchaseEditError(result,status){');
- const TICKETS_DB={T124:{ticket:'T124',totalGeral:1200,saldoPagar:200}};
- const ADT_POR_FORN={F1:[]};const CHEQUES_POR_FORN={F1:[]};
- const SALDO_DEVEDOR_FORN={};const PRECOS_FORN_DATA={};
- const CONTAS_PAGAR=[{id:'FIN',ticket:'T124',valor:200},{id:'ANOTHER',ticket:'T500',valor:300}];
- const ctx={TICKETS_DB,ADT_POR_FORN,CHEQUES_POR_FORN,SALDO_DEVEDOR_FORN,PRECOS_FORN_DATA,CONTAS_PAGAR,
-   global:{},tickets:()=>TICKETS_DB,localStorage:{setItem(){}},saveDB(){},renderTickets(){}};
- runInNewContext(rollback+'\nvar savedEdit=purchaseTakeLocalSnapshot({supplierCode:"F1",editKey:"T124"});',ctx);
- TICKETS_DB.T124.totalGeral=950;CONTAS_PAGAR[0].valor=150;
- CONTAS_PAGAR.push({id:'LATE',ticket:'T999',valor:1});
- runInNewContext(rollback+'\npurchaseRollbackLocal(savedEdit);',ctx);
- assert.equal(TICKETS_DB.T124.totalGeral,1200);
- assert.equal(CONTAS_PAGAR.find(x=>x.id==='FIN').valor,200);
- assert.deepEqual(CONTAS_PAGAR.filter(x=>x.ticket==='T124').map(x=>x.id),['FIN']);
- assert.deepEqual(CONTAS_PAGAR.filter(x=>x.ticket!=='T124').map(x=>x.id),['ANOTHER','LATE']);
- assert.match(po,/purchaseRollbackLocal\(editSnapshot\)/);
+test('edicao recusada no servidor restaura ticket e contas a pagar originais sem afetar outras compras',async()=>{
+ const T124={ticket:'T124',fornecedor:supplier.nome,fornecedorCod:'F001',data:'2026-11-02',status:'Pendente',totalGeral:1200,saldoPagar:200,adiantamento:1000,
+   _purchaseOperationId:'op-124',itens:[{mat:'COBRE',pesoLiq:10,quantidade:10,preco:120,subtotal:1200,total:1200}],
+   reciboFinanceiro:{versao:2,adiantamentos:[{cod:'ADT1',valorAplicado:1000}],cheques:[]}};
+ const snapshot={activeSuppliers:[supplier],tickets:{T124},payables:[{id:'FIN',ticket:'T124',valor:200,status:'Pendente'},{id:'ANOTHER',ticket:'T500',valor:300}]};
+ const h=purchaseHarness({snapshot,replies:[{status:409,body:{code:'FINANCE_RECONCILIATION_REQUIRED'}}]});
+ await h.controller.edit('T124');
+ h.controller.setItem(0,'preco','95');
+ assert.equal(await h.controller.save(),false);
+ assert.equal(h.called('applyEdited').length,0);
+ assert.equal(h.snap.tickets.T124.totalGeral,1200);
+ assert.deepEqual(h.snap.payables.map(row=>[row.id,row.valor]),[['FIN',200],['ANOTHER',300]]);
+ assert.match(h.toasts.at(-1)[0],/reclassificar um saldo já liquidado/);
+ assert.equal(h.controller.view().state.items[0].preco,95);
 });
 
-test('segunda sessão não fecha pesagem já consolidada no Firebase',async()=>{
- const validate=part(po,'async function validateCloudSourceTickets(state){','function setSaving(value){');
- const cloud={T150:{ticket:'T150',status:'Aguard. Preço',_balFinalizado:true},
-   T151:{ticket:'T151',status:'Consolidado',_consolidadoEm:'T190',_balFinalizado:false}};
- const ctx={purchaseCloudRef:id=>({once:async()=>({val:()=>cloud[id]})})};
- const valid=await runInNewContext(validate+'\nvalidateCloudSourceTickets({sourceTicketKeys:["T150"]})',ctx);
- assert.equal(valid,undefined);
- await assert.rejects(runInNewContext(validate+'\nvalidateCloudSourceTickets({sourceTicketKeys:["T151"]})',ctx),/já foi fechada/);
+test('segunda sessão não fecha pesagem já consolidada no Firebase',()=>{
+ assert.equal(cloudSourceProblem('T150',{ticket:'T150',status:'Aguard. Preço',_balFinalizado:true}),'');
+ assert.match(cloudSourceProblem('T151',{ticket:'T151',status:'Consolidado',_consolidadoEm:'T190',_balFinalizado:false}),/já foi fechada/);
+ assert.match(controller,/const problem = cloudSourceProblem\(id, await bridge\.cloudTicket\(id\)\);/);
 });
 
 test('paginador de compra aparece antes da tabela e nunca é escondido com <=25 compras',()=>{
@@ -99,6 +88,7 @@ test('sincronizador em lote não publica pedido provisório enquanto transação
  assert.match(sync,/if\(window\.__ERP_PURCHASE_IN_PROGRESS__===true\)/);
  assert.match(sync,/if\(window\.__ERP_PURCHASE_PENDING_KEYS__\?\.has\(String\(k\)\)\)return/);
  assert.match(sync,/if\(window\.__ERP_PURCHASE_PENDING_KEYS__\?\.has\(tid\)\)return/);
- assert.match(po,/purchaseRollbackLocal\(snapshot\)/);
- assert.match(po,/ticket\._purchaseOperationId=body\.dataset\.purchaseOperationId/);
+ assert.ok(controller.indexOf('bridge.hold(number);')<controller.indexOf('result = await createPurchase('));
+ assert.match(controller,/bridge\.release\(number\);/);
+ assert.match(form,/_purchaseOperationId: operationId,/);
 });
