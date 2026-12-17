@@ -112,3 +112,8 @@
 .erp-rec-primary-cta>span{font-size:.7rem;color:#66786b;text-align:right;line-height:1.4}
 .erp-rec-primary-cta>button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:560px){.erp-rec-primary-cta{width:100%;max-width:none}.erp-rec-primary-cta>button{width:100%}}
+.erp-rec-expense-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 4px;padding:9px 12px;border:1px dashed #b9cfc0;border-radius:8px;background:#fafcfb;font-size:.82rem;color:#35503f}
+.erp-rec-expense-form{border:1px solid #c9dccc;background:#f7faf8;padding:13px;border-radius:8px;margin:8px 0 14px}
+.erp-rec-expense-form select{display:block;margin-top:5px;width:100%;padding:8px 9px;border:1px solid #cfd8d3;border-radius:6px;font:inherit;background:#fff}
+.erp-rec-expense-warning{margin:0 0 10px;padding:9px 11px;border:1px solid #f1c40f;border-radius:6px;background:#fff8e1;color:#7a5b00;font-size:.8rem}
+.erp-rec-expense-help{margin:10px 0 0;font-size:.78rem;color:#4b5d52}

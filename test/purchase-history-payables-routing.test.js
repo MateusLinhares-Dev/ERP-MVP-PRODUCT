@@ -12,9 +12,9 @@ function fnSource(name,next){
 }
 
 test('Histórico não marca ticket pago localmente; encaminha a conta ao mesmo modal de Contas a Pagar',()=>{
-  const render=core.slice(core.indexOf('function renderTickets(){'),core.indexOf('function excluirEntradaCompra(',core.indexOf('function renderTickets(){')));
-  assert.match(render,/abrirBaixaCompraNoFinanceiro\(this\.dataset\.ticket\)/);
-  assert.doesNotMatch(render,/onclick="marcarCompraPaga/);
+  const island=readFileSync(new URL('../web/erp/purchase-history.tsx',import.meta.url),'utf8');
+  assert.match(island,/pay: \(ticket\) => void legacy\(\)\.abrirBaixaCompraNoFinanceiro\?\.\(ticket\)/);
+  assert.doesNotMatch(island,/(?<!des)marcarCompraPaga/);
   const calls=[],messages=[];
   const payable={id:'CP-T303',ticket:'T303',valor:50,status:'Pendente'};
   const env={CONTAS_PAGAR:[payable],pagarContaRapido:(idx,id)=>calls.push({idx,id}),showToast:(message)=>messages.push(message)};

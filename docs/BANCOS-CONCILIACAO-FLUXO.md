@@ -223,6 +223,47 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Conciliação abre a próxima pendente e lança despesa paga direto do extrato; Histórico de compras em React (17/12/2026, v340)
+
+**Pedido da cliente (16/12):**
+- Depois de conciliar uma movimentação, o painel continuava nela, e era preciso procurar a próxima na lista.
+- Para um PIX que ainda não estava no ERP (ex.: manutenção), ela queria descrever e lançar ali mesmo.
+
+**Avaliação:**
+- O primeiro item era uma falha da tela: o trabalho é em sequência e o painel parava numa movimentação já resolvida.
+- O segundo já existia em parte, em "Mais ações", mas em dois caminhos ruins:
+  - "Registrar movimento no ERP" grava só a saída no banco com o texto do banco, sem conta a pagar nem categoria, e depois ainda é preciso conciliar;
+  - "Criar título financeiro" cria a conta a pagar **Pendente**. Quem depois dá "Pagar" em Contas a Pagar tira o dinheiro do banco uma segunda vez.
+
+**O que mudou:**
+- **Próxima pendente:**
+  - a tela abre na primeira movimentação pendente;
+  - depois de conciliar, classificar ou arquivar, abre a próxima pendente da lista (ou a primeira, se era a última) e rola a lista até ela;
+  - o aviso diz "Próxima movimentação pendente aberta.".
+- **"Lançar despesa"** (só em saída do banco ainda não conciliada, para quem tem permissão de Contas a Pagar):
+  - campos: descrição (já vem com o texto do banco), categoria (com sugestões), favorecido (opcional) e empresa (já vem a empresa da conta);
+  - se o ERP já tem lançamento de mesmo valor até 7 dias antes ou depois, aparece o aviso para marcar esse lançamento em vez de lançar outro;
+  - "Lançar despesa e conciliar" pede confirmação e então, no servidor:
+    1. cria a conta a pagar (`tipoForn: despesa`, vencimento = data do banco);
+    2. paga essa conta pela própria conta bancária, na data do banco (gera a saída `LB-PG-` no extrato do ERP);
+    3. concilia a movimentação do banco com essa saída, com a categoria e a descrição.
+  - Repetir o pedido não duplica: cada passo usa identificador fixo por movimentação, e uma marca em `erp/bankReconciliationExpenses/<banco>/<movimentação>` guarda o que já foi feito. Se a internet cair no meio, clicar de novo termina o que faltou.
+  - Duas pessoas ao mesmo tempo: a segunda recebe "Outra pessoa está lançando esta despesa agora. Aguarde e clique em Atualizar.".
+  - Recusas: entrada do banco ("Para entrada, use \"Registrar movimento no ERP\""), movimentação já conciliada, classificada, arquivada ou conciliada em parte ("Desfaça antes..."), sem categoria ou descrição, perfil sem Contas a Pagar.
+- **Painel "Conciliado"** mostra o tipo em português (Extrato do ERP, Conta a pagar, Conta a receber), a descrição e o código, no lugar de "payable · CPPO_...".
+- A regra continua: conciliar com um lançamento que já existe **não** dá baixa em nada. Só o "Lançar despesa" paga, porque ele mesmo cria a conta.
+
+**Histórico de compras em React:**
+- Os 4 cartões do topo da Compra de Sucata e a aba "Histórico" passaram para React (`web/modules/purchase-history/`), com as mesmas regras de antes.
+- Conferência pela tela: com 45 notinhas de teste (paga, pendente, parcial, aguardando preço, consolidada, pesagem aberta, venda misturada, saldo negativo, crédito de fornecedor), a tela antiga e a nova mostraram os mesmos cartões, a mesma contagem e as mesmas linhas, na mesma ordem, em 5 combinações de filtro. A única diferença é o peso com separador de milhar (8.070,5 kg em vez de 8070.5 kg).
+- Também conferido: compra gravada em outro computador aparece sem apagar o que está digitado no filtro; "Pagar" abre a baixa de Contas a Pagar; o lápis abre o pedido na aba Lançamento.
+
+**Testes:**
+- `test/reconciliation-expense.test.js` (servidor de verdade com banco simulado): conta paga, saída no banco na data do extrato, movimentação conciliada; repetir não duplica; retomada depois de interrupção; recusas; outra pessoa lançando;
+- `test/reconciliation-reopen-ui.test.js`: próxima pendente, formulário de despesa e painel "Conciliado";
+- `test/purchase-history-web.test.js`: regras do histórico (visíveis, ordem, adiantamento aplicado, filtros, créditos, totais e cartões).
+- Pela tela (Chromium): 19 conferências na conciliação e 24 no histórico, sem erro no navegador nem na API.
+
 ## Adiantamento que não pode ser excluído diz o motivo e o que fazer (16/12/2026, v339)
 
 **Defeito 1: devolução parcial.**
@@ -2449,8 +2490,10 @@ A aba Contas Bancárias é React (`web/modules/banking/`) e grava pela mesma API
   - concilia em lote até 30 correspondências exatas, tudo ou nada;
   - arquiva, classifica e desfaz, com histórico de quem e quando;
   - o mesmo título não pode ser conciliado duas vezes, nem em contas diferentes;
-  - "Registrar movimento no ERP" e "Criar título financeiro" usam identificador determinístico (repetir não duplica); o título nasce Pendente.
-- **Regra mantida:** conciliar **não** dá baixa em conta a pagar ou a receber, nem muda caixa ou saldo dos títulos. Só "Registrar movimento no ERP" mexe no saldo do banco; use apenas quando o movimento ainda não existir no extrato do ERP.
+  - "Registrar movimento no ERP" e "Criar título financeiro" usam identificador determinístico (repetir não duplica); o título nasce Pendente;
+  - "Lançar despesa" (v340) cria a conta a pagar já paga pela conta do banco, na data do extrato, e concilia, tudo num clique e sem duplicar;
+  - depois de conciliar, classificar ou arquivar, a próxima movimentação pendente abre sozinha (v340).
+- **Regra mantida:** conciliar **não** dá baixa em conta a pagar ou a receber, nem muda caixa ou saldo dos títulos. Só "Registrar movimento no ERP" e "Lançar despesa" mexem no saldo do banco; use os dois apenas quando o pagamento ainda não existir no ERP.
 - **Limite:** até 10.000 eventos por conta; acima disso, é preciso arquivar.
 - **Teste rápido:** importar `docs/examples/conciliacao-exemplo.ofx` duas vezes (a segunda não insere nada); ligar títulos de R$ 1.500 e R$ 1.000 a um débito de R$ 2.500 (diferença zero); tentar usar o mesmo título em outra conta (deve falhar).
 

@@ -86,23 +86,11 @@ test('segunda sessão não fecha pesagem já consolidada no Firebase',async()=>{
  await assert.rejects(runInNewContext(validate+'\nvalidateCloudSourceTickets({sourceTicketKeys:["T151"]})',ctx),/já foi fechada/);
 });
 
-test('histórico financeiro não conta pesagem de origem junto de pedido consolidado',()=>{
- const code=part(core,'function _compraHistoricoVisivel(ticket){','function renderTickets(){');
- const TICKETS_DB={T150:{ticket:'T150',status:'Consolidado',_consolidadoEm:'T151'},
-   T151:{ticket:'T151',status:'Pendente',_consolidado:true},
-   T152:{ticket:'T152',status:'Pendente'}};
- const ctx={TICKETS_DB};
- const testVisibility=runInNewContext(code+'\n_compraHistoricoVisivel',ctx);
- assert.equal(testVisibility(TICKETS_DB.T150),false);
- assert.equal(testVisibility(TICKETS_DB.T151),true);
- assert.equal(testVisibility(TICKETS_DB.T152),true);
- delete TICKETS_DB.T151;
- assert.equal(testVisibility(TICKETS_DB.T150),true);
-});
-
 test('paginador de compra aparece antes da tabela e nunca é escondido com <=25 compras',()=>{
  assert.match(pager,/key === 'compra-historico' \? 'beforebegin' : 'afterend'/);
- assert.match(core,/ERPListPager\?\.slice\('compra-historico',all,'tb-compras',renderTickets,\{alwaysShow:true\}\)/);
+ const history=file('../web/modules/purchase-history/ui/PurchaseHistory.tsx');
+ assert.match(history,/<Pager\s+alwaysShow/);
+ assert.ok(history.indexOf('<Pager')<history.indexOf('<table>'));
  assert.match(bootstrap,/const assetRevision = '20261110-parcial-cheques-v9'/);
  assert.match(html,/bootstrap\.js\?v=20261110-parcial-cheques-v9/);
 });

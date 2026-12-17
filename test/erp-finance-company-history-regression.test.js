@@ -116,16 +116,13 @@ test('compra quitada em PIX não transforma redução em crédito sem processo d
 });
 
 test('histórico de compras não grava Firebase durante filtros nem muda saldo',()=>{
- const start=core.indexOf('function renderTickets(){');
- const end=core.indexOf('function excluirEntradaCompra(',start);
- const source=core.slice(start,end);
- assert.ok(start>=0&&end>start);
- assert.doesNotMatch(source,/saveDB\(/);
- assert.doesNotMatch(source,/saveContasPagar\(/);
- assert.match(source,/ERPListPager\?\.slice\('compra-historico'/);
- assert.match(source,/all\.sort\(compararTicketsHistorico\)/);
- assert.match(template,/window\.ERPListPager\?\.reset\('compra-historico'\);renderTickets\(\)/);
- assert.match(source,/Reabrir edição/);
+ const ui=readFileSync(new URL('../web/modules/purchase-history/ui/PurchaseHistory.tsx',import.meta.url),'utf8');
+ const domain=readFileSync(new URL('../web/modules/purchase-history/domain/history.ts',import.meta.url),'utf8');
+ const island=readFileSync(new URL('../web/erp/purchase-history.tsx',import.meta.url),'utf8');
+ assert.doesNotMatch(ui+domain+island,/saveDB\(|saveContasPagar\(|fbSalvar|\.ref\(|fetch\(/);
+ assert.match(domain,/\.sort\(compareRows\)/);
+ assert.match(ui,/Reabrir edição/);
+ assert.match(core,/function renderTickets\(\)\{\}/);
 });
 
 test('nova compra consulta número disponível na nuvem antes do legado criar',async()=>{

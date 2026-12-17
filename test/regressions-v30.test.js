@@ -75,14 +75,12 @@ test('v30 Balanceiro uses the canonical active supplier view and does not accept
 });
 
 test('v30 Compra Sucata never treats missing financial totals as paid/NaN',()=>{
-  const start=appCoreV30.indexOf('function renderTickets()');
-  const end=appCoreV30.indexOf('// ── Save adiantamento',start);
-  const block=appCoreV30.slice(start,end);
-  assert.match(block,/Number\.isFinite/);
-  assert.match(block,/Aguard\. Preço/);
-  assert.match(block,/const totalCell=.*'—'/);
-  assert.match(block,/const adtCell=.*'—'/);
-  assert.match(block,/statusEspecial/);
+  const domain=fs.readFileSync('web/modules/purchase-history/domain/history.ts','utf8');
+  assert.match(domain,/Number\.isFinite/);
+  assert.match(domain,/Aguard\. Preço/);
+  assert.match(domain,/total: awaitingPrice \? null : total/);
+  assert.match(domain,/advance: awaitingPrice \|\| advanceOriginal === null \? null : applied/);
+  assert.match(domain,/const special = awaitingPrice \|\| rawStatus === 'Consolidado'/);
 });
 
 test('v30 contains reproducible Docker local environment without changing cloud architecture',()=>{

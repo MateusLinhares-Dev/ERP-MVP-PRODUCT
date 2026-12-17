@@ -48,6 +48,7 @@ test('interface não permite que listener Firebase sobrescreva decisão autoriza
   assert.match(ui,/return new Map\(Object\.entries\(workspace\?\.effectiveDecisions\|\|\{\}\)\)/);
   assert.match(ui,/if\(key!=='state'\)/);
   assert.match(ui,/scheduleSnapshotRefresh\(\)/);
-  assert.match(ui,/notify\(''\);state\.selected=open\.dataset\.open/);
+  assert.match(ui,/notify\(''\);selectEntry\(open\.dataset\.open,false\)/);
+  assert.match(ui,/function selectEntry\(id,scroll\)\{\n  const state=workspace;\n  state\.selected=id;/);
   assert.match(ui,/data-undo-partial/);
 });

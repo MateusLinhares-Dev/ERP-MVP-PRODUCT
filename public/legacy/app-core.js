@@ -9509,18 +9509,6 @@ function renderCheques(){
   }).join('');
 }
 
-function limparFiltrosCompra(){
-  const s=document.getElementById('filt-compra-status');
-  const d=document.getElementById('filt-compra-de');
-  const a=document.getElementById('filt-compra-ate');
-  const f=document.getElementById('filt-compra-forn');
-  if(s) s.value='todos';
-  if(d) d.value='';
-  if(a) a.value='';
-  if(f) f.value='';
-  renderTickets();
-}
-
 let _dcDbKey=null;
 function abrirDetalheCompra(dbKey){
   const t=TICKETS_DB[dbKey];
@@ -9778,25 +9766,6 @@ function removerAcrescimoCompra(idx){
   try{ renderTickets(); }catch(e){}
 }
 
-function compararTicketsHistorico(a,b){
-  const dataIso=function(d){
-    const s=String(d||'').trim();
-    return /^\d{2}\/\d{2}\/\d{4}$/.test(s)?s.slice(6)+'-'+s.slice(3,5)+'-'+s.slice(0,2):s;
-  };
-  const porData=dataIso(b.data).localeCompare(dataIso(a.data));
-  if(porData)return porData;
-  return String(b.ticket||b._dbKey||'').localeCompare(String(a.ticket||a._dbKey||''),'pt-BR',{numeric:true,sensitivity:'base'});
-}
-
-function _compraHistoricoVisivel(ticket){
-  if(!ticket || ticket._balSessao || ticket._rodEntrada || ticket.status==='Aguard. Saída')return false;
-  if(ticket.status==='Consolidado' && ticket._consolidadoEm){
-    const final=TICKETS_DB[String(ticket._consolidadoEm)];
-    if(final && final._consolidado===true)return false;
-  }
-  return true;
-}
-
 function _compraAdiantamentoAplicado(tk){
   const original=Math.max(0,Number(tk?.adiantamento||0));
   const total=Math.max(0,Number(tk?.totalGeral||0));
@@ -9810,170 +9779,10 @@ function _compraAdiantamentoAplicado(tk){
   return original;
 }
 
-function renderTickets(){
-  const tbody=document.getElementById('tb-compras');
-  if(!tbody)return;
-  const _numFinito=function(v, fallback){
-    const n=Number(v);
-    return Number.isFinite(n)?n:(fallback==null?0:fallback);
-  };
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-
-  const filtStatus=(document.getElementById('filt-compra-status')?.value)||'todos';
-  const filtDe=document.getElementById('filt-compra-de')?.value||'';
-  const filtAte=document.getElementById('filt-compra-ate')?.value||'';
-  const filtForn=document.getElementById('filt-compra-forn')?.value||'';
-
-  const toIso=d=>{
-    if(!d) return '';
-    if(d.includes('-')) return d;
-    const p=d.split('/'); return p[2]+'-'+p[1]+'-'+p[0];
-  };
-
-  const dlForn=document.getElementById('filt-compra-forn-list');
-  if(dlForn){
-    const nomesForn=[...new Set(Object.values(TICKETS_DB)
-      .filter(tk=>!tk._balSessao)
-      .map(tk=>tk.fornecedor||tk.fornecedorNome||tk.forn||'')
-      .filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-    dlForn.innerHTML=nomesForn.map(n=>`<option value="${esc(n)}">`).join('');
-  }
-
-  const baseTodos=Object.values(TICKETS_DB).filter(_compraHistoricoVisivel);
-  const creditosTodos=[];
-  Object.entries(ADT_POR_FORN).forEach(([cod,lista])=>{
-    lista.filter(a=>a.forma==='Crédito'&&a.status==='Pendente').forEach(a=>{ creditosTodos.push(a); });
-  });
-  const mesKpi=_hojeISO().slice(0,7);
-  const baseMes=baseTodos.filter(tk=>toIso(String(tk.data||tk.dataCompra||'')).slice(0,7)===mesKpi);
-  const totalCompradoKpi=baseMes.reduce((s,tk)=>s+(Number(tk.totalGeral)||0),0);
-  const totalAdtKpi=baseTodos.reduce((s,tk)=>s+_compraAdiantamentoAplicado(tk),0);
-  const totalSaldoKpi=baseTodos.reduce((s,tk)=>s+Math.max(0,(Number(tk.saldoPagar)||0)),0)
-                    - creditosTodos.reduce((s,c)=>s+Number(c.valor),0);
-  { const kpiT=document.getElementById('kpi-tickets-mes');
-    const kpiC=document.getElementById('kpi-total-compras');
-    const kpiA=document.getElementById('kpi-total-adt');
-    const kpiS=document.getElementById('kpi-saldo-pagar');
-    if(kpiT) kpiT.textContent=baseMes.length;
-    if(kpiC) kpiC.textContent='R$ '+fmt(totalCompradoKpi);
-    if(kpiA) kpiA.textContent='R$ '+fmt(totalAdtKpi);
-    if(kpiS) kpiS.textContent='R$ '+fmt(Math.max(0,totalSaldoKpi)); }
-
-  let all=Object.entries(TICKETS_DB).filter(([k,tk])=>_compraHistoricoVisivel(tk)).map(([k,tk])=>({...tk,_dbKey:k}));
-  if(filtStatus==='aguard_preco') all=all.filter(tk=>tk._balFinalizado && tk.status==='Aguard. Preço');
-  else if(filtStatus==='pendente') all=all.filter(tk=>{
-    const saldo=Number(tk.saldoPagar);
-    return tk.status==='Aguard. Preço'||tk.status==='Consolidado'||tk._balFinalizado||(tk.status!=='Pago'&&Number.isFinite(saldo)&&saldo>0);
-  });
-  else if(filtStatus==='pago') all=all.filter(tk=>{
-    const saldo=Number(tk.saldoPagar);
-    return tk.status!=='Aguard. Preço'&&tk.status!=='Consolidado'&&!tk._balFinalizado&&(tk.status==='Pago'||(Number.isFinite(saldo)&&saldo<=0));
-  });
-  if(filtForn){ const fn=filtForn.trim().toLowerCase(); all=all.filter(tk=>(tk.fornecedor||tk.fornecedorNome||tk.forn||'').toLowerCase().includes(fn)); }
-  if(filtDe) all=all.filter(tk=>toIso(tk.data)>=filtDe);
-  if(filtAte) all=all.filter(tk=>toIso(tk.data)<=filtAte);
-
-  const creditos=[];
-  if(filtStatus!=='pago'){
-    Object.entries(ADT_POR_FORN).forEach(([cod,lista])=>{
-      lista.filter(a=>a.forma==='Crédito'&&a.status==='Pendente').forEach(a=>{
-        const forn=FORNECEDORES.find(f=>f.cod===cod);
-        creditos.push({...a, fornNome:forn?forn.nome:cod});
-      });
-    });
-  }
-
-  const countEl=document.getElementById('filt-compra-count');
-  if(countEl) countEl.textContent=all.length+' registro'+(all.length!==1?'s':'');
-
-  if(all.length===0&&creditos.length===0){
-    window.ERPListPager?.slice('compra-historico',[],'tb-compras',renderTickets,{alwaysShow:true});
-    tbody.innerHTML=`<tr><td colspan="9" style="color:var(--gray);text-align:center;padding:20px">Nenhum registro encontrado</td></tr>`;
-    return;
-  }
-  all.sort(compararTicketsHistorico);
-  const pageTickets=window.ERPListPager?.slice('compra-historico',all,'tb-compras',renderTickets,{alwaysShow:true})||all;
-
-  let rows=pageTickets.map(tk=>{
-    const statusEspecial=tk.status==='Aguard. Preço'||tk.status==='Consolidado';
-    const saldoNum=Number(tk.saldoPagar);
-    const saldoFinito=Number.isFinite(saldoNum);
-    const totalFinito=Number.isFinite(Number(tk.totalGeral));
-    const adtFinito=Number.isFinite(Number(tk.adiantamento));
-    const isPago=!statusEspecial&&(tk.status==='Pago'||(saldoFinito&&saldoNum<=0));
-    const bgRow=isPago?'background:#f2faf3':'';
-    const statusBadge=tk.status==='Aguard. Preço'
-      ?'<span class="b b-pendente">Aguard. Preço</span>'
-      :tk.status==='Consolidado'
-        ?'<span class="b" style="background:#e8eaf6;color:#3949ab">Consolidado</span>'
-        :isPago
-          ?'<span class="b b-pago">Quitado</span>'
-          :'<span class="b b-pendente">Pendente</span>';
-    const saldoCell=statusEspecial||!saldoFinito
-      ?'<span style="color:#888">—</span>'
-      :saldoNum<0
-        ?'<span style="background:#ffd5d5;color:#c0392b;padding:2px 7px;border-radius:6px;font-size:.78rem;font-weight:700">⚠️ FORN. DEVE</span> R$ '+fmt(Math.abs(saldoNum))
-        :isPago
-          ?'<span style="color:#27ae60;font-weight:800">✅ Quitado</span>'
-          :'<b style="color:var(--primary)">R$ '+fmt(saldoNum)+'</b>';
-    const totalCell=(tk.status==='Aguard. Preço'||!totalFinito)?'—':'R$ '+fmt(tk.totalGeral);
-    const appliedAdvance=_compraAdiantamentoAplicado(tk);
-    const adtCell=(tk.status==='Aguard. Preço'||!adtFinito)?'—':'<span title="'+(Number(tk.adiantamento||0)>appliedAdvance?'Adiantamento original R$ '+fmt(tk.adiantamento)+'; excedente de R$ '+fmt(Number(tk.adiantamento)-appliedAdvance)+' registrado como saldo do fornecedor':'Valor efetivamente aplicado')+'">R$ '+fmt(appliedAdvance)+'</span>';
-    return `<tr style="${bgRow}">
-      <td><b>${tk.ticket}</b></td>
-      <td>${fmtDate(tk.data)||'—'}</td>
-      <td style="cursor:pointer;color:#1565c0;text-decoration:underline" onclick="phase4PurchaseEditTicket('${tk._dbKey}')" title="Editar pedido na aba Lançamento">${tk.fornecedor}</td>
-      <td>${(tk.itens||[]).reduce((s,i)=>s+Number(i.pesoLiq||0),0).toFixed(1)} kg</td>
-      <td style="cursor:pointer;color:#1565c0;text-decoration:underline" onclick="phase4PurchaseEditTicket('${tk._dbKey}')" title="Editar pedido na aba Lançamento">${totalCell}</td>
-      <td>${adtCell}</td>
-      <td style="font-weight:800">${saldoCell}</td>
-      <td>${statusBadge}</td>
-      <td style="display:flex;gap:4px;align-items:center">
-        ${isPago
-          ? (tk._pagoUndo
-            ? '<button onclick="desmarcarCompraPaga(\''+tk._dbKey+'\')" title="Desfazer marcação manual de pago" style="background:#e0e7ef;color:#556;border:none;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:.75rem;font-weight:700">↩️</button>'
-            : '<button type="button" onclick="phase4PurchaseEditTicket(\''+tk._dbKey+'\')" title="Reabrir o formulário de edição sem estornar adiantamentos ou PIX" style="background:#e9f3ed;color:#24633f;border:1px solid #b6d8c4;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:.72rem;font-weight:700">↩ Reabrir edição</button>')
-          : '<button type="button" data-ticket="'+esc(String(tk.ticket||''))+'" onclick="abrirBaixaCompraNoFinanceiro(this.dataset.ticket)" title="Abrir a baixa financeira deste ticket em Contas a Pagar" style="background:#1a7f4b;color:#fff;border:none;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:.75rem;font-weight:700">💳 Pagar</button>'}
-        <button onclick="phase4PurchaseEditTicket('${tk._dbKey}')" title="Editar pedido completo na aba Lançamento" style="background:#1a3a2a;color:#fff;border:none;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:.75rem">✏️</button>
-        <button class="btn-edit-danger" onclick="excluirEntradaCompra('${tk._dbKey}')" title="Excluir entrada" style="font-size:.75rem">🗑️</button>
-      </td>
-    </tr>`;
-  }).join('');
-
-  if(creditos.length>0){
-    rows+=`<tr style="background:#e8eceb">
-      <td colspan="9" style="color:#fff;font-weight:700;font-size:.82rem;padding:8px 12px;letter-spacing:.5px">
-        ⚠️ FORNECEDORES COM SALDO NEGATIVO (CRÉDITO A DESCONTAR NA PRÓXIMA COMPRA)
-      </td></tr>`;
-    rows+=creditos.map(c=>`
-      <tr>
-        <td><b style="color:#c0392b;font-size:.95rem">⚠️ ${c.cod}</b></td>
-        <td style="color:#c0392b">${fmtDate(c.data)||'—'}</td>
-        <td style="color:#c0392b;font-weight:700">${c.fornNome}</td>
-        <td colspan="2" style="color:#c0392b;font-style:italic">SALDO DEVEDOR da carga anterior${c.obs?' – '+c.obs:''}</td>
-        <td>—</td>
-        <td style="font-weight:900;color:#c0392b;font-size:1rem">R$ ${fmt(c.valor)}</td>
-        <td><span style="background:#c0392b;color:#fff;padding:3px 10px;border-radius:10px;font-size:.75rem;font-weight:700">⚠️ SALDO DEVEDOR</span></td>
-        <td></td>
-      </tr>`).join('');
-  }
-
-  if(all.length>0){
-    const totPeso=all.reduce((s,tk)=>s+(tk.itens?tk.itens.reduce((ss,i)=>ss+Number(i.pesoLiq||0),0):0),0);
-    const totVal=all.reduce((s,tk)=>s+Number(tk.totalGeral||0),0);
-    const totAdt=all.reduce((s,tk)=>s+_compraAdiantamentoAplicado(tk),0);
-    const totSaldo=all.reduce((s,tk)=>s+Math.max(0,Number(tk.saldoPagar||0)),0);
-    rows+=`<tr style="background:#e8f5e9;font-weight:800;border-top:2px solid #27ae60">
-      <td colspan="3" style="text-align:right;padding:8px 12px;color:#1a5e2a">📊 TOTAL (${all.length} ticket${all.length!==1?'s':''})</td>
-      <td style="text-align:center;color:#1a5e2a">${totPeso.toFixed(1)} kg</td>
-      <td style="color:#1a5e2a;font-size:1.05rem">R$ ${fmt(totVal)}</td>
-      <td style="color:#856404">R$ ${fmt(totAdt)}</td>
-      <td style="color:var(--primary);font-size:1.05rem">R$ ${fmt(totSaldo)}</td>
-      <td colspan="2"></td>
-    </tr>`;
-  }
-  tbody.innerHTML=rows;
-}
+function renderTickets(){}
+window.erpPurchaseHistoryBridge={
+  snapshot:function(){ return {tickets:TICKETS_DB||{},advances:ADT_POR_FORN||{},suppliers:FORNECEDORES||[]}; }
+};
 
 const _purchaseDeletePending=new Set();
 async function excluirEntradaCompra(ticket,jaConfirmado){

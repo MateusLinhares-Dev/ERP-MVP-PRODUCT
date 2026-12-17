@@ -11,39 +11,6 @@ const between = (start, end) => {
   return core.slice(from, to);
 };
 
-function purchaseKpis(tickets, today) {
-  const elements = {};
-  const block = between('  const baseTodos=Object.values(TICKETS_DB)', '\n\n  let all=');
-  const context = {
-    TICKETS_DB: tickets,
-    ADT_POR_FORN: { F1: [{ forma: 'Crédito', status: 'Pendente', valor: 50 }] },
-    _compraHistoricoVisivel: (ticket) => Boolean(ticket) && !ticket._balSessao,
-    _compraAdiantamentoAplicado: (ticket) => Number(ticket.adiantamento) || 0,
-    _hojeISO: () => today,
-    toIso: (value) => (value.includes('-') ? value : value.split('/').reverse().join('-')),
-    fmt: (value) => value.toFixed(2),
-    document: { getElementById: (id) => (elements[id] ||= { textContent: '' }) },
-  };
-  runInNewContext(block, context);
-  return Object.fromEntries(Object.entries(elements).map(([id, element]) => [id, element.textContent]));
-}
-
-test('Compra de Sucata: os cartões do mês contam só as compras do mês, como o Painel', () => {
-  const kpis = purchaseKpis(
-    {
-      T1: { data: '2026-11-20', totalGeral: 1000, saldoPagar: 300, adiantamento: 700 },
-      T2: { data: '2026-12-02', totalGeral: 400, saldoPagar: 400 },
-      T3: { data: '05/12/2026', totalGeral: 250, saldoPagar: 0, adiantamento: 250 },
-      T4: { data: '2026-12-03', totalGeral: 999, _balSessao: true },
-    },
-    '2026-12-11',
-  );
-  assert.equal(kpis['kpi-tickets-mes'], 2);
-  assert.equal(kpis['kpi-total-compras'], 'R$ 650.00');
-  assert.equal(kpis['kpi-total-adt'], 'R$ 950.00');
-  assert.equal(kpis['kpi-saldo-pagar'], 'R$ 650.00');
-});
-
 test('reabrir/excluir venda: só avisa que desfaz banco quando a parcela tem lançamento ligado', () => {
   const block = between('function _vendaNoBanco(v){', '\nfunction _vendaBaixaPrevista');
   const context = { CONTAS_RECEBER: [] };

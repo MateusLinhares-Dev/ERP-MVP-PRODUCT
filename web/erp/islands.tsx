@@ -23,6 +23,7 @@ import { installPayables } from './payables.js';
 import { installBanking } from './banking.js';
 import { installChequeControl } from './cheque-control.js';
 import { installCustomerLedger } from './customer-ledger.js';
+import { installPurchaseHistory } from './purchase-history.js';
 
 const CHEQUE_REPORT = 'adt-cheques-report';
 const roots = new Map<string, Root>();
@@ -250,3 +251,4 @@ installBanking();
 installChequeControl();
 installSales();
 installCustomerLedger();
+installPurchaseHistory();

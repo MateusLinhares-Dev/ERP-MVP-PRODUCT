@@ -1,0 +1,214 @@
+.erp-purchase-kpis {
+  margin-bottom: 14px;
+}
+
+.erp-purchase-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 0 10px;
+  align-items: center;
+}
+
+.erp-purchase-filters label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.erp-purchase-filters label > span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gray);
+  text-transform: uppercase;
+}
+
+.erp-purchase-filters select,
+.erp-purchase-filters input {
+  font-size: 0.82rem;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.erp-purchase-filters #filt-compra-forn {
+  min-width: 180px;
+}
+
+.erp-purchase-clear {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #fff;
+  cursor: pointer;
+  color: var(--gray);
+}
+
+.erp-purchase-count {
+  font-size: 0.78rem;
+  color: var(--gray);
+  margin-left: auto;
+}
+
+.erp-purchase-table-wrap {
+  overflow-x: auto;
+}
+
+.erp-purchase-history tr.erp-purchase-paid {
+  background: #f2faf3;
+}
+
+.erp-purchase-link {
+  cursor: pointer;
+  color: #1565c0;
+  text-decoration: underline;
+}
+
+.erp-purchase-empty {
+  color: var(--gray);
+  text-align: center;
+  padding: 20px;
+}
+
+.erp-purchase-muted {
+  color: #888;
+}
+
+.erp-purchase-owes {
+  background: #ffd5d5;
+  color: #c0392b;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.erp-purchase-settled {
+  color: #27ae60;
+  font-weight: 800;
+}
+
+.erp-purchase-due {
+  color: var(--primary);
+}
+
+.erp-purchase-balance {
+  font-weight: 800;
+}
+
+.erp-purchase-consolidated {
+  background: #e8eaf6;
+  color: #3949ab;
+}
+
+.erp-purchase-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.erp-purchase-actions button {
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 0.75rem;
+}
+
+.erp-purchase-actions .erp-purchase-unmark {
+  background: #e0e7ef;
+  color: #556;
+  border: none;
+  font-weight: 700;
+}
+
+.erp-purchase-actions .erp-purchase-reopen {
+  background: #e9f3ed;
+  color: #24633f;
+  border: 1px solid #b6d8c4;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.erp-purchase-actions .erp-purchase-pay {
+  background: #1a7f4b;
+  color: #fff;
+  border: none;
+  font-weight: 700;
+}
+
+.erp-purchase-actions .erp-purchase-edit {
+  background: #1a3a2a;
+  color: #fff;
+  border: none;
+}
+
+.erp-purchase-credit-head {
+  background: #e8eceb;
+}
+
+.erp-purchase-credit-head td {
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 8px 12px;
+  letter-spacing: 0.5px;
+}
+
+.erp-purchase-credit td {
+  color: #c0392b;
+}
+
+.erp-purchase-credit td:first-child b {
+  font-size: 0.95rem;
+}
+
+.erp-purchase-credit-name {
+  font-weight: 700;
+}
+
+.erp-purchase-credit-note {
+  font-style: italic;
+}
+
+.erp-purchase-credit-amount {
+  font-weight: 900;
+  font-size: 1rem;
+}
+
+.erp-purchase-credit-badge {
+  background: #c0392b;
+  color: #fff;
+  padding: 3px 10px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.erp-purchase-total {
+  background: #e8f5e9;
+  font-weight: 800;
+  border-top: 2px solid #27ae60;
+}
+
+.erp-purchase-total td {
+  color: #1a5e2a;
+}
+
+.erp-purchase-total td:first-child {
+  text-align: right;
+  padding: 8px 12px;
+}
+
+.erp-purchase-total-value,
+.erp-purchase-total-balance {
+  font-size: 1.05rem;
+}
+
+.erp-purchase-total .erp-purchase-total-advance {
+  color: #856404;
+}
+
+.erp-purchase-total .erp-purchase-total-balance {
+  color: var(--primary);
+}

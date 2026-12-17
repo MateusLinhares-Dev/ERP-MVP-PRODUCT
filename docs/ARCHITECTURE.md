@@ -187,6 +187,14 @@ O ERP antigo continua sendo a "casca" (menu, abas, login, sincronização). Cada
     - impressão do pedido de venda no padrão da notinha (`web/shared/print/order-print.ts`);
     - saíram do `app-core.js` o modal de venda, a edição em modal, o histórico antigo e o recebimento por linhas; saíram do `phase1-commercial.js` os remendos do modal;
     - `om('venda')`, `editVenda(i)`, `verVendaDoCR`, `fcLancarVenda` e `renderVendas` passaram a abrir ou redesenhar a versão React.
+  - Histórico de compras (`web/modules/purchase-history/`, ligado em `web/erp/purchase-history.tsx`), 17/12/2026, v340:
+    - os 4 cartões do topo da Compra de Sucata entram em `#compra-kpis-app`; a aba "Histórico" entra em `#compras-historico-app`;
+    - regras puras em `web/modules/purchase-history/domain/history.ts`: quais notinhas aparecem (sem pesagem aberta, sem consolidada, sem venda), ordem (data mais nova, depois número), adiantamento aplicado, filtros, créditos de fornecedor e totais;
+    - os dados vêm de `window.erpPurchaseHistoryBridge.snapshot()` (tickets, adiantamentos e fornecedores do ERP antigo);
+    - os botões continuam chamando as funções antigas (`phase4PurchaseEditTicket`, `excluirEntradaCompra`, `abrirBaixaCompraNoFinanceiro`, `desmarcarCompraPaga`, impressão da notinha);
+    - `renderTickets` passou a redesenhar a versão React; saíram do `app-core.js` a lista, a ordenação e o limpar filtros antigos, e do `phase1-purchase.js` o remendo do histórico;
+    - o paginador fica sempre visível (`Pager alwaysShow`), como já era no histórico antigo;
+    - a aba "Lançamento" e a fila de pesagens continuam na tela antiga.
   - **CSS das telas React:** o Vite gera `dist/web/erp-islands-<hash>.css` e o `build.mjs` grava a lista em `webIslandsStyles` no `bootstrap.js`, que carrega o CSS antes das ilhas. O `verify-deployment-artifacts.mjs` reprova o deploy sem esse arquivo.
   - As telas React usam os mesmos ids e classes, então o CSS e os testes de tela continuaram valendo.
   - **Menus e redesenho:** quando outro computador grava, a sincronização redesenha a aba ativa. Menu suspenso que morre no redesenho fecha sozinho (foi o defeito do "Mais" em Contas bancárias, 13/11/2026). Menus soltos na página devem se prender de novo ao botão após o redesenho, e a recarga é adiada enquanto um menu listado em `_FB_MENUS_ABERTOS` (`firebase-sync.js`) estiver aberto.

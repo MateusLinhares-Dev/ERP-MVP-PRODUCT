@@ -153,12 +153,7 @@
 
         <div class="tab-panel" id="tab-compra_sucata">
       <div class="sec-title">🛒 Compra de Sucata</div>
-            <div class="kpi-grid" style="margin-bottom:14px">
-        <div class="kpi g"><div class="kpi-lbl">Tickets (mês)</div><div class="kpi-val" id="kpi-tickets-mes">0</div><div class="kpi-sub">Entradas registradas</div></div>
-        <div class="kpi g"><div class="kpi-lbl">Total Comprado (mês)</div><div class="kpi-val" id="kpi-total-compras">R$ 0</div><div class="kpi-sub">Valor bruto</div></div>
-        <div class="kpi r"><div class="kpi-lbl">Total Adiantado</div><div class="kpi-val" id="kpi-total-adt">R$ 0</div><div class="kpi-sub">Já pago</div></div>
-        <div class="kpi o"><div class="kpi-lbl">Saldo a Pagar</div><div class="kpi-val" id="kpi-saldo-pagar">R$ 0</div><div class="kpi-sub">Pendente</div></div>
-      </div>
+            <div id="compra-kpis-app"></div>
       <div id="cheq-secretaria-banner" style="display:none"></div>
             <div style="display:flex;gap:0;border-bottom:2px solid #ddd;margin-bottom:16px">
         <button id="cst-btn-pesagens" onclick="csTab('pesagens')"
@@ -190,37 +185,7 @@
       </div>
 
             <div id="cst-historico" style="display:none">
-        <div style="display:flex;flex-wrap:wrap;gap:10px;padding:0 0 10px;align-items:center">
-          <div style="display:flex;align-items:center;gap:6px">
-            <label style="font-size:.78rem;font-weight:700;color:var(--gray);text-transform:uppercase">Status:</label>
-            <select id="filt-compra-status" onchange="window.ERPListPager?.reset('compra-historico');renderTickets()" style="font-size:.82rem;padding:4px 8px;border:1px solid var(--border);border-radius:5px">
-              <option value="todos" selected>Todos</option>
-              <option value="pendente">Pendentes</option>
-              <option value="pago">Quitados</option>
-            </select>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px">
-            <label style="font-size:.78rem;font-weight:700;color:var(--gray);text-transform:uppercase">Fornecedor:</label>
-            <input id="filt-compra-forn" list="filt-compra-forn-list" placeholder="🔍 Digite o nome..." oninput="window.ERPListPager?.reset('compra-historico');renderTickets()" autocomplete="off" style="font-size:.82rem;padding:4px 8px;border:1px solid var(--border);border-radius:5px;min-width:180px">
-            <datalist id="filt-compra-forn-list"></datalist>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px">
-            <label style="font-size:.78rem;font-weight:700;color:var(--gray);text-transform:uppercase">De:</label>
-            <input type="date" id="filt-compra-de" onchange="window.ERPListPager?.reset('compra-historico');renderTickets()" style="font-size:.82rem;padding:4px 8px;border:1px solid var(--border);border-radius:5px">
-          </div>
-          <div style="display:flex;align-items:center;gap:6px">
-            <label style="font-size:.78rem;font-weight:700;color:var(--gray);text-transform:uppercase">Até:</label>
-            <input type="date" id="filt-compra-ate" onchange="window.ERPListPager?.reset('compra-historico');renderTickets()" style="font-size:.82rem;padding:4px 8px;border:1px solid var(--border);border-radius:5px">
-          </div>
-          <button onclick="limparFiltrosCompra()" style="font-size:.78rem;padding:4px 10px;border:1px solid var(--border);border-radius:5px;background:#fff;cursor:pointer;color:var(--gray)">✕ Limpar</button>
-          <span id="filt-compra-count" style="font-size:.78rem;color:var(--gray);margin-left:auto"></span>
-        </div>
-        <div style="overflow-x:auto">
-          <table>
-                        <thead><tr><th>Ticket</th><th>Data</th><th>Fornecedor</th><th>Peso Liq. (kg)</th><th>Total R$</th><th>Adiantamento R$</th><th>Saldo</th><th>Status</th><th></th></tr></thead>
-            <tbody id="tb-compras"></tbody>
-          </table>
-        </div>
+        <div id="compras-historico-app"></div>
       </div>
     </div>
 

@@ -3,6 +3,8 @@ import type { Database } from 'firebase-admin/database';
 import type { Identity } from '../../../shared/auth/identity.js';
 import { AppError } from '../../../shared/errors/app-error.js';
 import { runTransaction } from '../../../shared/firebase/rtdb-transaction.js';
+import { changePayable } from '../../payables/application/payable-registry.js';
+import { payPayable } from '../../payables/application/payables.js';
 import {
   ABS,
   cents,
@@ -375,6 +377,164 @@ async function createBankEntry(
   return { created: result.committed, id, record: entry };
 }
 
+const EXPENSE_CLAIM_MS = 120_000;
+const DONE_STATUSES = ['reconciled', 'classified', 'archived'];
+const isRow = (value: unknown): value is Row =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+function operationFor(code: string, importId: string, step: string): string {
+  const hex = createHash('sha256')
+    .update(code + '|' + importId + '|' + step)
+    .digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+const allocatedTo = (decision: Decision | undefined, movementId: string): boolean =>
+  Boolean(movementId) &&
+  Array.isArray(decision?.allocations) &&
+  decision.allocations.some((item) => item.kind === 'bankEntry' && String(item.id) === movementId);
+
+async function createExpense(
+  db: Database,
+  identity: Identity,
+  input: ReconciliationInput,
+  code: string,
+  account: Row,
+  imports: Record<string, ImportedMovement>,
+  legacy: Record<string, Decision>,
+) {
+  const importId = safeText(input.importId, 100);
+  const imported = imports[importId];
+  if (!imported) throw forbidden('Movimentação importada não encontrada', 404);
+  let raw: bigint;
+  try {
+    raw = cents(imported.amountCents);
+  } catch {
+    throw forbidden('Valor da movimentação bancária inválido');
+  }
+  if (raw >= 0n)
+    throw forbidden('Só uma saída do banco vira despesa. Para entrada, use "Registrar movimento no ERP".');
+  if (identity.canPayables !== true)
+    throw forbidden('Seu perfil não pode lançar em Contas a Pagar.', 403, 'PAYABLES_REQUIRED');
+  if (input.confirm !== true) throw forbidden('Confirme o lançamento da despesa');
+  const description = safeText(input.description || imported.description, 240);
+  const category = safeText(input.category, 80);
+  const party = safeText(input.party, 160);
+  const company = safeText(input.company || account.empresa, 80);
+  if (!description) throw forbidden('Informe a descrição da despesa');
+  if (!category) throw forbidden('Informe a categoria da despesa');
+  if (!company) throw forbidden('Selecione a empresa responsável pela despesa');
+  const date = valueDate(imported.date);
+  const amountCents = ABS(raw);
+  const amount = Number(amountCents) / 100;
+  const markerRef = db.ref('erp/bankReconciliationExpenses/' + code + '/' + importId);
+  const decisionOf = async (): Promise<Decision | undefined> => {
+    const state = (await db.ref('erp/bankReconciliationState/' + code).get()).val() as BankState | null;
+    return state?.decisions?.[importId] ?? legacy[importId];
+  };
+  const before = await decisionOf();
+  const previous = (await markerRef.get()).val();
+  const known = isRow(previous) ? safeText(previous.movementId, 100) : '';
+  if (before && DONE_STATUSES.includes(String(before.status))) {
+    if (allocatedTo(before, known))
+      return { created: false, payableId: safeText((previous as Row).payableId, 100), movementId: known };
+    throw forbidden(
+      'Esta movimentação já está ' +
+        (STATUS_LABELS[String(before.status)] || 'processado') +
+        '. Desfaça antes de lançar uma despesa para ele.',
+      409,
+    );
+  }
+  if (before?.status === 'partial')
+    throw forbidden(
+      'Esta movimentação já está conciliada em parte. Desfaça a conciliação parcial antes.',
+      409,
+    );
+  const now = Date.now();
+  const claim = await runTransaction(markerRef, (current) => {
+    const stored = isRow(current) ? current : null;
+    if (stored?.movementId) return stored;
+    if (stored && stored.actor !== identity.erpUser && now - Number(stored.startedAt || 0) < EXPENSE_CLAIM_MS)
+      return undefined;
+    return { ...(stored ?? {}), actor: identity.erpUser, startedAt: now };
+  });
+  if (!claim.committed)
+    throw forbidden('Outra pessoa está lançando esta despesa agora. Aguarde e clique em Atualizar.', 409);
+  const marker = (claim.snapshot?.val() ?? {}) as Row;
+  let payableId = safeText(marker.payableId, 100);
+  let movementId = safeText(marker.movementId, 100);
+  let bankMovement: Row | null = null;
+  if (!payableId) {
+    const created = await changePayable(
+      identity,
+      {
+        action: 'create',
+        operationId: operationFor(code, importId, 'expense'),
+        payable: {
+          desc: description,
+          cred: party,
+          cat: category,
+          tipoForn: 'despesa',
+          empresa: company,
+          valor: amount,
+          venc: date,
+          bancoCod: code,
+          obs: 'Lançada pela conciliação bancária.',
+        },
+      },
+      { db },
+    );
+    const rowsCreated = Array.isArray(created.payables) ? (created.payables as Row[]) : [];
+    payableId = safeText(rowsCreated[0]?.id, 100);
+    if (!payableId) throw forbidden('A despesa não foi criada. Tente de novo.', 500);
+    await markerRef.update({ payableId });
+  }
+  if (!movementId) {
+    const payable = (await db.ref('erp/contasPagar/' + payableId).get()).val() as Row | null;
+    if (!payable)
+      throw forbidden('A despesa lançada não está mais em Contas a Pagar. Atualize a tela e confira.', 409);
+    if (payable.status === 'Pago' && payable.movBancoIdCP) movementId = safeText(payable.movBancoIdCP, 100);
+    else {
+      const paid = await payPayable(
+        identity,
+        {
+          payableId,
+          operationId: operationFor(code, importId, 'payment'),
+          bankCode: code,
+          date,
+          amount,
+          advanceAmount: 0,
+          obs: 'Conciliação bancária',
+        },
+        { db },
+      );
+      bankMovement = isRow(paid.bankMovement) ? paid.bankMovement : null;
+      movementId = safeText(bankMovement?.id, 100);
+    }
+    if (!movementId)
+      throw forbidden('O pagamento da despesa não gerou saída no banco. Confira em Contas a Pagar.', 500);
+    await markerRef.update({ movementId });
+  }
+  if (!allocatedTo(await decisionOf(), movementId))
+    await executeReconciliation(
+      identity,
+      {
+        action: 'reconcile',
+        bankCode: code,
+        importId,
+        status: 'reconciled',
+        allocations: [{ kind: 'bankEntry', id: movementId, amountCents: amountCents.toString() }],
+        adjustmentCents: '0',
+        category,
+        notes: description,
+      },
+      { db },
+    );
+  await markerRef.update({ done: true, finishedAt: Date.now() });
+  if (!bankMovement) bankMovement = (await db.ref('erp/lancBanco/' + movementId).get()).val() as Row | null;
+  return { created: true, payableId, movementId, bankMovement };
+}
+
 const STATUS_LABELS: Record<string, string> = {
   reconciled: 'conciliada',
   classified: 'classificada',
@@ -419,6 +579,7 @@ export async function executeReconciliation(
   }
   if (action === 'create-title') return createTitle(db, identity, input, code, account, imports);
   if (action === 'create-bank-entry') return createBankEntry(db, identity, input, code, imports);
+  if (action === 'create-expense') return createExpense(db, identity, input, code, account, imports, legacy);
   if (!['reconcile', 'classify', 'archive', 'undo', 'batch'].includes(action))
     throw forbidden('Ação não suportada');
   if (action === 'batch' && (!Array.isArray(input.items) || !input.items.length || input.items.length > 30)) {
