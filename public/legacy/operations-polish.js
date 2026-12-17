@@ -58,7 +58,6 @@
   }
 
   function init(){
-    ledgerFilter({rootId:'tab-fin_clientes',tbodyId:'fc-extrato',options:[['','Todas as movimentações'],['venda','Vendas'],['adiantamento','Adiantamentos'],['cheque','Cheques'],['pagamento','Pagamentos']]});
     ledgerFilter({rootId:'modal-ficha-cli',tbodyId:'fc-tbody',options:[['','Todos os status'],['depósito','Depósitos'],['pago','Pagos'],['pendente','Pendentes']]});
     ledgerFilter({rootId:'modal-ficha-forn',tbodyId:'ff-tbody',options:[['','Todos os status'],['pago','Pagos'],['pendente','Pendentes']]});
     userSearch();

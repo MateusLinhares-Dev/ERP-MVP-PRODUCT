@@ -223,6 +223,28 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Ficha do cliente em React; ficha aberta mostra o que outro computador lançou (17/12/2026, v351)
+
+**Defeito corrigido (ficha aberta parada):** a aba Ficha do cliente não estava na lista de redesenho da v350 (`_FB_RENDER_ABA`). O redesenho que ela tinha (`_fcRedesenharSeAberta`) só roda quando o sistema abre.
+- Com dois computadores (cópia da produção de 17/12), A recebeu R$ 123,45 de um cliente pelo servidor. B estava com a ficha desse cliente aberta.
+- O pagamento chegou à memória de B, mas a tela continuou em R$ 1.257.210,00 até trocar de aba. Quem estava atendendo o cliente via o saldo velho.
+- Agora a aba está na lista e redesenha a subaba aberta: Extrato, Resumo ou Adiant/Cheques. No mesmo teste, a ficha de B passou sozinha para R$ 1.257.086,55.
+- O aviso de permuta não pisca mais a cada redesenho: o texto antigo fica até chegar a resposta nova.
+
+**Migração:** a aba Ficha do cliente passou para React ([web/modules/customer-ledger/](../web/modules/customer-ledger/)). O cálculo do extrato saiu do `app-core.js` (`_fcMovimentos`, `_fcTotais`, lista de clientes) e foi para `domain/statement.ts`. O código antigo só guarda o cliente escolhido (`_fcCliente`) e chama a tela nova pelos mesmos nomes de antes (`renderFichaCliente`, `fcSelecionarCliente`, `fcRenderResumo`). A janela da ficha aberta pela tela Clientes não mudou.
+
+Conferência com a cópia da produção de 17/12, versão antiga e nova lado a lado:
+- 36 clientes, 91 linhas de extrato, os quatro quadros, a situação, os botões de cada linha, o resumo de 23 clientes e o total geral: **nenhuma diferença**;
+- adiantamento, cheque, cheque devolvido, saldo anterior ao sistema e nomes em duas grafias não aparecem na produção hoje; ficaram cobertos pelos testes antigos, refeitos sobre o cálculo novo.
+
+**O que mudou na tela:**
+- **Período, PDF e WhatsApp:** antes, a faixa "De / Até / PDF / WhatsApp" só aparecia na aba se alguém tivesse aberto a ficha pela tela Clientes antes. O filtro escondia linhas uma vez só: qualquer redesenho mostrava tudo de novo com as datas ainda preenchidas, e o PDF saía com tudo. Linhas com data no formato aaaa-mm-dd sumiam sempre. Agora a faixa fica sempre na ficha, o período continua aplicado depois de redesenhar e, com "De", a primeira linha é "Saldo anterior a dd/mm/aaaa", como na Ficha do fornecedor. O PDF sai com as linhas da tela, o saldo anterior e a situação.
+- **Busca de movimentação e filtro por tipo:** são da própria tela. Continuam aplicados depois de um pagamento ou de um redesenho.
+- **Datas:** todas aparecem como dd/mm/aaaa.
+- **Quitar saldo:** continua fora da aba, como já era.
+
+Testes: `test/customer-statement-web.test.js` (novo), `test/client-ficha-tab.test.js` e `test/customer-name-variants.test.js` (refeitos sobre `statement.ts`), `test/sync-open-tab-refresh.test.js` (Ficha do cliente na lista de redesenho). Na tela: 34 verificações de uso e 8 com dois computadores.
+
 ## Notinha não chama adiantamento novo de "saldo devedor anterior"; Ficha do fornecedor por período começa do saldo anterior (17/12/2026, v350)
 
 **Queixa da cliente (KUKA, F104, T4247 de 16/12):** a notinha mostrava "Saldo devedor anterior descontado R$ 69.016,25 · Sobra das compras anteriores". Ela disse que o fornecedor não ficou devendo nada: a carga anterior (T3759, 14/12) fechou com R$ 42.503,75 a pagar para ele. O saldo a pagar, R$ 289.298,65, estava certo, e ela confirmou.
@@ -279,7 +301,7 @@ Testes: `test/purchase-order-print.test.js` (caso KUKA, adiantamento que pagou c
 
 **Defeito corrigido junto (Almoxarifado):** abrir a subaba "Por funcionário" apagava o "Responsável" já escolhido no formulário de movimentação. `_alxPopFuncSel` refazia a lista antes de guardar a escolha. Agora guarda antes.
 
-**Sem defeito:** a Ficha do cliente já se redesenhava por outro caminho (`_fcRedesenharSeAberta`). A aba Fiscal não tem dados na produção e ficou de fora.
+A aba Fiscal não tem dados na produção e ficou de fora. A Ficha do cliente também ficou de fora nesta versão e foi corrigida na v351.
 
 Testes novos: `test/sync-open-tab-refresh.test.js` (reprova aba da lista que não existe na tela e função que não existe no sistema) e `test/sync-merge-unowned-nodes.test.js` (Custo da Casa, veículos e limite da viagem).
 

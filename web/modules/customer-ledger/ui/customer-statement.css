@@ -1,0 +1,178 @@
+#tab-fin_clientes #fc-cli-busca {
+  width: 100%;
+  max-width: 320px;
+  padding: 8px 12px;
+  border: 1.5px solid #cfe3d6;
+  border-radius: 22px;
+  font-size: 0.85rem;
+  margin-bottom: 10px;
+}
+
+#tab-fin_clientes #fc-cli-box {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-height: 116px;
+  overflow-y: auto;
+}
+
+#tab-fin_clientes #fc-cli-box .fc-chip {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 12px;
+  border: 2px solid #cfe3d6;
+  border-radius: 6px;
+  background: #fff;
+  color: #1a5e2a;
+  cursor: pointer;
+  margin: 0;
+  min-height: 0;
+  box-shadow: none;
+}
+
+#tab-fin_clientes #fc-cli-box .fc-chip-ativo {
+  border-color: #1a5e2a;
+  background: #1a5e2a;
+  color: #fff;
+}
+
+#tab-fin_clientes .fc-chips-vazio {
+  color: #999;
+  font-size: 0.85rem;
+}
+
+#tab-fin_clientes .fc-tipo {
+  display: inline-block;
+  border-radius: 20px;
+  padding: 2px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#tab-fin_clientes .fc-kg {
+  color: #888;
+}
+
+#tab-fin_clientes .fc-deb {
+  color: #c0392b;
+  font-weight: 700;
+}
+
+#tab-fin_clientes .fc-cred {
+  color: #1a5e2a;
+  font-weight: 700;
+}
+
+#tab-fin_clientes .fc-acoes {
+  text-align: center;
+  white-space: nowrap;
+}
+
+#tab-fin_clientes .fc-situacao-badge {
+  display: inline-block;
+  border-radius: 8px;
+  padding: 4px 12px;
+  font-weight: 800;
+}
+
+#tab-fin_clientes .fc-situacao-ok {
+  background: #e8f5e9;
+  color: #1a5e2a;
+}
+
+#tab-fin_clientes .fc-situacao-deve {
+  background: #fdecea;
+  color: #c0392b;
+}
+
+#tab-fin_clientes .fc-extrato-vazio {
+  text-align: center;
+  color: #999;
+  padding: 18px;
+}
+
+#tab-fin_clientes .fc-linha-anterior td {
+  background: #f6f8f6;
+  font-style: italic;
+}
+
+#tab-fin_clientes .fc-periodo {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  flex-wrap: wrap;
+  margin: 10px 16px;
+  padding: 9px;
+  background: #f5f8f6;
+  border: 1px solid #dce5df;
+  border-radius: 8px;
+}
+
+#tab-fin_clientes .fc-periodo label {
+  display: grid;
+  gap: 3px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #607068;
+}
+
+#tab-fin_clientes .fc-periodo input {
+  padding: 6px;
+  border: 1px solid #cbd7d0;
+  border-radius: 6px;
+}
+
+#tab-fin_clientes .fc-periodo button {
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 10px;
+  background: #173d2a;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+#tab-fin_clientes .fc-periodo .fc-limpar {
+  background: #eef2ef;
+  color: #34495e;
+}
+
+#tab-fin_clientes .fc-periodo .whatsapp {
+  background: #128c7e;
+}
+
+#tab-fin_clientes .fc-resumo-cliente {
+  font: inherit;
+  font-weight: 700;
+  color: #1a5e2a;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: none;
+  min-height: 0;
+}
+
+#tab-fin_clientes .fc-resumo-ok {
+  color: #1a5e2a;
+  font-weight: 700;
+}
+
+#tab-fin_clientes .fc-resumo-deve {
+  color: #c0392b;
+  font-weight: 700;
+}
+
+#tab-fin_clientes .fc-resumo-total {
+  background: #1a3a2a;
+  color: #fff;
+  font-weight: 800;
+}

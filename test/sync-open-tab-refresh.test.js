@@ -18,7 +18,7 @@ const helper = sync.slice(begin, end);
 function refresh(tab, extra = {}) {
   const calls = [];
   const win = { erpCanAccessTab: () => true };
-  const names = ['renderFrota', 'renderBancos', 'renderCombustivel', 'renderTanque', 'renderPrecosFornTab', 'renderPrecosCliTab', 'renderContratos', 'despAtualizar', 'renderPontoTab', 'alxRenderItens', 'alxRenderFaltas', 'alxRenderObs', 'alxRenderPorFunc', 'reuRender', 'advRender', 'bagsRender', 'coordFuncRender', 'alxTab', 'coordTab'];
+  const names = ['renderFrota', 'renderBancos', 'renderCombustivel', 'renderTanque', 'renderPrecosFornTab', 'renderPrecosCliTab', 'renderContratos', 'despAtualizar', 'renderPontoTab', 'alxRenderItens', 'alxRenderFaltas', 'alxRenderObs', 'alxRenderPorFunc', 'reuRender', 'advRender', 'bagsRender', 'coordFuncRender', 'alxTab', 'coordTab', 'renderFichaCliente', 'fcRenderResumo', 'renderAdtCli', 'renderChequesCli', 'fcSetAba', 'fcSelecionarCliente'];
   for (const name of names) win[name] = (...args) => calls.push([name, ...args]);
   const scope = {
     window: win,
@@ -48,7 +48,7 @@ test('cada aba do redesenho automático existe na tela e cada função chamada e
   const called = [...helper.matchAll(/_fbChamarDesenho\('([A-Za-z_]+)'\)/g)].map((m) => m[1]);
   assert.ok(called.length >= 8);
   for (const name of called) assert.match(legacy, new RegExp('\\nfunction ' + name + '\\('), 'função inexistente: ' + name);
-  for (const tab of ['caminhoes', 'contas_banco', 'almoxarifado', 'despesas_grupo', 'precos_fornecedores', 'precos_clientes', 'combustivel_rudnick', 'coordenacao', 'contratos', 'ponto']) {
+  for (const tab of ['caminhoes', 'contas_banco', 'almoxarifado', 'despesas_grupo', 'precos_fornecedores', 'precos_clientes', 'combustivel_rudnick', 'coordenacao', 'contratos', 'ponto', 'fin_clientes']) {
     assert.ok(Object.hasOwn(map, tab), 'aba sem redesenho: ' + tab);
   }
   assert.ok(!Object.hasOwn(map, 'frota'));
@@ -60,6 +60,16 @@ test('Caminhões e Combustível redesenham quando outro computador grava', () =>
   assert.deepEqual(refresh('combustivel_rudnick').calls, [['renderCombustivel'], ['renderTanque']]);
   assert.deepEqual(refresh('despesas_grupo').calls, [['despAtualizar']]);
   assert.deepEqual(refresh('precos_fornecedores').calls, [['renderPrecosFornTab']]);
+});
+
+test('Ficha do cliente aberta mostra o que outro computador lançou, na subaba que está aberta', () => {
+  assert.deepEqual(refresh('fin_clientes').calls, [['renderFichaCliente']]);
+  assert.deepEqual(refresh('fin_clientes', { _fcAba: 'extrato' }).calls, [['renderFichaCliente']]);
+  assert.deepEqual(refresh('fin_clientes', { _fcAba: 'resumo' }).calls, [['renderFichaCliente'], ['fcRenderResumo']]);
+  assert.deepEqual(refresh('fin_clientes', { _fcAba: 'antigo' }).calls, [['renderFichaCliente'], ['renderAdtCli'], ['renderChequesCli']]);
+  for (const sub of ['extrato', 'resumo', 'antigo']) {
+    assert.ok(!refresh('fin_clientes', { _fcAba: sub }).calls.some((c) => c[0] === 'fcSetAba'));
+  }
 });
 
 test('Almoxarifado e Coordenação redesenham só as listas da subaba aberta, sem trocar de subaba nem refazer formulários', () => {
@@ -108,8 +118,10 @@ test('Almoxarifado: refazer a lista de funcionários não apaga o Responsável j
   assert.ok(body.indexOf('respAtual=sel2') < body.indexOf('sel2.innerHTML'));
 });
 
-test('a subaba lembrada é a mesma variável que o Almoxarifado e a Coordenação usam', () => {
+test('a subaba lembrada é a mesma variável que o Almoxarifado, a Coordenação e a Ficha do cliente usam', () => {
   const core = read('public/legacy/app-core.js');
   assert.match(core, /let _alxSubTabAtiva='itens';\nfunction alxTab\(name\)\{\n  _alxSubTabAtiva=name;/);
   assert.match(core, /let _coordTabAtiva='reunioes';\nfunction coordTab\(name\)\{\n  _coordTabAtiva=name;/);
+  assert.match(core, /let _fcAba='extrato';/);
+  assert.match(core, /function fcSetAba\(a\)\{\n  _fcAba=a;/);
 });

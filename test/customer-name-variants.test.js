@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { startFakeRtdb } from './support/fake-rtdb-server.mjs';
+import { clientChips, statementOf } from '../web/modules/customer-ledger/domain/statement.ts';
 
 const identity = { uid: 'erp:elaine', erpUser: 'elaine', erpAccess: true, canFinance: true, canSales: true, canReceivables: true, canBanking: true };
 const NOW = Date.UTC(2026, 11, 1, 15, 0, 0);
@@ -75,16 +76,13 @@ test('adiantamento em permuta: sem banco, vira crédito na venda e não cria ent
 });
 
 test('fichas contam o adiantamento pelo valor entregue, mesmo depois de usado em parte', () => {
-  const start = core.indexOf('function _fcNomeKey(');
-  const code = core.slice(start, core.indexOf('function fcSetAba(', start));
   const ctx = {
-    esc: (v) => String(v), CLIENTES: [{ nome: 'EVANDRO' }], CONTAS_RECEBER: [{ cli: 'EVANDRO', status: 'Recebido', forma: 'Adiantamento', valor: 11385 }],
+    CLIENTES: [{ nome: 'EVANDRO' }], CONTAS_RECEBER: [{ cli: 'EVANDRO', status: 'Recebido', forma: 'Adiantamento', valor: 11385 }],
     VENDAS_DB: [{ cliente: 'EVANDRO', data: '27/11/2026', total: 11385, itens: [] }],
     ADT_CLI: { EVANDRO: [{ cod: 'ADTC9', data: '26/11/2026', valor: 7270, valorOriginal: 18655, forma: 'Permuta', status: 'Pendente' }] },
-    CHEQUES_CLI: {}, CHQ_CTRL: {}, FC_LANC: {}, FC_SALDO_INI: {},
   };
-  runInNewContext(code + ';this.t=_fcTotais("EVANDRO");', ctx);
-  assert.deepEqual([ctx.t.deb, ctx.t.cred, ctx.t.saldo], [11385, 18655, -7270]);
+  const t = statementOf({ clients: ctx.CLIENTES, sales: ctx.VENDAS_DB, receivables: ctx.CONTAS_RECEBER, advances: ctx.ADT_CLI, cheques: {}, chequeControl: {}, entries: {}, openings: {} }, 'EVANDRO');
+  assert.deepEqual([t.debit, t.credit, t.balance], [11385, 18655, -7270]);
   const { ctx: legacy, document } = ledger({ CLIENTES: ctx.CLIENTES, VENDAS_DB: ctx.VENDAS_DB, CONTAS_RECEBER: ctx.CONTAS_RECEBER, ADT_CLI: ctx.ADT_CLI });
   legacy.fcBuscaChange('EVANDRO');
   assert.match(document.nodes.get('fc-kpis').innerHTML, /R\$ 7\.270,00<\/div><div[^>]*>você deve a ela/);
@@ -104,7 +102,7 @@ function stubDocument() {
 function ledger(data) {
   const start = core.indexOf('      var _fcCliAtual = null;');
   const end = core.indexOf('      function fcQuitarSaldo(', start);
-  const nameKey = core.slice(core.indexOf('function _fcNomeKey('), core.indexOf('function _fcClientesAtivos('));
+  const nameKey = core.slice(core.indexOf('function _fcNomeKey('), core.indexOf('function fcSetAba('));
   const esc = core.slice(core.indexOf('function esc(s){'), core.indexOf('\n', core.indexOf('function esc(s){')));
   const calls = [];
   const document = stubDocument();
@@ -172,14 +170,12 @@ test('ficha da tela Clientes mostra permuta sem "DEP." e com a compra', () => {
 });
 
 test('ficha de Vendas não repete o mesmo cliente escrito de outro jeito', () => {
-  const code = core.slice(core.indexOf('function _fcNomeKey('), core.indexOf('function _fcMovimentos('));
-  const ctx = {
-    CLIENTES: [{ nome: 'EVANDRO' }, { nome: 'TUPY' }],
-    VENDAS_DB: [{ cliente: 'evandro' }, { cliente: 'Avulso' }, { cliente: 'AVULSO ' }],
-    ADT_CLI: { Evandro: [] }, CHEQUES_CLI: {}, CONTAS_RECEBER: [], CHQ_CTRL: {},
-  };
-  runInNewContext(code + ';this.lista=_fcListaClientes();', ctx);
-  assert.deepEqual([...ctx.lista], ['EVANDRO', 'TUPY', 'Avulso']);
+  const lista = clientChips({
+    clients: [{ nome: 'EVANDRO' }, { nome: 'TUPY' }],
+    sales: [{ cliente: 'evandro' }, { cliente: 'Avulso' }, { cliente: 'AVULSO ' }],
+    advances: { Evandro: [] }, cheques: {}, receivables: [], chequeControl: {}, entries: {}, openings: {},
+  }).map((chip) => chip.name);
+  assert.deepEqual(lista, ['EVANDRO', 'TUPY', 'Avulso']);
 });
 
 test('formulário de adiantamento de cliente: permuta esconde o banco e não manda banco', async () => {

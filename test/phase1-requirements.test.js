@@ -60,8 +60,10 @@ test('Comercial simplifica Ficha Financeira; a venda (com recebimento no ato) es
   assert.match(sale,/já recebida/);
   assert.match(sale,/Adiantamento /);
   assert.match(s,/fcQuitarSaldo\|fcSaldoAnteriorModal\|fcJuntarAbrir/);
-  assert.match(s,/phase1FichaPdf/);
-  assert.match(s,/phase1FichaShare/);
+  assert.doesNotMatch(s,/phase1FichaPdf|phase1FichaShare|ensureFichaTools/,'período, PDF e WhatsApp da aba Ficha do cliente estão na tela React');
+  const ficha=read('web/modules/customer-ledger/ui/CustomerStatement.tsx');
+  assert.match(ficha,/📄 PDF/);
+  assert.match(ficha,/📱 WhatsApp/);
   assert.doesNotMatch(s,/phase1-client-ficha|tb-clientes-list/,'não mexe na lista React de clientes');
 });
 
