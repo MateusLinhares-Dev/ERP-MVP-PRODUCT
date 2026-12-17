@@ -114,15 +114,34 @@ function totals(){
   });
   return stats;
 }
-function renderList(){
-  if(!workspace)return;
-  const state=workspace,el=state.el,query=el.querySelector('[name=search]').value.toLowerCase().trim(),filter=el.querySelector('[name=filter]').value;
-  const totalsNow=totals();for(const [key,value] of Object.entries(totalsNow)){const e=el.querySelector(`[data-stat="${key}"]`);if(e)e.textContent=value;}
+function compareEntries(a,b){return String(b.date).localeCompare(String(a.date))||String(a.id).localeCompare(String(b.id));}
+function listEntries(){
+  const el=workspace.el,query=el.querySelector('[name=search]').value.toLowerCase().trim(),filter=el.querySelector('[name=filter]').value;
   const direction=el.querySelector('[name=direction]').value;
-  const entries=imported().filter(e=>{
+  return imported().filter(e=>{
     const st=itemStatus(e),include=filter==='all'||st===filter||(filter==='pending'&&st==='reversed');
     return include&&(!direction||(direction==='income' ? cents(e.amountCents)>0n : cents(e.amountCents)<0n))&&(!query||(e.description+' '+e.date+' '+e.fitid).toLowerCase().includes(query));
-  }).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(a.id).localeCompare(String(b.id)));
+  }).sort(compareEntries);
+}
+function isOpen(entry){return !isDone(decisions().get(entry.id));}
+function nextOpenId(currentId){
+  const list=listEntries(),current=workspace.imports[currentId];
+  const next=(current?list.find(e=>e.id!==currentId&&compareEntries(current,e)<0&&isOpen(e)):null)||list.find(e=>e.id!==currentId&&isOpen(e));
+  if(!next)return '';
+  const index=list.indexOf(next);
+  if(index>=(workspace.listLimit||100))workspace.listLimit=Math.ceil((index+1)/100)*100;
+  return next.id;
+}
+function selectEntry(id,scroll){
+  const state=workspace;
+  state.selected=id;state.allocation={};state.targetQuery='';state.initializedDraft=false;state.showAllTargets=false;state.advancedOpen=false;
+  state.meta={category:'',costCenter:'',notes:'',adjustment:'0'};state.expenseOpen=false;state.expense=null;state.scrollToSelected=!!scroll;
+}
+function renderList(){
+  if(!workspace)return;
+  const state=workspace,el=state.el;
+  const totalsNow=totals();for(const [key,value] of Object.entries(totalsNow)){const e=el.querySelector(`[data-stat="${key}"]`);if(e)e.textContent=value;}
+  const entries=listEntries();
   const limit=state.listLimit||100;
   el.querySelector('[data-list]').innerHTML=entries.slice(0,limit).map(e=>{
     const st=itemStatus(e),val=cents(e.amountCents),checked=state.bulk.has(e.id)?'checked':'';
@@ -133,7 +152,52 @@ function renderList(){
   }).join('')+(entries.length>limit?'<button type="button" class="erp-rec-show-more" data-more-list>Mostrar mais '+Math.min(100,entries.length-limit)+' de '+(entries.length-limit)+' restantes</button>':'')||'<div class="erp-rec-empty">Nenhum movimento encontrado.</div>';
   el.querySelector('[data-bulk-count]').textContent=state.bulk.size+' selecionado(s)';
   el.querySelector('[data-batch]').disabled=!state.bulk.size||state.busy;
+  if(state.scrollToSelected){state.scrollToSelected=false;el.querySelector('.erp-rec-line.active')?.scrollIntoView({block:'nearest'});}
   renderDetail();
+}
+const EXPENSE_CATEGORIES=['Manutenção','Combustível','Frete','Serviços Terceiros','Material de Escritório','Alimentação','Limpeza','Energia','Água','Internet/Telefone','Aluguel','Imposto / FGTS','Seguro','Tarifa bancária','Outros'];
+function expenseCompanies(){
+  const list=(typeof root.erpFinanceCompanies==='function'?root.erpFinanceCompanies():[]).map(v=>String(v||'').trim()).filter(Boolean);
+  const fallback=String(root.__PUBLIC_BUSINESS_CONFIG__?.company?.nome||'').trim();
+  return list.length?list:(fallback?[fallback]:[]);
+}
+function similarEntries(entry){
+  const amount=abs(entry.amountCents),day=Date.parse(entry.date);
+  return suggestions(entry).filter(t=>cents(t.remainingCents)===amount&&Math.abs(day-Date.parse(t.date))<=7*86400000).slice(0,3);
+}
+function expenseForm(entry){
+  const state=workspace,form=state.expense||(state.expense={description:String(entry.description||''),category:'',party:'',company:expenseCompanies()[0]||''});
+  const typeLabel={bankEntry:'extrato do ERP',payable:'Contas a Pagar',receivable:'Contas a Receber'};
+  const similar=similarEntries(entry);
+  const companies=expenseCompanies();
+  return '<div class="erp-rec-expense-form" data-expense-form>'+
+    (similar.length?'<p class="erp-rec-expense-warning">Já existe no ERP lançamento com o mesmo valor perto desta data: '+similar.map(t=>'<b>'+esc(t.description||t.id)+'</b> ('+esc(typeLabel[t.kind]||t.kind)+', '+esc(dateBR(t.date))+')').join('; ')+'. Se for este pagamento, marque-o na lista abaixo e clique em "Conciliar seleção", sem lançar de novo.</p>':'')+
+    '<div class="erp-rec-fields"><label class="wide">Descrição da despesa<input name="expDescription" maxlength="240" value="'+esc(form.description)+'"></label>'+
+    '<label>Categoria<input name="expCategory" maxlength="80" list="erp-rec-exp-categories" placeholder="Ex.: Manutenção" value="'+esc(form.category)+'"><datalist id="erp-rec-exp-categories">'+EXPENSE_CATEGORIES.map(c=>'<option value="'+esc(c)+'">').join('')+'</datalist></label>'+
+    '<label>Favorecido (opcional)<input name="expParty" maxlength="160" placeholder="Quem recebeu" value="'+esc(form.party)+'"></label>'+
+    '<label>Empresa responsável<select name="expCompany">'+(companies.length?companies:['']).map(c=>'<option value="'+esc(c)+'" '+(c===form.company?'selected':'')+'>'+esc(c||'—')+'</option>').join('')+'</select></label></div>'+
+    '<p class="erp-rec-expense-help">A despesa entra em Contas a Pagar já paga por esta conta em '+esc(dateBR(entry.date))+', com saída de '+fmt(entry.amountCents)+' no extrato do ERP, e esta movimentação fica conciliada.</p>'+
+    '<div class="erp-rec-actions"><button type="button" class="erp-reconcile-primary" data-expense-save>Lançar despesa e conciliar</button></div></div>';
+}
+async function saveExpense(entry){
+  const state=workspace;if(!state||state.busy)return;
+  const form=state.expense||{};
+  const description=String(form.description||'').trim(),category=String(form.category||'').trim(),party=String(form.party||'').trim(),company=String(form.company||'').trim();
+  if(!description){notify('Escreva a descrição da despesa.','error');return;}
+  if(!category){notify('Informe a categoria da despesa.','error');return;}
+  if(!company){notify('Selecione a empresa responsável pela despesa.','error');return;}
+  const similar=similarEntries(entry);
+  if(!root.confirm('Lançar a despesa "'+description+'" de '+fmt(entry.amountCents)+', paga em '+dateBR(entry.date)+' por esta conta?\n\nEla entra em Contas a Pagar como paga e sai do extrato do ERP. Use só se este pagamento ainda não estiver lançado no ERP.'+(similar.length?'\n\nATENÇÃO: já existe no ERP lançamento com o mesmo valor perto desta data. Confira antes de continuar.':'')))return;
+  state.busy=true;notify('Lançando a despesa...');
+  try{
+    const result=await api({action:'create-expense',importId:entry.id,description,category,party,company,confirm:true});
+    if(result.bankMovement)try{root.erpBankMovementAdded?.(result.bankMovement);}catch(e){}
+    await refreshTargets();if(workspace!==state)return;
+    const next=nextOpenId(entry.id);
+    if(next)selectEntry(next,true);else{state.expenseOpen=false;state.expense=null;}
+    notify((result.created?'Despesa lançada em Contas a Pagar (paga) e movimentação conciliada.':'Esta despesa já estava lançada; nada foi duplicado.')+(next?' Próxima movimentação pendente aberta.':''),'ok');
+  }catch(e){notify(e.message,'error');}
+  finally{state.busy=false;if(workspace===state)renderList();}
 }
 function sumFields(){
   const movement=workspace.imports[workspace.selected];if(!movement)return '';
@@ -150,7 +214,9 @@ function renderDetail(){
   const head='<div class="erp-rec-selected"><div><h3>'+esc(entry.description)+'</h3><small>'+esc(dateBR(entry.date))+' · '+esc(entry.fitid||entry.id)+'</small></div><strong>'+fmt(entry.amountCents)+'</strong></div>';
   if(done){
     const allocs=Array.isArray(d.allocations)?d.allocations:(d.targetId?[{kind:d.targetKind,id:d.targetId,amountCents:abs(entry.amountCents).toString()}]:[]);
-    pane.innerHTML=head+'<div class="erp-rec-complete"><h4>'+statusLabel(d.status)+'</h4>'+allocs.map(a=>'<p>'+esc(a.kind)+' · '+esc(a.id)+' — '+fmt(a.amountCents)+'</p>').join('')+
+    const kindLabel={bankEntry:'Extrato do ERP',payable:'Conta a pagar',receivable:'Conta a receber'};
+    const described=a=>{const t=(state.targets||[]).find(x=>x.kind===a.kind&&String(x.id)===String(a.id));return t&&t.description?t.description+' ('+a.id+')':a.id;};
+    pane.innerHTML=head+'<div class="erp-rec-complete"><h4>'+statusLabel(d.status)+'</h4>'+allocs.map(a=>'<p>'+esc(kindLabel[a.kind]||a.kind)+' · '+esc(described(a))+' — '+fmt(a.amountCents)+'</p>').join('')+
       '<p>Categoria: '+esc(d.category||'—')+'</p><p>Centro de custo: '+esc(d.costCenter||'—')+'</p><p>Responsável: '+esc(d.actor||'—')+'</p></div>'+audit+
       '<div class="erp-rec-actions"><button type="button" data-undo class="erp-reconcile-secondary">'+(d.status==='archived'?'Reabrir movimentação':d.status==='classified'?'Desfazer classificação':'Desfazer conciliação')+'</button></div>';
     pane.querySelector('[data-undo]').addEventListener('click',()=>runAction({action:'undo',importId:entry.id},true));return;
@@ -165,7 +231,9 @@ function renderDetail(){
   const groupOptions=proposalCombos(entry);
   const visibleTargets=state.showAllTargets?candidates.slice(0,60):[...candidates.slice(0,5),...candidates.slice(5).filter(t=>state.allocation[targetKey(t)])].filter((t,i,arr)=>arr.findIndex(x=>targetKey(x)===targetKey(t))===i);
   const typeLabel={bankEntry:'Movimento no ERP',payable:'Conta a pagar',receivable:'Conta a receber'};
-  pane.innerHTML=head+
+  const outgoing=cents(entry.amountCents)<0n;
+  const expenseBlock=outgoing?'<div class="erp-rec-expense-bar"><span>Pagamento que ainda não está no ERP?</span><button type="button" class="erp-reconcile-secondary" data-expense-open>'+(state.expenseOpen?'Fechar':'Lançar despesa')+'</button></div>'+(state.expenseOpen?expenseForm(entry):''):'';
+  pane.innerHTML=head+expenseBlock+
     (d?.status==='reversed'?'<p class="erp-rec-reopened">Conciliação anterior já desfeita. Selecione um ou mais lançamentos abaixo e confirme a nova conciliação.</p>':'')+
     '<div class="erp-rec-form-header"><h4>Correspondências sugeridas</h4><span>'+candidates.length+' lançamentos disponíveis</span></div>'+ 
     '<label class="erp-rec-search-label">Pesquisar títulos<input type="search" data-target-search placeholder="Fornecedor, cliente, documento ou ID" value="'+esc(state.targetQuery)+'"></label>'+ 
@@ -187,6 +255,10 @@ function renderDetail(){
     (partial?'<button type="button" class="erp-reconcile-secondary" data-undo-partial>Desfazer parcial</button>':'')+
     '</div></details><div class="erp-rec-primary-cta"><span>'+ (due()===0n?'Marque ao menos um lançamento no ERP para conciliar.':'Confira a diferença antes de confirmar.') +'</span><button type="button" class="erp-reconcile-primary" data-confirm '+(due()===0n?'disabled':'')+'>Conciliar seleção</button></div></div>'+audit;
   pane.querySelector('[data-show-targets]')?.addEventListener('click',()=>{draft();state.showAllTargets=!state.showAllTargets;renderDetail();});
+  pane.querySelector('[data-expense-open]')?.addEventListener('click',()=>{draft();state.expenseOpen=!state.expenseOpen;renderDetail();if(state.expenseOpen)pane.querySelector('[name=expCategory]')?.focus();});
+  const expenseFields={expDescription:'description',expCategory:'category',expParty:'party',expCompany:'company'};
+  pane.querySelectorAll('[data-expense-form] [name]').forEach(field=>{const key=expenseFields[field.name];if(key)field.addEventListener('input',()=>{if(state.expense)state.expense[key]=field.value;});});
+  pane.querySelector('[data-expense-save]')?.addEventListener('click',()=>saveExpense(entry));
   pane.querySelector('.erp-rec-advanced')?.addEventListener('toggle',event=>{state.advancedOpen=event.target.open;});
   pane.querySelector('[data-undo-partial]')?.addEventListener('click',()=>runAction({action:'undo',importId:entry.id},true));
   pane.querySelector('[data-target-search]').addEventListener('input',e=>{draft();state.targetQuery=e.target.value;const start=e.target.selectionStart;renderDetail();const field=pane.querySelector('[data-target-search]');field.focus();field.setSelectionRange(start,start);});
@@ -254,7 +326,10 @@ async function runAction(body,confirm=false){
     await api(body);if(workspace!==state)return;
     await refreshTargets();if(workspace!==state)return;
     state.allocation={};state.meta={category:'',costCenter:'',notes:'',adjustment:'0'};state.initializedDraft=false;
-    notify(body.action==='undo'?'Conciliação reaberta.':body.action==='classify'?'Movimento classificado.':body.action==='archive'?'Movimentação arquivada.':'Conciliação gravada no servidor.','ok');
+    const finished=['reconcile','classify','archive'].includes(body.action)&&body.importId===state.selected&&isDone(decisions().get(body.importId));
+    const next=finished?nextOpenId(body.importId):'';
+    if(next)selectEntry(next,true);
+    notify((body.action==='undo'?'Conciliação reaberta.':body.action==='classify'?'Movimento classificado.':body.action==='archive'?'Movimentação arquivada.':'Conciliação gravada no servidor.')+(next?' Próxima movimentação pendente aberta.':''),'ok');
   }catch(e){
     if(e.status===409&&workspace===state){
       try {
@@ -353,7 +428,7 @@ root.erpReconciliationOpen=async function(bankCode){
       '<div class="erp-reconcile-columns"><div class="erp-reconcile-left"><div class="erp-reconcile-pane-head"><h3>Extrato bancário</h3><div class="erp-reconcile-filters"><input name="search" type="search" placeholder="Descrição, data ou ID" aria-label="Buscar movimentos"><select name="direction" aria-label="Movimentação"><option value="">Entradas e saídas</option><option value="income">Recebimentos</option><option value="expense">Pagamentos</option></select><select name="filter" aria-label="Situação"><option value="all">Todos</option><option value="pending">Pendentes</option><option value="partial">Parciais</option><option value="reconciled">Conciliados</option><option value="classified">Classificados</option><option value="archived">Arquivados</option></select></div></div><div class="erp-reconcile-list" data-list></div></div>'+ 
       '<div class="erp-reconcile-right"><div class="erp-reconcile-pane-head"><h3>Lançamentos do ERP</h3><p>Selecione os títulos, ajuste valores e confirme.</p></div><div class="erp-reconcile-detail" data-detail></div></div></div></section>';
     document.body.appendChild(el);
-    const state={el,code,advancedOpen:false,showAllTargets:false,claims:session.claims,imports:{},events:{},state:{decisions:{},audit:{}},legacyDecisions:null,effectiveDecisions:{},snapshotLoaded:false,snapshotSequence:0,snapshotTimer:null,targets:[],selected:'',allocation:{},bulk:new Set(),meta:{category:'',costCenter:'',notes:'',adjustment:'0'},targetQuery:'',initializedDraft:false,unsubscribe:[],busy:false,listLimit:100,escape:e=>{if(e.key==='Escape')close();}};
+    const state={el,code,advancedOpen:false,showAllTargets:false,expenseOpen:false,expense:null,scrollToSelected:false,claims:session.claims,imports:{},events:{},state:{decisions:{},audit:{}},legacyDecisions:null,effectiveDecisions:{},snapshotLoaded:false,snapshotSequence:0,snapshotTimer:null,targets:[],selected:'',allocation:{},bulk:new Set(),meta:{category:'',costCenter:'',notes:'',adjustment:'0'},targetQuery:'',initializedDraft:false,unsubscribe:[],busy:false,listLimit:100,escape:e=>{if(e.key==='Escape')close();}};
     workspace=state;document.addEventListener('keydown',state.escape);
     el.querySelector('[data-close]').addEventListener('click',close);
     el.querySelector('[data-integration-open]').addEventListener('click',()=>{const selected=state.code;close();root.erpBankIntegrationsOpen?.(selected);});
@@ -374,7 +449,7 @@ root.erpReconciliationOpen=async function(bankCode){
       }
       const check=event.target.closest('[data-bulk]');
       if(check){if(check.checked)state.bulk.add(check.dataset.bulk);else state.bulk.delete(check.dataset.bulk);renderList();return;}
-      const open=event.target.closest('[data-open]');if(open){notify('');state.selected=open.dataset.open;state.allocation={};state.targetQuery='';state.initializedDraft=false;state.showAllTargets=false;state.advancedOpen=false;state.meta={category:'',costCenter:'',notes:'',adjustment:'0'};renderList();}
+      const open=event.target.closest('[data-open]');if(open){notify('');selectEntry(open.dataset.open,false);renderList();}
     });
     el.querySelector('[data-import]').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;e.target.disabled=true;try{await importOfx(file);}catch(error){notify(error.message,'error');}finally{e.target.disabled=false;e.target.value='';}});
     const scheduleSnapshotRefresh=()=>{
@@ -397,7 +472,7 @@ root.erpReconciliationOpen=async function(bankCode){
         if(workspace!==state)return;
         if(key!=='state'){
           state[key]=snap.val()||{};
-          if(!state.imports[state.selected])state.selected=Object.keys(state.imports)[0]||'';
+          if(!state.imports[state.selected])state.selected=nextOpenId('')||Object.keys(state.imports)[0]||'';
         }
         scheduleSnapshotRefresh();
         renderList();
@@ -405,7 +480,9 @@ root.erpReconciliationOpen=async function(bankCode){
       ref.on('value',callback,e=>notify('Erro de leitura Firebase: '+e.message,'error'));
       state.unsubscribe.push(()=>ref.off('value',callback));
     }
-    await refreshTargets();renderList();el.querySelector('[name=search]').focus();
+    await refreshTargets();
+    if(workspace===state&&state.selected&&!isOpen(state.imports[state.selected]||{id:state.selected})){const first=nextOpenId('');if(first)selectEntry(first,true);}
+    renderList();el.querySelector('[name=search]').focus();
   }catch(error){if(typeof root.showToast==='function')root.showToast(error.message,'error');else root.alert(error.message);}
 };
 })(window);

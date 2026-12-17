@@ -49,3 +49,24 @@ test('interface disponibiliza desfazer/reabrir, snapshot e estado de arquivados 
   assert.match(ui,/data-stat="archived"/);
   assert.match(read('public/modules/banking/reconciliation.css'),/erp-rec-quick-undo/);
 });
+
+test('depois de conciliar, classificar, arquivar ou lançar despesa, a tela abre a próxima movimentação pendente', () => {
+  const ui = read('public/modules/banking/reconciliation-ui.js');
+  assert.match(ui, /function nextOpenId\(currentId\)/);
+  assert.match(ui, /compareEntries\(current,e\)<0&&isOpen\(e\)/);
+  assert.match(ui, /const finished=\['reconcile','classify','archive'\]\.includes\(body\.action\)/);
+  assert.match(ui, /if\(next\)selectEntry\(next,true\);/);
+  assert.match(ui, /Próxima movimentação pendente aberta\./);
+  assert.match(ui, /el\.querySelector\('\.erp-rec-line\.active'\)\?\.scrollIntoView\(\{block:'nearest'\}\)/);
+});
+
+test('saída do banco que não está no ERP pode virar despesa paga e conciliada pela própria tela', () => {
+  const ui = read('public/modules/banking/reconciliation-ui.js');
+  assert.match(ui, /const outgoing=cents\(entry\.amountCents\)<0n;/);
+  assert.match(ui, /data-expense-open/);
+  assert.match(ui, /action:'create-expense',importId:entry\.id,description,category,party,company,confirm:true/);
+  assert.match(ui, /Já existe no ERP lançamento com o mesmo valor perto desta data/);
+  assert.match(ui, /if\(state\.expense\)state\.expense\[key\]=field\.value;/);
+  assert.match(ui, /kindLabel=\{bankEntry:'Extrato do ERP',payable:'Conta a pagar',receivable:'Conta a receber'\}/);
+  assert.match(read('public/modules/banking/reconciliation.css'), /erp-rec-expense-form/);
+});

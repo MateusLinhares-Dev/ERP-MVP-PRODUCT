@@ -78,7 +78,7 @@ test('edição impede preço total inferior ao já pago/abatido',()=>{
 });
 
 test('histórico navega para edição completa, atalho Alt+Z e impressão enxuta',()=>{
-  assert.match(core,/onclick="phase4PurchaseEditTicket\('\$\{tk\._dbKey\}'\)"/);
+  assert.match(readFileSync(new URL('../web/erp/purchase-history.tsx',import.meta.url),'utf8'),/edit: \(key\) => void legacy\(\)\.phase4PurchaseEditTicket\?\.\(key\)/);
   assert.match(purchase,/global\.phase4PurchaseEditTicket=async function/);
   assert.match(purchase,/global\.csTab\('lancamento'\)/);
   assert.match(purchase,/String\(ev\.key\|\|'?'\)\.toLowerCase\(\)!=='z'/);

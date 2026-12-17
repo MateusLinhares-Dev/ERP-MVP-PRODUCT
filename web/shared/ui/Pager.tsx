@@ -17,11 +17,12 @@ interface PagerProps {
   size: number;
   onPage(page: number): void;
   onSize(size: number): void;
+  alwaysShow?: boolean;
 }
 
-export function Pager({ total, page, pages, size, onPage, onSize }: PagerProps) {
-  if (total <= PAGE_SIZES[0]) return null;
-  const start = (page - 1) * size + 1;
+export function Pager({ total, page, pages, size, onPage, onSize, alwaysShow = false }: PagerProps) {
+  if (!alwaysShow && total <= PAGE_SIZES[0]) return null;
+  const start = total ? (page - 1) * size + 1 : 0;
   return (
     <div className="erp-list-pager">
       <span className="erp-list-pager-count" aria-live="polite">

@@ -4,7 +4,6 @@ const original={
   loadSupplier:global.csCarregarForn,
   confirmPurchase:global.csConfirmarEntrada,
   detail:global.abrirDetalheCompra,
-  tickets:global.renderTickets,
   receipt:global.imprimirCanhoto
 };
 function money(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -147,8 +146,6 @@ global.phase1PurchaseSharePdf=async function(ticketId){
   try{const JsPDF=await loadJsPdf();const root=receiptElement(key,t);root.style.cssText='position:fixed;left:-10000px;top:0;width:794px;background:#fff;padding:32px;z-index:-1';document.body.appendChild(root);const canvas=await html2canvas(root,{scale:1.5,backgroundColor:'#fff',logging:false});root.remove();const pdf=new JsPDF({orientation:'portrait',unit:'pt',format:'a4'});const width=pdf.internal.pageSize.getWidth()-40;const height=canvas.height*width/canvas.width;pdf.addImage(canvas.toDataURL('image/jpeg',.92),'JPEG',20,20,width,Math.min(height,pdf.internal.pageSize.getHeight()-40));const blob=pdf.output('blob');const file=new File([blob],`recibo-${t.ticket||key}.pdf`,{type:'application/pdf'});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:`Recibo ${t.ticket||key}`});}else{const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);window.open('https://wa.me/?text='+encodeURIComponent(`Olá! Segue o recibo da compra ${t.ticket||key}. O PDF foi baixado e está pronto para anexar.`),'_blank');}}
   catch(error){console.error(error);try{showToast('Não foi possível gerar o PDF. Abrindo versão para impressão.','error');}catch(e){}global.phase1PurchasePrint(key);}
 };
-function enhanceHistory(){const tb=document.getElementById('tb-compras');if(!tb)return;Array.from(tb.rows).forEach(row=>{if(row.querySelector('.phase1-purchase-pdf'))return;const key=String(row.cells?.[0]?.textContent||'').trim();if(!key||!tickets()[key])return;const cell=row.cells[row.cells.length-1];if(!cell)return;cell.insertAdjacentHTML('beforeend',` <button class="phase1-purchase-pdf" onclick="phase1PurchasePrint('${esc(key)}')" title="PDF da compra">📄</button>`);});}
-if(typeof original.tickets==='function')global.renderTickets=function(){const result=original.tickets.apply(this,arguments);setTimeout(enhanceHistory,0);return result;};
 function applyNavigation(){const nav=document.querySelector('.nav-tab[data-tab="canhoto_compra"]');if(nav)nav.remove();const panel=document.getElementById('tab-canhoto_compra');if(panel&&panel.dataset.phase1Deprecated!=='1')panel.dataset.phase1Deprecated='1';}
 if(global.Phase1Dom)global.Phase1Dom.register(applyNavigation);else setTimeout(applyNavigation,100);
 })(window);
