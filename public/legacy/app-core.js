@@ -7398,7 +7398,20 @@ function salvarPontoLancamento(){
   alert('✅ Lançamento registrado!');
 }
 
+let _avisoOutrosTimer=null;
+function _avisarOutrosComputadores(){
+  clearTimeout(_avisoOutrosTimer);
+  _avisoOutrosTimer=setTimeout(function(){
+    _avisoOutrosTimer=null;
+    try{
+      const aviso=typeof window!=='undefined'&&typeof window.__erpAvisarOutrosComputadores==='function'?window.__erpAvisarOutrosComputadores():null;
+      if(aviso&&typeof aviso.catch==='function')aviso.catch(function(){});
+    }catch(error){}
+  },300);
+}
+
 function _valeConfirmadoLocal(item,excluir=false){
+  _avisarOutrosComputadores();
   const index=VALES_DB.findIndex(v=>v&&v.id===item.id);
   if(excluir){
     if(index>=0)_syncVales.remover(item.id);
@@ -11769,6 +11782,7 @@ async function confirmarImportacaoCartaoPontoRHiD(){
       if(pos<0)PONTO_BATIDAS_DB.push(item);
       else Object.assign(PONTO_BATIDAS_DB[pos],item);
     });
+    _avisarOutrosComputadores();
     cancelarImportacaoCartaoPontoRHiD();
     const status=document.getElementById('ponto-import-status');
     if(status)status.textContent='Salvos no Firebase: '+selecionados.length+' funcionário(s), '+novos.length+' registros de dias.';
@@ -14051,19 +14065,16 @@ function _recuperarMateriaisComMovimento(silent){
 }
 
 function renderEstoque(){
-  const tbE=document.getElementById('tb-estoque');
-  if(!tbE) return;
+  if(!document.getElementById('estoque-lista-app')) return;
   try{ _recuperarMateriaisComMovimento(); }catch(e){}
   _estoqueServidorAtualizar();
+  window.erpStockListView?.render?.();
+}
+
+function _estoqueListaSnapshot(){
   if(!_estoqueServidorPronto()){
-    const aviso=_estoqueServidor.erro
-      ?'Não foi possível carregar as compras e vendas para calcular o estoque: '+esc(_estoqueServidor.erro)+' <button class="btn-edit" onclick="_estoqueServidor.chave=null;_estoqueServidor.erro=\'\';renderEstoque()">Tentar de novo</button>'
-      :'Carregando as compras e vendas para calcular o estoque…';
-    tbE.innerHTML='<tr><td colspan="9" style="padding:16px;text-align:center;color:#666">'+aviso+'</td></tr>';
-    return;
+    return {state:_estoqueServidor.erro?'error':'loading', error:String(_estoqueServidor.erro||''), rows:[], canDelete:false};
   }
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const _isEl=_usuarioAtualEhAdmin() || window.erpCanAccessTab?.('estoque')===true;
   const materiais=_semNomesAntigos((METAIS||[]).filter(function(m){ return !!m && !_estoqueMaterialExcluido(m); })).slice().sort((a,b)=>String(a).localeCompare(String(b),'pt-BR',{sensitivity:'base'}));
   const totaisEstoque=_estoqueTotaisPorChave();
   const ajustesPorChave={};
@@ -14078,45 +14089,24 @@ function renderEstoque(){
     const chave=_normalizarChaveMaterialEstoque(mat);
     if(chavesVistas.has(chave)) return false;
     chavesVistas.add(chave); return true;
-  }).map(mat=>{
+  }).map(function(mat){
     const e=ESTOQUE_DB[mat]||{inicial:0,saidas:0,precoVenda:0};
-    const ajuste=ajustesPorChave[_chaveEstoqueComAlias(mat,totaisEstoque.mapa)]||{inicial:Number(e.inicial||0),saidas:Number(e.saidas||0)};
-    const inicial=ajuste.inicial;
     const chaveTotal=_chaveEstoqueComAlias(mat,totaisEstoque.mapa);
-    const entradas=totaisEstoque.ent.get(chaveTotal)||0;
-    const saidas=(totaisEstoque.sai.get(chaveTotal)||0)+ajuste.saidas;
-    const preco=Number(e.precoVenda||0);
-    const saldoBruto=inicial+entradas-saidas;
-    const saldo=Math.abs(saldoBruto)<0.05?0:saldoBruto;
-    const valor=(saldo*preco)||0;
-    const st=saldo>0?'b-ativo':saldo<0?'b-pend':'b-zerado';
-    const stTxt=saldo>0?'OK':saldo<0?'NEGATIVO':'ZERADO';
-    return {saldo, entradasAuto:entradas, valor, html:
-      '<tr>'+ 
-      '<td><b>'+esc(mat)+'</b></td>'+ 
-      '<td style="text-align:right">'+inicial.toFixed(1)+'</td>'+ 
-      '<td style="text-align:right;color:var(--success)">'+entradas.toFixed(1)+'</td>'+ 
-      '<td style="text-align:right;color:var(--danger)">'+saidas.toFixed(1)+'</td>'+ 
-      '<td style="text-align:right;font-weight:800">'+saldo.toFixed(1)+' kg</td>'+ 
-      '<td style="text-align:right">R$ '+fmt(preco)+'</td>'+ 
-      '<td style="text-align:right">R$ '+fmt(valor)+'</td>'+ 
-      '<td><span class="b '+st+'">'+stTxt+'</span></td>'+ 
-      '<td style="white-space:nowrap"><button class="btn-edit" onclick="editEstoque(&#39;'+esc(mat).replace(/'/g,"\\'")+'&#39;)">✏️ Editar</button>'+ 
-      (_isEl?' <button class="btn-edit-danger" title="Excluir material do cadastro" onclick="excluirMaterial(&#39;'+esc(mat).replace(/'/g,"\\'")+'&#39;)">🗑️</button>':'')+
-      '</td>'+ 
-    '</tr>'};
+    const ajuste=ajustesPorChave[chaveTotal]||{inicial:Number(e.inicial||0),saidas:Number(e.saidas||0)};
+    return {
+      mat:mat,
+      inicial:ajuste.inicial,
+      entradas:totaisEstoque.ent.get(chaveTotal)||0,
+      saidas:(totaisEstoque.sai.get(chaveTotal)||0)+ajuste.saidas,
+      precoVenda:Number(e.precoVenda||0)
+    };
   });
-  tbE.innerHTML=rows.map(r=>r.html).join('');
-  
-  const totalSaldo=rows.reduce((s,r)=>s+r.saldo,0);
-  const totalEnt=rows.reduce((s,r)=>s+r.entradasAuto,0);
-  const totalValor=rows.reduce((s,r)=>s+r.valor,0);
-  const el=id=>document.getElementById(id);
-  if(el('kpi-est-total-mat')) el('kpi-est-total-mat').textContent=rows.length;
-  if(el('kpi-est-saldo')) el('kpi-est-saldo').textContent=totalSaldo.toFixed(1)+' kg';
-  if(el('kpi-est-entradas')) el('kpi-est-entradas').textContent=totalEnt.toFixed(1)+' kg';
-  if(el('kpi-est-valor')) el('kpi-est-valor').textContent='R$ '+fmt(totalValor);
+  return {state:'ready', error:'', rows:rows, canDelete:_usuarioAtualEhAdmin() || window.erpCanAccessTab?.('estoque')===true};
 }
+window.erpStockListBridge={
+  snapshot:_estoqueListaSnapshot,
+  retry:function(){ _estoqueServidor.chave=null; _estoqueServidor.erro=''; renderEstoque(); }
+};
 
 async function excluirMaterial(mat){
   const auth=window.__fbRaw?.auth?.currentUser;
@@ -23043,15 +23033,14 @@ function _alxPopFuncSel(){
   const opcs='<option value="">— Sem responsável —</option>'+
     funcs.map(f=>`<option value="${esc(f.mat||'')}">${esc(f.nome||'?')}${f.mat?' ('+esc(f.mat)+')':''}</option>`).join('');
   const sel2=document.getElementById('alx-mov-resp');
-  if(sel2) sel2.innerHTML=opcs;
+  const respAtual=sel2?sel2.value:'';
+  if(sel2){ sel2.innerHTML=opcs; if(respAtual && [...sel2.options].some(o=>o.value===respAtual)) sel2.value=respAtual; }
 
   const opcsFilter='<option value="">— Todos —</option>'+
     funcs.map(f=>`<option value="${esc(f.mat||'')}">${esc(f.nome||'?')}${f.mat?' — '+esc(f.mat):''}</option>`).join('');
   const sel3=document.getElementById('alx-func-sel');
 
   if(sel3){ const _cur=sel3.value; sel3.innerHTML=opcsFilter; if(_cur && [...sel3.options].some(o=>o.value===_cur)) sel3.value=_cur; }
-  const sel2b=document.getElementById('alx-mov-resp');
-  if(sel2b){ const _c2=sel2b.value;  if(_c2 && [...sel2b.options].some(o=>o.value===_c2)) sel2b.value=_c2; }
 }
 
 function alxRenderPorFunc(){

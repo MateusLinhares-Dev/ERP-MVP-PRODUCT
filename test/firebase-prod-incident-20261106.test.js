@@ -11,7 +11,7 @@ const copy=value=>value===undefined?undefined:structuredClone(value);
 
 test('Firebase: carregar snapshot confirma base sem ReferenceError de _fbConfiavel',()=>{
   const start=sync.indexOf('  function _fbCarregarDaNuvem(callback,preservarLocalPendente) {');
-  const end=sync.indexOf('  function _fbAtualizarAbaAtivaSilenciosamente()',start);
+  const end=sync.indexOf('  const _FB_RENDER_ABA={',start);
   assert.ok(start>=0&&end>start);
   let result=null,confirmed=0,remoteErrors=0;
   const ctx={

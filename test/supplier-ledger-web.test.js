@@ -109,7 +109,8 @@ test('ficha do fornecedor: período filtra por data, mas mantém saldo anterior 
     ],
   });
   const view = supplierLedger(data, '2026-11-01', '2026-11-30');
-  assert.deepEqual(view.rows.map((row) => row.title), ['Ticket T3', '⏩ Saldo devedor incorporado – Ticket T1', 'Ticket T2']);
+  assert.deepEqual(view.rows.map((row) => row.title), ['Saldo anterior a 01/11/2026', 'Ticket T3', '⏩ Saldo devedor incorporado – Ticket T1', 'Ticket T2']);
+  assert.equal(view.rows[0].balance, 10);
   assert.equal(view.kpis.count, 3);
 });
 
@@ -149,4 +150,32 @@ test('ficha do fornecedor: código antigo só monta os dados e a tela React dese
   assert.doesNotMatch(core, /getElementById\('ff-tbody'\);\s*if\(tb\) tb\.innerHTML/);
   assert.doesNotMatch(core, /function _ffAdvanceClosingSplit|function _ffEhDebito|function _ffEntryAmount/);
   assert.match(core, /erp:supplier-ficha-rendered/);
+});
+
+test('ficha do fornecedor com período começa do saldo anterior e o saldo do fim bate com a ficha inteira', () => {
+  const data = input({
+    purchases: [
+      { ticket: 'T1', data: '2026-12-14', status: 'Pago', totalGeral: 1000 },
+      { ticket: 'T2', data: '2026-12-16', status: 'Parcial', totalGeral: 2000, saldoPagar: 1500 },
+    ],
+    advances: [
+      { cod: 'A0', data: '2026-12-11', valor: 300, status: 'Quitado', forma: 'PIX', ticket: 'T1' },
+      { cod: 'A1', data: '2026-12-14', valor: 700, status: 'Quitado', forma: 'PIX', ticket: 'T1' },
+      { cod: 'A2', data: '2026-12-15', valor: 500, status: 'Quitado', forma: 'PIX', ticket: 'T2' },
+    ],
+  });
+  const whole = supplierLedger(data);
+  const period = supplierLedger(data, '2026-12-13', '2026-12-17');
+  assert.deepEqual(
+    { title: period.rows[0].title, amount: period.rows[0].amount, debit: period.rows[0].debit, balance: period.rows[0].balance, actions: period.rows[0].actions },
+    { title: 'Saldo anterior a 13/12/2026', amount: 300, debit: false, balance: -300, actions: {} },
+  );
+  assert.equal(period.rows.at(-1).balance, whole.rows.at(-1).balance);
+  assert.equal(period.kpis.balance, whole.kpis.balance);
+  assert.equal(period.kpis.count, 4);
+  assert.equal(period.kpis.until, '17/12/2026');
+  assert.equal(whole.kpis.until, undefined);
+  const html = renderToStaticMarkup(h(SupplierLedgerKpis, { kpis: period.kpis }));
+  assert.match(html, /SALDO EM 17\/12\/2026/);
+  assert.notEqual(supplierLedger(data, '2026-12-01').rows[0].title.slice(0, 14), 'Saldo anterior');
 });

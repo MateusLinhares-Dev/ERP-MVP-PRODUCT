@@ -3,37 +3,6 @@
   const $=(sel,root=document)=>root.querySelector(sel);
   const norm=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 
-  function tableSearch({tabId,tbodyId,label}){
-    const tab=document.getElementById(tabId);
-    const tbody=document.getElementById(tbodyId);
-    if(!tab||!tbody||document.getElementById(`erp-search-${tbodyId}`))return;
-    const table=tbody.closest('table');
-    if(!table)return;
-    const wrapper=table.closest('.tcard')||table.parentElement;
-    const bar=document.createElement('div');bar.className='erp-data-toolbar';
-    const input=document.createElement('input');input.type='search';input.id=`erp-search-${tbodyId}`;
-    input.className='erp-data-search';input.placeholder=label;
-    input.setAttribute('aria-label',label);
-    const count=document.createElement('span');count.className='erp-data-count';count.setAttribute('aria-live','polite');
-    bar.append(input,count);
-    const title=wrapper.querySelector('.tcard-hdr');
-    if(title)title.insertAdjacentElement('afterend',bar);
-    else table.parentElement.insertBefore(bar,table);
-    const update=()=>{
-      const query=norm(input.value);let total=0,visible=0;
-      for(const row of tbody.rows){
-        if(!row.cells.length || row.cells.length===1 && row.cells[0].colSpan>1)continue;
-        total++;
-        const match=!query||norm(row.textContent).includes(query);
-        row.hidden=!match;if(match)visible++;
-      }
-      count.textContent=total?`${visible} de ${total} registros`:'';
-    };
-    input.addEventListener('input',update);
-    new MutationObserver(update).observe(tbody,{childList:true});
-    update();
-  }
-
   function ledgerFilter({rootId,tbodyId,options}){
     const root=document.getElementById(rootId),tbody=document.getElementById(tbodyId);
     if(!root||!tbody||document.getElementById(`erp-ledger-filter-${tbodyId}`))return;
@@ -89,7 +58,6 @@
   }
 
   function init(){
-    tableSearch({tabId:'tab-estoque',tbodyId:'tb-estoque',label:'Buscar material ou situação'});
     ledgerFilter({rootId:'tab-fin_clientes',tbodyId:'fc-extrato',options:[['','Todas as movimentações'],['venda','Vendas'],['adiantamento','Adiantamentos'],['cheque','Cheques'],['pagamento','Pagamentos']]});
     ledgerFilter({rootId:'modal-ficha-cli',tbodyId:'fc-tbody',options:[['','Todos os status'],['depósito','Depósitos'],['pago','Pagos'],['pendente','Pendentes']]});
     ledgerFilter({rootId:'modal-ficha-forn',tbodyId:'ff-tbody',options:[['','Todos os status'],['pago','Pagos'],['pendente','Pendentes']]});

@@ -89,7 +89,8 @@ test('estoque: sem permissão de estoque ou sem sessão carregada, segue só com
 
 test('estoque: tela, editar, excluir, venda e painel esperam as compras e vendas do servidor', () => {
   const render = core.slice(core.indexOf('function renderEstoque(){'), core.indexOf('async function excluirMaterial(mat){'));
-  assert.match(render, /_estoqueServidorAtualizar\(\);\n  if\(!_estoqueServidorPronto\(\)\)\{/);
+  assert.match(render, /_estoqueServidorAtualizar\(\);\n  window\.erpStockListView\?\.render\?\.\(\);/);
+  assert.match(render, /function _estoqueListaSnapshot\(\)\{\n  if\(!_estoqueServidorPronto\(\)\)\{\n    return \{state:_estoqueServidor\.erro\?'error':'loading'/);
   assert.match(core, /function editEstoque\(mat\)\{\n  if\(!_estoqueServidorPronto\(\)\)\{/);
   assert.match(core, /if\(!_estoqueServidorPronto\(\)\)\{_estoqueServidorAtualizar\(\);showToast\('Aguarde: as compras e vendas ainda estão carregando para conferir o material\.'/);
   assert.match(core, /function _vendaEstoqueDisponivel\(mat, vendaId\)\{[\s\S]{0,120}if\(!_estoqueServidorPronto\(\)\) return null;/);

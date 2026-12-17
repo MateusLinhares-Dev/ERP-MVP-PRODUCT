@@ -1,5 +1,21 @@
 function _agdHoje(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function _agdBr(iso){ if(!iso) return '?'; const p=String(iso).split('-'); return p.length===3 ? (p[2]+'/'+p[1]+'/'+p[0]) : iso; }
+const _AGD_SITUACOES={
+  'Agendado':{grupo:'espera',ico:'🕐',fundo:'#fff3cd',cor:'#8a6d00',bloco:'#69f0ae'},
+  'Confirmado':{grupo:'espera',ico:'☑',fundo:'#e3f2fd',cor:'#0d47a1',bloco:'#80d8ff'},
+  'Chegou':{grupo:'feito',ico:'✅',fundo:'#c8e6c9',cor:'#1b5e20',bloco:'#a5d6a7'},
+  'Concluído':{grupo:'feito',ico:'✔',fundo:'#c8e6c9',cor:'#1b5e20',bloco:'#a5d6a7'},
+  'Cancelado':{grupo:'cancelado',ico:'✖',fundo:'#eee',cor:'#777',bloco:'#e0e0e0'}
+};
+function _agdSituacao(a){
+  const nome=String((a&&a.status)||'Agendado');
+  return Object.assign({nome:nome},_AGD_SITUACOES[nome]||_AGD_SITUACOES.Agendado);
+}
+function _agdChip(a,grande){
+  const s=_agdSituacao(a);
+  const texto=(s.ico+' '+s.nome).replace(/</g,'&lt;');
+  return '<span style="background:'+s.fundo+';color:'+s.cor+';padding:3px '+(grande?'12px':'10px')+';border-radius:12px;'+(grande?'':'font-size:.75rem;')+'font-weight:'+(grande?800:700)+'">'+texto+'</span>';
+}
 function agendaPersist(){ try{ localStorage.setItem('mm_agenda', JSON.stringify(AGENDA_DB)); }catch(e){} }
 function _agdPrepararUI(){
   const legacyData=document.getElementById('agd-data');
@@ -233,15 +249,13 @@ function agendaRender(){
   itens.sort((a,b)=>((a.data+' '+(a.hora||''))<(b.data+' '+(b.hora||''))?-1:1));
   const hoje=_agdHoje();
   const kH=document.getElementById('agd-kpi-hoje'); if(kH) kH.textContent=AGENDA_DB.filter(a=>a&&a.data===hoje).length;
-  const kA=document.getElementById('agd-kpi-aguardando'); if(kA) kA.textContent=itens.filter(a=>a.status==='Agendado').length;
-  const kC=document.getElementById('agd-kpi-chegou'); if(kC) kC.textContent=itens.filter(a=>a.status==='Chegou').length;
+  const kA=document.getElementById('agd-kpi-aguardando'); if(kA) kA.textContent=itens.filter(a=>_agdSituacao(a).grupo==='espera').length;
+  const kC=document.getElementById('agd-kpi-chegou'); if(kC) kC.textContent=itens.filter(a=>_agdSituacao(a).grupo==='feito').length;
   if(!itens.length){ tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:#999;padding:14px">Nenhuma entrega '+(todas?'nos próximos 15 dias':'neste dia')+'</td></tr>'; return; }
   const esc=t=>String(t==null?'':t).replace(/</g,'&lt;');
   tb.innerHTML=itens.map(a=>{
-    const chip=a.status==='Chegou' ? '<span style="background:#c8e6c9;color:#1b5e20;padding:3px 10px;border-radius:12px;font-size:.75rem;font-weight:700">✅ Chegou</span>'
-      : a.status==='Cancelado' ? '<span style="background:#eee;color:#777;padding:3px 10px;border-radius:12px;font-size:.75rem;font-weight:700">✖ Cancelado</span>'
-      : '<span style="background:#fff3cd;color:#8a6d00;padding:3px 10px;border-radius:12px;font-size:.75rem;font-weight:700">🕐 Agendado</span>';
-    const acoes=(a.status==='Agendado'
+    const chip=_agdChip(a,false);
+    const acoes=(_agdSituacao(a).grupo==='espera'
       ? '<button class="btn-save" style="padding:4px 10px;font-size:.75rem" onclick="agendaStatus(\''+a.id+'\',\'Chegou\')">✅ Chegou</button> '+
         '<button class="btn-edit" style="padding:4px 10px;font-size:.75rem;background:#9e9e9e;color:#fff" onclick="agendaStatus(\''+a.id+'\',\'Cancelado\')">✖</button> '
       : '<button class="btn-edit" style="padding:4px 10px;font-size:.75rem" onclick="agendaStatus(\''+a.id+'\',\'Agendado\')">↩ Voltar</button> ')+
@@ -286,8 +300,9 @@ function agdCalRender(){
     let cell='<div onclick="agdCalDia(\''+iso+'\')" style="border:1.5px solid '+(ehHoje?'#f39c12':'#ddd')+';border-radius:8px;min-height:76px;padding:4px;cursor:pointer;background:'+(ehHoje?'#fffbe6':'#fff')+'">';
     cell+='<div style="font-weight:800;font-size:.8rem;color:'+(ehHoje?'#b45309':'#333')+'">'+d+'</div>';
     lst.slice(0,4).forEach(function(a){
-      const cor=a.status==='Chegou'?'#c8e6c9':(a.status==='Cancelado'?'#eee':'#fff3cd');
-      const corTx=a.status==='Chegou'?'#1b5e20':(a.status==='Cancelado'?'#777':'#8a6d00');
+      const sit=_agdSituacao(a);
+      const cor=sit.fundo;
+      const corTx=sit.cor;
       cell+='<div style="background:'+cor+';color:'+corTx+';border-radius:5px;font-size:.68rem;font-weight:700;padding:1px 4px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(a.hora?esc(a.hora)+' ':'')+esc(a.nome)+'</div>';
     });
     if(lst.length>4) cell+='<div style="font-size:.65rem;color:#666;margin-top:2px">+'+(lst.length-4)+' mais…</div>';
@@ -345,11 +360,12 @@ function agdTimelineRender(){
     (slots[idx]=slots[idx]||[]).push(a);
   });
   function bloco(a){
-    const cor=a.status==='Chegou'?'#a5d6a7':(a.status==='Cancelado'?'#e0e0e0':'#69f0ae');
-    const tx=a.status==='Cancelado'?'#888':'#0b3d1e';
-    const ico=a.status==='Chegou'?'✅ ':(a.status==='Cancelado'?'✖ ':'');
+    const sit=_agdSituacao(a);
+    const cor=sit.bloco;
+    const tx=sit.grupo==='cancelado'?'#888':'#0b3d1e';
+    const ico=sit.nome==='Agendado'?'':sit.ico+' ';
     const ext=a.material?(' — '+a.material):'';
-    return '<div data-agd-item="1" onclick="event.stopPropagation();agdDetalhe(\''+a.id+'\')" title="Clique pra ver detalhes" style="cursor:pointer;background:'+cor+';color:'+tx+';border-radius:6px;padding:3px 8px;margin:2px 4px;font-size:.78rem;font-weight:700;'+(a.status==='Cancelado'?'text-decoration:line-through;':'')+'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+ico+(a.hora?esc(a.hora)+' · ':'')+esc(a.nome)+esc(ext)+'</div>';
+    return '<div data-agd-item="1" onclick="event.stopPropagation();agdDetalhe(\''+a.id+'\')" title="Clique pra ver detalhes" style="cursor:pointer;background:'+cor+';color:'+tx+';border-radius:6px;padding:3px 8px;margin:2px 4px;font-size:.78rem;font-weight:700;'+(sit.grupo==='cancelado'?'text-decoration:line-through;':'')+'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+ico+(a.hora?esc(a.hora)+' · ':'')+esc(a.nome)+esc(ext)+'</div>';
   }
   let html='';
   if(semHora.length){
@@ -378,9 +394,7 @@ function agdDetalhe(id){
   const a=AGENDA_DB.find(x=>x&&x.id===id); if(!a) return;
   const esc=function(t){ return String(t==null?'':t).replace(/</g,'&lt;'); };
   const tel=_agdTelefonePor(a.nome);
-  const chip=a.status==='Chegou'?'<span style="background:#c8e6c9;color:#1b5e20;padding:3px 12px;border-radius:12px;font-weight:800">✅ Chegou</span>'
-    :(a.status==='Cancelado'?'<span style="background:#eee;color:#777;padding:3px 12px;border-radius:12px;font-weight:800">✖ Cancelado</span>'
-    :'<span style="background:#fff3cd;color:#8a6d00;padding:3px 12px;border-radius:12px;font-weight:800">🕐 Agendado</span>');
+  const chip=_agdChip(a,true);
   const oldOv=document.getElementById('agd-det-ov'); if(oldOv) oldOv.remove();
   const ov=document.createElement('div');
   ov.id='agd-det-ov';
@@ -392,7 +406,7 @@ function agdDetalhe(id){
   card.innerHTML=
     '<div style="display:flex;justify-content:space-around;border-bottom:2px solid #f0f0f0;padding-bottom:12px;margin-bottom:6px">'+
       '<div onclick="agendaWhats(\''+a.id+'\')" style="cursor:pointer;text-align:center;font-size:.7rem;font-weight:800;color:#25D366">📱<br>WHATS</div>'+
-      (a.status==='Agendado'
+      (_agdSituacao(a).grupo==='espera'
         ? '<div onclick="agendaStatus(\''+a.id+'\',\'Chegou\');document.getElementById(\'agd-det-ov\').remove()" style="cursor:pointer;text-align:center;font-size:.7rem;font-weight:800;color:#2e7d32">✅<br>CHEGOU</div>'+
           '<div onclick="agendaStatus(\''+a.id+'\',\'Cancelado\');document.getElementById(\'agd-det-ov\').remove()" style="cursor:pointer;text-align:center;font-size:.7rem;font-weight:800;color:#9e9e9e">✖<br>CANCELAR</div>'
         : '<div onclick="agendaStatus(\''+a.id+'\',\'Agendado\');document.getElementById(\'agd-det-ov\').remove()" style="cursor:pointer;text-align:center;font-size:.7rem;font-weight:800;color:#f39c12">↩<br>VOLTAR</div>')+

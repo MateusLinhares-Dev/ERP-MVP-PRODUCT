@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const sync = fs.readFileSync(new URL('../public/legacy/firebase-sync.js', import.meta.url), 'utf8');
 const access = fs.readFileSync(new URL('../public/legacy/module-access-guard.js', import.meta.url), 'utf8');
-const begin = sync.indexOf('function _fbAtualizarAbaAtivaSilenciosamente(){');
+const begin = sync.indexOf('const _FB_RENDER_ABA={');
 const end = sync.indexOf('\n  let _fbListenerAtivo = false;', begin);
 assert.ok(begin >= 0 && end > begin, 'Função de refresh silencioso não encontrada');
 const helper = sync.slice(begin, end);

@@ -145,7 +145,7 @@ test('aba Avisos não pisca: recarga só avisa "funcionários/documentos mudaram
   const sync = readFileSync(new URL('../public/legacy/firebase-sync.js', import.meta.url), 'utf8');
   assert.match(sync, /var _funcAntes2=JSON\.stringify\(FUNCIONARIOS\);[\s\S]{0,300}if\(JSON\.stringify\(FUNCIONARIOS\)!==_funcAntes2\)\{\s*try\{ document\.dispatchEvent\(new CustomEvent\('erp:alert-source-changed'/);
   assert.match(sync, /if\(JSON\.stringify\(DOCS_EMPRESAS\)!==_docsAntes2\)\{ try\{ document\.dispatchEvent/);
-  const aba = sync.slice(sync.indexOf('function _fbAtualizarAbaAtivaSilenciosamente(){'), sync.indexOf('let _fbListenerAtivo'));
+  const aba = sync.slice(sync.indexOf('const _FB_RENDER_ABA={'), sync.indexOf('let _fbListenerAtivo'));
   for (const par of ["agenda_entregas:'agendaRender'", "afazeres:'renderAfazeres'", "vales:'renderVales'", "lista_compras:'renderListaCompras'", "epi:'renderEpi'"]) assert.ok(aba.includes(par), par);
 });
 

@@ -7,7 +7,7 @@ const core=readFileSync(new URL('../public/legacy/app-core.js',import.meta.url),
 const sync=readFileSync(new URL('../public/legacy/firebase-sync.js',import.meta.url),'utf8');
 const html=readFileSync(new URL('../public/index.template.html',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/modules/phase1/phase1-usability.css',import.meta.url),'utf8');
-const helper=core.slice(core.indexOf('function _valeConfirmadoLocal('),core.indexOf('function _diasUteisNoMes('));
+const helper=core.slice(core.indexOf('let _avisoOutrosTimer=null;'),core.indexOf('function _diasUteisNoMes('));
 
 function setup(){
   const cloud=new Map();
@@ -32,7 +32,7 @@ function setup(){
     localStorage:{setItem(){}},
     window:{_fbDB:db},
     firebase:{auth:()=>({currentUser:{uid:'rh'}})},
-    showToast(){},document:{getElementById:()=>null}
+    showToast(){},document:{getElementById:()=>null},setTimeout,clearTimeout
   };
   runInNewContext(helper,context);
   return {context,cloud,local,tombstones,deletedSet,setDenied:x=>{deny=x;}};

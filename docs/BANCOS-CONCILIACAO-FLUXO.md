@@ -223,6 +223,107 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Notinha não chama adiantamento novo de "saldo devedor anterior"; Ficha do fornecedor por período começa do saldo anterior (17/12/2026, v350)
+
+**Queixa da cliente (KUKA, F104, T4247 de 16/12):** a notinha mostrava "Saldo devedor anterior descontado R$ 69.016,25 · Sobra das compras anteriores". Ela disse que o fornecedor não ficou devendo nada: a carga anterior (T3759, 14/12) fechou com R$ 42.503,75 a pagar para ele. O saldo a pagar, R$ 289.298,65, estava certo, e ela confirmou.
+
+Leitura da produção (17/12, autorizada), igual à planilha dela:
+- T3759: R$ 405.446,05 − R$ 362.942,30 em adiantamentos = R$ 42.503,75 em aberto. Esses R$ 42.503,75 foram pagos em 17/12 com parte do PIX de R$ 51.520,00 de 15/12.
+- T4247: R$ 451.677,90 − (R$ 9.016,25 que sobraram desse PIX + R$ 60.000,00 de 15/12 + R$ 58.500,00 + R$ 16.863,00 + R$ 18.000,00) = R$ 289.298,65.
+- Na planilha: (R$ 451.677,90 + R$ 42.503,75) − R$ 204.883,00 = R$ 289.298,65. É a mesma conta.
+
+**Defeito:** os R$ 69.016,25 são dois adiantamentos dados depois da carga anterior. Não sobraram de compra nenhuma. A regra combinada na v263 é que adiantamento dado depois da notinha anterior aparece como adiantamento novo, com o valor total. Dois pontos de `order-print.ts` fugiam dela:
+- **Data de corte** (`carriedCutoff`): contava o dia em que a T3759 recebeu compensação (15/12), mesmo que ela tenha continuado em aberto. Os R$ 60.000,00 de 15/12 viraram "sobra". Agora o dia de uma compensação só conta se a compra anterior ficou quitada nela, isto é, se todas as contas dela estão pagas e não houve pagamento depois.
+- **Adiantamento usado em outra compra** (`advanceUsesElsewhere`): qualquer uso em outra compra transformava o resto em "sobra". Agora isso só vale quando o adiantamento já existia na data da outra compra (sobrou dela). Se ele foi dado depois e pagou o resto de uma compra mais antiga, é adiantamento novo. A tabela mostra o valor total e diz para onde foi o resto ("— R$ 42.503,75 foi para T3759"), e o resumo ganha a linha "Usado em outras compras".
+
+A T4247 agora sai assim: "Valor total dos adiantamentos usados R$ 204.883,00", "Usado em outras compras R$ 42.503,75", "Total pago / abatido R$ 162.379,25", "Saldo a pagar R$ 289.298,65". Na tabela, os cinco adiantamentos aparecem com data, e o de 15/12 mostra R$ 51.520,00 com R$ 9.016,25 aplicados.
+
+Conferência com as 431 notinhas da produção: mudam 31, todas no mesmo caso (adiantamento dado depois de uma carga, contado como sobra). Em todas, "Total pago" e "Saldo a pagar" continuam iguais. Os casos da v263 a v266 (Ismael, Sergio T715, T750, CICLO) continuam iguais.
+
+**Ficha do fornecedor com período (defeito):** com "De" e "Até" preenchidos, o "Saldo Acum." começava do zero e o "SALDO ATUAL" mostrava só o que aconteceu no período. No KUKA, de 13/12 a 17/12, aparecia R$ 319.767,95 a pagar, e o certo é R$ 289.298,65. A diferença é o adiantamento de 11/12, que ficou fora do período. A versão antiga fazia igual, e a migração da v344 copiou. Agora:
+- a primeira linha é "Saldo anterior a dd/mm/aaaa", com tudo o que aconteceu antes do período; no KUKA, a 13/12, o fornecedor devia R$ 30.469,30, o "devedor" da planilha;
+- o saldo acumulado começa dele, e o do fim bate com a ficha inteira;
+- com "Até" preenchido, o quadro diz "SALDO EM dd/mm/aaaa".
+
+**Não muda (pedido novo, não é defeito):** montar a notinha como a planilha, somando o saldo da carga anterior ao total da carga nova e descontando todos os adiantamentos desde então. A Ficha do fornecedor com período já mostra essa conta, linha por linha. Digitar à mão o "devedor anterior" também não entrou: o valor sai dos lançamentos, e um número digitado deixaria a notinha diferente das contas.
+
+Testes: `test/purchase-order-print.test.js` (caso KUKA, adiantamento que pagou compras anteriores e posteriores, compra anterior que continuou em aberto) e `test/supplier-ledger-web.test.js` (saldo anterior ao período).
+
+## Custo da Casa não some com o salvamento de outro computador; aba aberta se atualiza sozinha (17/12/2026, v350)
+
+**Defeito corrigido (perda de dado no Custo da Casa):** quando outro computador grava, a mesclagem que roda sem F5 não lia o Custo da Casa (`custosCasa`). Mesmo assim, ela registrava o valor da nuvem como "já confirmado".
+- Com dois computadores abertos, A lança uma conta da casa e grava; o mês vai inteiro para o Firebase.
+- Em B, a memória continua sem o lançamento, e a base de comparação já tem o lançamento. A cópia velha de B parece "alterada".
+- No próximo salvamento de B, de qualquer coisa (vale, compra, frota), B manda o mês velho e apaga o lançamento de A do Firebase.
+- Provado com dois computadores (cópia da produção de 17/12): o lançamento de A sumiu do Firebase depois que B salvou uma alteração na frota.
+- O mesmo acontecia com os veículos de fornecedor (`fornVeiculos`, usados em 3 fornecedores) e, sem dados na produção hoje, com veículos pessoais, manutenções deles e o limite da viagem.
+- Na produção o Custo da Casa tem só novembro (34 lançamentos). Não há histórico desses lançamentos, então não dá para saber se algum já sumiu.
+
+**Agora** (`firebase-sync.js`, `_fbMesclarSemDonoNoServidor`, chamada antes de registrar a base):
+- Cada mês do Custo da Casa e cada fornecedor dos veículos recebe o valor da nuvem quando este computador não tem edição pendente nele.
+- Edição deste computador que ainda não foi confirmada continua valendo, como já era nos preços de fornecedor e de cliente.
+- Mês criado aqui e ainda não enviado fica. Mês apagado na nuvem sai.
+- Veículos pessoais, manutenções e limite da viagem seguem a mesma regra.
+
+**Defeito corrigido (aba aberta parada):** quando outro computador grava, o sistema mescla os dados e redesenha a aba aberta por uma lista de abas. Essa lista tinha nomes errados e faltavam abas.
+- "Caminhões" estava como `frota` e "Contas bancárias" como `bancos`. Os ids das abas são `caminhoes` e `contas_banco`.
+- Não estavam na lista: Almoxarifado, Despesas do grupo, Preços de fornecedores, Preços de clientes, Contratos, Ponto, Combustível, Coordenação, Cheques a compensar e Clientes.
+- Nessas abas o dado novo chegava à memória, mas a tela só mudava ao trocar de aba ou apertar F5. Quem olhava a tela via o número velho: veículo, item do almoxarifado, despesa ou preço.
+- Testado com dois computadores na versão anterior (v346): Caminhões, Almoxarifado, Despesas do grupo e Preços de fornecedores não se atualizaram.
+
+**Agora** (`firebase-sync.js`, `_FB_RENDER_ABA`):
+- A lista usa os ids certos e tem as abas que faltavam.
+- Almoxarifado e Coordenação redesenham só as listas da subaba aberta. Não trocam de subaba e não refazem a lista de participantes da reunião nem o funcionário da advertência que está sendo preenchida.
+- Em Bags, o que estava digitado em "Devolver pra" e "Qtd" continua no campo.
+- O redesenho continua parado enquanto há uma janela aberta ou um campo com o cursor.
+
+**Defeito corrigido junto (Almoxarifado):** abrir a subaba "Por funcionário" apagava o "Responsável" já escolhido no formulário de movimentação. `_alxPopFuncSel` refazia a lista antes de guardar a escolha. Agora guarda antes.
+
+**Sem defeito:** a Ficha do cliente já se redesenhava por outro caminho (`_fcRedesenharSeAberta`). A aba Fiscal não tem dados na produção e ficou de fora.
+
+Testes novos: `test/sync-open-tab-refresh.test.js` (reprova aba da lista que não existe na tela e função que não existe no sistema) e `test/sync-merge-unowned-nodes.test.js` (Custo da Casa, veículos e limite da viagem).
+
+## Agenda de entregas entende "Confirmado" e "Concluído" (17/12/2026, v349)
+
+**Defeito corrigido:** o cadastro "Agendar entrega" oferece cinco situações (STATUS): Agendado, Confirmado, Chegou, Concluído e Cancelado. A tela só entendia Agendado, Chegou e Cancelado.
+- Entrega "Confirmado": a linha do tempo mostrava sem selo. O detalhe tinha só "VOLTAR" e "DELETAR", sem "CHEGOU" nem "CANCELAR". O total "Aguardando" não contava a entrega.
+- Entrega "Concluído": aparecia com o selo "🕐 Agendado", e o total "Chegaram" não contava a entrega.
+- Testado na versão anterior com o mesmo roteiro: as falhas acima apareceram.
+- Na produção de 17/12 ainda não há nenhuma entrega nessas duas situações (347 Agendado e 26 Chegou). Nada a corrigir nos dados.
+
+**Agora** (`app-agenda.js`, `_AGD_SITUACOES`, `_agdSituacao` e `_agdChip`):
+- "Confirmado" conta como aguardando, tem o selo "☑ Confirmado" (azul) e os botões "Chegou" e "Cancelar".
+- "Concluído" conta como chegou, tem o selo "✔ Concluído" (verde) e o botão "Voltar".
+- A tabela, a linha do tempo, o calendário, o detalhe e os totais usam a mesma regra.
+- Os selos de Agendado, Chegou e Cancelado não mudaram.
+- Entrega antiga sem situação continua "Agendado".
+
+Testado com dois computadores (11 itens): agendar com "Confirmado", selo na linha do tempo e no outro computador, detalhe com "CHEGOU", totais mudando ao marcar "Chegou", "Chegou" gravado no Firebase e no outro computador, "Voltar", exclusão nos dois, nenhum erro.
+
+## Vale e cartão de ponto avisam os outros computadores; Estoque em React (17/12/2026, v348)
+
+**Defeito corrigido (vales entre computadores):** a gravação do vale vai direto ao Firebase por transação. Por isso não mudava o carimbo `erp/_ts`, que avisa os outros computadores para se atualizarem. O carimbo só mudava quando o `saveDB` tinha algo novo para enviar, e o vale já estava gravado.
+- Teste com dois computadores abertos no mesmo Firebase (cópia da produção de 17/12): o vale lançado no computador A não aparecia no B. "Papel" e "Desfazer" também não.
+- O B só via a mudança quando alguém gravava outra coisa ou quando a página era recarregada.
+- Enquanto isso, a Folha calculada no B não descontava o vale novo, e a impressão em lote no B saía sem ele.
+- Agora, depois de lançar, editar, assinar, marcar papel, desfazer ou excluir um vale, o sistema muda `erp/_ts` (`window.__erpAvisarOutrosComputadores`, em `firebase-sync.js`).
+- O computador que gravou não se recarrega com o próprio aviso: o carimbo entra em `_fbTsPendentesProprios`, como no `saveDB`.
+- Várias gravações seguidas (papel em lote) mandam um aviso só, 300 ms depois da última.
+- Gravação recusada não avisa ninguém.
+- A importação do cartão de ponto do RH iD tinha o mesmo problema (grava direto em `erp/pontoBatidas`) e passou a avisar também.
+- A regra do Firebase já aceitava: `_ts` exige só `erpAccess`, e `_user` precisa ser o próprio usuário. Não precisa publicar regras.
+- Testado com dois computadores (7 itens): lançar, papel, desfazer e excluir no A aparecem no B sem recarregar, e a lista do B mostra o vale novo.
+
+**Migração do Estoque:**
+- A tabela "Posição por Material", a busca e os totais do topo passaram para React e TypeScript.
+- Regras: `web/modules/stock/domain/stock.ts`. Tela: `ui/StockList.tsx`. Ligação: `web/erp/stock.tsx`.
+- O cálculo dos números continua no `app-core.js` (`_estoqueListaSnapshot`, entregue por `erpStockListBridge`): materiais, nomes antigos, apelidos, ajustes e as compras e vendas do servidor.
+- A tela React calcula o saldo (menos de 50 g vira zero), o valor e a situação, e faz a busca.
+- "Editar", "+ Novo Material" e excluir continuam nas funções antigas.
+- A busca antiga do `operations-polish.js` escondia linhas da tabela por fora. Ela saiu, e a busca agora é da própria tela, com o mesmo campo e a mesma contagem ("8 de 124 registros"). A busca continua depois que a tela se atualiza.
+- Conferência com a cópia de produção: os 124 materiais, os números, os selos, os botões, os totais do topo e quatro buscas saíram iguais à versão antiga.
+- Testado na tela (18 itens): lista e totais, busca por nome e por situação, busca mantida depois de atualizar, Editar com ajuste de pátio gravado no Firebase, novo material, excluir com e sem confirmação, recusa de excluir material com movimento, aviso de erro com "Tentar de novo", preço mudado em outro computador aparecendo sem recarregar, nenhum erro na tela.
+
 ## Viagens em React; baixa do acerto do motorista e edição que recalcula o acerto (17/12/2026, v347)
 
 **Pedido da cliente (17/12, 11h38):** dar baixa nas viagens quando o motorista acerta o que deve, como já existe nos vales.

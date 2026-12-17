@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-17-2300-v347-viagens-em-react-baixa-do-acerto';
+  const _APP_BUILD = '2026-12-17-2355-v350-custo-casa-abas-notinha-e-ficha-por-periodo';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
@@ -691,6 +691,60 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
       if(registros&&typeof registros==='object'&&!Array.isArray(registros)&&Object.prototype.hasOwnProperty.call(registros,id)&&registros[id]!=null) delete _fbEnviadoOk[k];
     });
   }
+  function _fbMesclarPorChave(no,remoto,alvo){
+    if(!alvo||typeof alvo!=='object'||Array.isArray(alvo)) return false;
+    const rem=(remoto&&typeof remoto==='object'&&!Array.isArray(remoto))?remoto:{};
+    let mudou=false;
+    new Set(Object.keys(rem).concat(Object.keys(alvo))).forEach(function(k){
+      let local,novo;
+      try{ local=JSON.stringify(alvo[k]); novo=JSON.stringify(rem[k]); }catch(e){ return; }
+      if(local===novo) return;
+      const base=_fbEnviadoOk[no+'/'+k];
+      const localVazio=alvo[k]===undefined||alvo[k]===null;
+      if(!localVazio&&local!==base) return;
+      if(rem[k]===undefined||rem[k]===null){
+        if(base===undefined) return;
+        delete alvo[k];
+      } else alvo[k]=rem[k];
+      mudou=true;
+    });
+    return mudou;
+  }
+  function _fbLocalSemEdicao(no,valor){
+    if(valor===undefined||valor===null||valor===''||(Array.isArray(valor)&&!valor.length)) return true;
+    try{ return JSON.stringify(valor)===_fbEnviadoOk[no]; }catch(e){ return false; }
+  }
+  function _fbMesclarSemDonoNoServidor(d){
+    if(_fbNoLido(d,'custosCasa') && _fbMesclarPorChave('custosCasa',d.custosCasa,CUSTO_CASA)){
+      try{ localStorage.setItem('mm_custo_casa',JSON.stringify(CUSTO_CASA)); }catch(e){}
+    }
+    if(_fbNoLido(d,'fornVeiculos')){
+      let fv={};
+      try{ fv=JSON.parse(localStorage.getItem('mm_forn_veiculos')||'{}')||{}; }catch(e){ fv={}; }
+      if(_fbMesclarPorChave('fornVeiculos',d.fornVeiculos,fv)){
+        try{ localStorage.setItem('mm_forn_veiculos',JSON.stringify(fv)); }catch(e){}
+      }
+    }
+    const lista=function(v){ return Array.isArray(v)?v.filter(Boolean):(v&&typeof v==='object'?Object.values(v).filter(Boolean):[]); };
+    if(_fbNoLido(d,'veicPess') && _fbLocalSemEdicao('veicPess',VEICPESS_DB)){
+      VEICPESS_DB=lista(d.veicPess);
+      try{ localStorage.setItem('mm_veicpess',JSON.stringify(VEICPESS_DB)); }catch(e){}
+    }
+    if(_fbNoLido(d,'manutPess') && _fbLocalSemEdicao('manutPess',MANUTPESS_DB)){
+      MANUTPESS_DB=lista(d.manutPess);
+      try{ localStorage.setItem('mm_manutpess',JSON.stringify(MANUTPESS_DB)); }catch(e){}
+    }
+    if(_fbNoLido(d,'viagemLimite')){
+      let atual='';
+      try{ atual=localStorage.getItem('mm_viagem_limite')||''; }catch(e){}
+      if(_fbLocalSemEdicao('viagemLimite',atual)){
+        try{
+          if(d.viagemLimite) localStorage.setItem('mm_viagem_limite',String(d.viagemLimite));
+          else localStorage.removeItem('mm_viagem_limite');
+        }catch(e){}
+      }
+    }
+  }
   function _fbRegistrarBaseConfirmada(d){
     if(!d||typeof d!=='object')return;
     Object.entries(d).forEach(function([no,registros]){
@@ -979,6 +1033,23 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
       throw resto;
     }
   }
+
+  window.__erpAvisarOutrosComputadores=async function(){
+    if(!window._fbDB||!_fbTemUsuarioAuth()) return false;
+    const ts=(typeof window.__erpServerNow==='function'?window.__erpServerNow():Date.now());
+    if(!window._fbTsPendentesProprios) window._fbTsPendentesProprios=new Set();
+    window._fbTsPendentesProprios.add(ts);
+    window._fbUltimoTs=ts;
+    try{
+      const claims=await _rtdbClaimsAtuais();
+      await _enviarMapaErp({_ts:ts,_user:String(claims.erpUser||'')});
+      return true;
+    }catch(e){
+      window._fbTsPendentesProprios.delete(ts);
+      console.warn('Aviso aos outros computadores não enviado:',e&&e.message);
+      return false;
+    }
+  };
 
   function fbSalvar() {
     _fbChangeVersion++;
@@ -1839,6 +1910,58 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     });
   }
 
+  const _FB_RENDER_ABA={
+    dashboard:'renderDashboard',
+    contas_pagar:'renderContasPagar',
+    contas_receber:'renderContasReceber',
+    contas_banco:'renderBancos',
+    estoque:'renderEstoque',
+    adiantamentos:'renderAdiantamentos',
+    funcionarios:'renderTbFuncionarios',
+    caminhoes:'renderFrota',
+    vendas:'renderVendas',
+    fornecedores:'renderTabelaFornecedores',
+    agenda_entregas:'agendaRender',
+    afazeres:'renderAfazeres',
+    cheques:'renderCheques',
+    cheques_compensar:'renderChequesCompensar',
+    clientes:'renderClientes',
+    vales:'renderVales',
+    epi:'renderEpi',
+    ponto:'renderPontoTab',
+    lista_compras:'renderListaCompras',
+    viagem_motorista:'renderViagens',
+    combustivel_rudnick:['renderCombustivel','renderTanque'],
+    custo_casa:'renderCustoCasa',
+    fluxo_caixa:'renderFluxo',
+    folha_pagamento:'renderFolha',
+    documentos_empresas:'renderDocsEmpresas',
+    precos_fornecedores:'renderPrecosFornTab',
+    precos_clientes:'renderPrecosCliTab',
+    contratos:'renderContratos',
+    despesas_grupo:'despAtualizar',
+    almoxarifado:function(){
+      const sub=typeof _alxSubTabAtiva!=='undefined'&&_alxSubTabAtiva?_alxSubTabAtiva:'itens';
+      _fbChamarDesenho('alxRenderItens');
+      if(sub==='faltas') _fbChamarDesenho('alxRenderFaltas');
+      if(sub==='obs') _fbChamarDesenho('alxRenderObs');
+      if(sub==='func') _fbChamarDesenho('alxRenderPorFunc');
+    },
+    coordenacao:function(){
+      const sub=typeof _coordTabAtiva!=='undefined'&&_coordTabAtiva?_coordTabAtiva:'reunioes';
+      if(sub==='reunioes') _fbChamarDesenho('reuRender');
+      else if(sub==='advertencias') _fbChamarDesenho('advRender');
+      else if(sub==='funcpanel') _fbChamarDesenho('coordFuncRender');
+      else if(sub==='bags'){
+        const campos=['bags-dev-forn','bags-dev-qtd'].map(function(id){ const el=document.getElementById(id); return [id,el?el.value:'']; });
+        _fbChamarDesenho('bagsRender');
+        campos.forEach(function(par){ const el=document.getElementById(par[0]); if(el&&par[1]) el.value=par[1]; });
+      }
+    }
+  };
+  function _fbChamarDesenho(nome){ if(typeof window[nome]==='function') window[nome](); }
+  window.__erpRenderAbaSincronizada=_FB_RENDER_ABA;
+
   function _fbAtualizarAbaAtivaSilenciosamente(){
     try{
       const painel=document.querySelector('.tab-panel.active');
@@ -1846,31 +1969,10 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
         ? painel.id.slice(4) : '';
       if(!tab) return false;
       if(typeof window.erpCanAccessTab==='function' && !window.erpCanAccessTab(tab)) return false;
-      const renders={
-        dashboard:'renderDashboard',
-        contas_pagar:'renderContasPagar',
-        contas_receber:'renderContasReceber',
-        bancos:'renderBancos',
-        estoque:'renderEstoque',
-        adiantamentos:'renderAdiantamentos',
-        funcionarios:'renderTbFuncionarios',
-        frota:'renderFrota',
-        vendas:'renderVendas',
-        fornecedores:'renderTabelaFornecedores',
-        agenda_entregas:'agendaRender',
-        afazeres:'renderAfazeres',
-        cheques:'renderCheques',
-        vales:'renderVales',
-        epi:'renderEpi',
-        lista_compras:'renderListaCompras',
-        viagem_motorista:'renderViagens',
-        custo_casa:'renderCustoCasa',
-        fluxo_caixa:'renderFluxo',
-        folha_pagamento:'renderFolha',
-        documentos_empresas:'renderDocsEmpresas'
-      };
+      const renders=_FB_RENDER_ABA;
       const fn=renders[tab];
-      if(fn && typeof window[fn]==='function') window[fn]();
+      if(typeof fn==='function') fn();
+      else [].concat(fn||[]).forEach(_fbChamarDesenho);
       if(typeof document.dispatchEvent==='function' && typeof CustomEvent==='function'){
         document.dispatchEvent(new CustomEvent('erp:remote-data-merged',{detail:{tab:tab}}));
       }
@@ -2180,6 +2282,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
             });
             try{ localStorage.setItem(no==='precosForn'?'mm_precos_forn':'mm_precos_cli', JSON.stringify(alvo)); }catch(e){}
           });
+          _fbMesclarSemDonoNoServidor(d);
           _fbReabrirApagadosQueVoltaram(d);
           if(_fbConf2) _fbRegistrarBaseConfirmada(d);
         } catch(e){}

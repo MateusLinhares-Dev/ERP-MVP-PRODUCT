@@ -32,6 +32,8 @@ interface AdvanceRow {
   later?: boolean;
   usedOn?: string;
   usedElsewhere?: boolean;
+  otherUseCents?: number;
+  otherUseTickets?: string[];
 }
 
 interface Candidate {
@@ -290,58 +292,53 @@ function purchaseDay(ticket: Raw): string {
   return isoDay(ticket.dataCompra || rec(ticket.pedidoCompra).dataCompra || ticket.data);
 }
 
-function advanceUsedElsewhereAmount(code: string, ticketNo: string, day: string, ctx: PrintContext): number {
-  if (!code) return 0;
-  let cents = 0;
+interface AdvanceUseElsewhere {
+  ticket: string;
+  day: string;
+  cents: number;
+}
+
+function advanceUsesElsewhere(
+  code: string,
+  ticketNo: string,
+  day: string,
+  ctx: PrintContext,
+): AdvanceUseElsewhere[] {
+  if (!code) return [];
+  const uses: AdvanceUseElsewhere[] = [];
+  const dayOf = new Map<string, string>();
   for (const [key, ticket] of ticketsOf(ctx)) {
     const no = text(ticket.ticket || key);
-    if (no === ticketNo) continue;
     const tDay = purchaseDay(ticket);
+    dayOf.set(no, tDay);
+    if (no === ticketNo) continue;
     if (day && tDay && tDay > day) continue;
     for (const entry of list(rec(ticket.reciboFinanceiro).adiantamentos)) {
       const a = rec(entry);
-      if (entry && str(a.cod) === code) cents += Math.round(num(a.valorAplicado) * 100);
+      const cents = Math.round(num(a.valorAplicado) * 100);
+      if (entry && str(a.cod) === code && cents > 0) uses.push({ ticket: no, day: tDay, cents });
     }
   }
   for (const cp of ctx.payables) {
-    if (text(cp.ticket) === ticketNo) continue;
+    const no = text(cp.ticket);
+    if (no === ticketNo) continue;
     for (const entry of list(cp.pagamentos)) {
       const p = rec(entry);
       if (!entry || !Array.isArray(p.adtUsos)) continue;
       const pDay = isoDay(p.data);
       if (day && pDay && pDay > day) continue;
-      for (const use of p.adtUsos)
-        if (use && str(rec(use).cod) === code) cents += Math.round(num(rec(use).valor) * 100);
+      for (const use of p.adtUsos) {
+        const cents = Math.round(num(rec(use).valor) * 100);
+        if (use && str(rec(use).cod) === code && cents > 0)
+          uses.push({ ticket: no, day: dayOf.get(no) ?? '', cents });
+      }
     }
   }
-  return cents / 100;
+  return uses;
 }
 
-function advanceUsedElsewhere(code: string, ticketNo: string, day: string, ctx: PrintContext): boolean {
-  if (!code) return false;
-  for (const [key, ticket] of ticketsOf(ctx)) {
-    const no = text(ticket.ticket || key);
-    if (no === ticketNo) continue;
-    const tDay = purchaseDay(ticket);
-    if (day && tDay && tDay > day) continue;
-    if (
-      list(rec(ticket.reciboFinanceiro).adiantamentos).some(
-        (entry) => Boolean(entry) && str(rec(entry).cod) === code && num(rec(entry).valorAplicado) > 0.005,
-      )
-    )
-      return true;
-  }
-  for (const cp of ctx.payables) {
-    if (text(cp.ticket) === ticketNo) continue;
-    for (const entry of list(cp.pagamentos)) {
-      const p = rec(entry);
-      if (!entry || !Array.isArray(p.adtUsos)) continue;
-      const pDay = isoDay(p.data);
-      if (day && pDay && pDay > day) continue;
-      if (p.adtUsos.some((use) => Boolean(use) && str(rec(use).cod) === code)) return true;
-    }
-  }
-  return false;
+function leftoverOf(use: AdvanceUseElsewhere, advanceDay: string): boolean {
+  return !advanceDay || !use.day || use.day >= advanceDay;
 }
 
 function laterAdvanceRows(key: string, ticket: Raw, ctx: PrintContext): AdvanceRow[] {
@@ -365,10 +362,11 @@ function laterAdvanceRows(key: string, ticket: Raw, ctx: PrintContext): AdvanceR
           num(record.valorOriginal) || num(record.valor) + num(record.valorCompensado),
           cents / 100,
         );
-        const before =
-          Math.round(
-            (original - advanceUsedElsewhereAmount(code, ticketNo, isoDay(payment.data), ctx)) * 100,
-          ) / 100;
+        const uses = advanceUsesElsewhere(code, ticketNo, isoDay(payment.data), ctx);
+        const elsewhereCents = uses.reduce((sum, use) => sum + use.cents, 0);
+        const before = Math.round(original * 100 - elsewhereCents) / 100;
+        const advanceDay = isoDay(record.data);
+        const leftover = uses.some((use) => leftoverOf(use, advanceDay));
         rows.push({
           kind: 'Adiantamento',
           ref: code,
@@ -379,7 +377,15 @@ function laterAdvanceRows(key: string, ticket: Raw, ctx: PrintContext): AdvanceR
           available: Math.max(cents / 100, before),
           later: true,
           usedOn: str(payment.data),
-          usedElsewhere: advanceUsedElsewhere(code, ticketNo, isoDay(payment.data), ctx),
+          usedElsewhere: leftover,
+          ...(leftover || !elsewhereCents
+            ? {}
+            : {
+                otherUseCents: elsewhereCents,
+                otherUseTickets: [...new Set(uses.map((use) => use.ticket).filter(Boolean))].sort((a, b) =>
+                  a.localeCompare(b, 'pt-BR', { numeric: true }),
+                ),
+              }),
         });
       }
     }
@@ -411,11 +417,15 @@ function carriedCutoff(key: string, ticket: Raw, ctx: PrintContext): string {
         (entry) => Boolean(entry) && num(rec(entry).valorAplicado) > 0.005,
       );
     if (usedAtClose) consider(tDay);
-    for (const cp of ctx.payables) {
-      if (text(cp.ticket) !== no) continue;
+    const accounts = ctx.payables.filter((cp) => text(cp.ticket) === no);
+    const paidDays = accounts.flatMap((cp) => list(cp.pagamentos).map((entry) => isoDay(rec(entry).data)));
+    const allPaid = accounts.length > 0 && accounts.every((cp) => /^(pago|quitad)/i.test(str(cp.status)));
+    for (const cp of accounts) {
       for (const entry of list(cp.pagamentos)) {
         const p = rec(entry);
-        if (entry && num(p.adt) > 0.005) consider(p.data);
+        const pDay = isoDay(p.data);
+        if (!entry || num(p.adt) <= 0.005) continue;
+        if (allPaid && !paidDays.some((other) => other > pDay)) consider(p.data);
       }
     }
   }
@@ -656,6 +666,7 @@ export function purchaseOrderPrintHtml(key: string, ticket: Raw, ctx: PrintConte
     knownAdvances.length && knownAdvances.every((row) => row.usedBeforeCents != null)
       ? knownAdvances.reduce((sum, row) => sum + (row.usedBeforeCents ?? 0), 0) / 100
       : 0;
+  const usedOnOthers = oncePerAdvance(knownAdvances, (row) => (row.otherUseCents ?? 0) / 100);
   const originalLabel = knownAdvances.some((row) => row.kind === 'Cheque')
     ? carried > 0
       ? 'Valor total dos adiantamentos e cheques novos'
@@ -698,6 +709,9 @@ export function purchaseOrderPrintHtml(key: string, ticket: Raw, ctx: PrintConte
       : '') +
     (usedBefore > 0.005
       ? '<tr><th>Já usado em compras anteriores</th><td>R$ ' + money(usedBefore) + '</td></tr>'
+      : '') +
+    (usedOnOthers > 0.005
+      ? '<tr><th>Usado em outras compras</th><td>R$ ' + money(usedOnOthers) + '</td></tr>'
       : '') +
     '<tr><th>Adiantamentos / abatimentos no fechamento</th><td>R$ ' +
     money(advance) +
@@ -745,6 +759,12 @@ export function purchaseOrderPrintHtml(key: string, ticket: Raw, ctx: PrintConte
               '<td>' +
               esc(row.kind) +
               (row.later && row.usedOn ? ' (usado em ' + esc(dateBR(row.usedOn)) + ')' : '') +
+              (row.otherUseCents
+                ? ' — R$ ' +
+                  money(row.otherUseCents / 100) +
+                  ' foi para ' +
+                  esc((row.otherUseTickets ?? []).join(', ') || 'outra compra')
+                : '') +
               '</td><td>' +
               esc(printPaymentForm(row)) +
               '</td>' +

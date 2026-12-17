@@ -273,7 +273,12 @@ export function SupplierLedgerKpis({ kpis }: { kpis: LedgerKpis }) {
         background="#fff8f0"
       />
       <Kpi label="TOTAL PAGO" value={money(kpis.paid)} color={GREEN} background="#f0fff4" />
-      <Kpi label="SALDO ATUAL" value={owed} color={color} background={background} />
+      <Kpi
+        label={kpis.until ? 'SALDO EM ' + kpis.until : 'SALDO ATUAL'}
+        value={owed}
+        color={color}
+        background={background}
+      />
       <Kpi label="MOVIMENTAÇÕES" value={`${kpis.count} reg.`} color="#888" background="#f5f5f5" />
     </>
   );
