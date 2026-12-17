@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-17-1200-v340-conciliacao-lanca-despesa-e-historico-react';
+  const _APP_BUILD = '2026-12-17-1400-v341-conciliacao-recusa-extrato-de-outra-conta';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
