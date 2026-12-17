@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { startFakeRtdb } from './support/fake-rtdb-server.mjs';
+import { purchaseHarness, renderOrder } from './support/purchase-order-harness.mjs';
 
 const today = '2026-11-17';
 const identity = { uid: 'erp:elaine', erpUser: 'elaine', erpAccess: true, canPurchasing: true, canAdvances: true, canPayables: true, canFinance: true, canBanking: true };
@@ -119,10 +120,12 @@ test('proteções: perfil sem acesso, operação repetida, pedido mudado e trava
 
 test('endpoint e telas: API própria, tela da compra e lista de adiantamentos oferecem "tirar da compra"', async () => {
   assert.match(readFileSync(new URL('../api/finance/purchase-advance-detach.ts', import.meta.url), 'utf8'), /detachPurchaseAdvance\(identity, body as Body\)/);
-  const purchase = readFileSync(new URL('../public/modules/purchase-order/purchase-order.js', import.meta.url), 'utf8');
-  assert.match(purchase, /onclick="phase4PurchaseDetachAdvance\(/);
-  assert.match(purchase, /global\.erpPurchaseDetachAdvance=purchaseDetachAdvance;/);
-  assert.match(purchase, /fetch\('\/api\/finance\/purchase-advance-detach'/);
+  const form = readFileSync(new URL('../web/modules/purchase-order/ui/PurchaseOrderForm.tsx', import.meta.url), 'utf8');
+  const island = readFileSync(new URL('../web/erp/purchase-order.tsx', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../web/modules/purchase-order/application/purchase-api.ts', import.meta.url), 'utf8');
+  assert.match(form, /onClick=\{\(\) => void controller\.detachFromOrder\(advance\.cod\)\}/);
+  assert.match(island, /erpPurchaseDetachAdvance: \(ticketNo: unknown, adtCod: unknown, expected\?: unknown\) =>/);
+  assert.match(api, /'\/api\/finance\/purchase-advance-detach'/);
   const code = readFileSync(new URL('../public/modules/finance/advance-actions.js', import.meta.url), 'utf8');
   const { runInNewContext } = await import('node:vm');
   const calls = [];
@@ -255,29 +258,27 @@ test('compra antiga sem recibo novo: recusa com explicação e não altera nada'
 });
 
 test('notinha já salva: usar adiantamento lançado depois (caso T353) pelo mesmo caminho de Contas a Pagar', async () => {
-  const { runInNewContext } = await import('node:vm');
-  const purchase = readFileSync(new URL('../public/modules/purchase-order/purchase-order.js', import.meta.url), 'utf8');
-  const start = purchase.indexOf('function openPurchasePayables(key){');
-  const end = purchase.indexOf('global.phase4PurchaseUseAdvance=async function(){', start);
-  assert.ok(start > 0 && end > start);
-  const ctx = {
-    TICKETS_DB: { T353: { ticket: 'T353', _purchaseOperationId: 'op' }, T001: { ticket: 'T001' } },
-    CONTAS_PAGAR: [{ id: 'CPPO_T353', ticket: 'T353', status: 'Pendente', valor: 18116.16 }, { id: 'CPPO_T001', ticket: 'T001', status: 'Pendente', valor: 10 }],
-    ADT_POR_FORN: { F1: [{ cod: 'A1', status: 'Quitado', valor: 52506.24, ticket: 'T353' }, { cod: 'A2', status: 'Pendente', valor: 150093.96 }, { cod: 'A3', status: 'Pendente', valor: 99, ticket: 'T999' }] },
-    money: (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    dateBR: (v) => String(v || ''),
-    esc: (v) => String(v ?? ''),
-    global: {},
+  const T353 = { ticket: 'T353', _purchaseOperationId: 'op', fornecedor: 'FORNECEDOR 1', fornecedorCod: 'F1', data: '2026-11-10', totalGeral: 70622.4, adiantamento: 52506.24, saldoPagar: 18116.16, status: 'Pendente', itens: [{ mat: 'COBRE', pesoLiq: 1, quantidade: 1, preco: 70622.4 }] };
+  const T001 = { ticket: 'T001', fornecedor: 'FORNECEDOR 1', fornecedorCod: 'F1', data: '2026-11-01', totalGeral: 10, saldoPagar: 10, status: 'Pendente', itens: [{ mat: 'FERRO', pesoLiq: 1, quantidade: 1, preco: 10 }] };
+  const snapshot = {
+    activeSuppliers: [{ cod: 'F1', nome: 'FORNECEDOR 1' }],
+    tickets: { T353, T001 },
+    payables: [{ id: 'CPPO_T353', ticket: 'T353', status: 'Pendente', valor: 18116.16 }],
+    advances: { F1: [{ cod: 'A1', status: 'Quitado', valor: 52506.24, ticket: 'T353' }, { cod: 'A2', status: 'Pendente', valor: 150093.96, data: '2026-11-12' }, { cod: 'A3', status: 'Pendente', valor: 99, ticket: 'T999' }] },
   };
-  ctx.tickets = () => ctx.TICKETS_DB;
-  runInNewContext(purchase.slice(start, end), ctx);
-  const html = ctx.freeAdvanceHtml({ editKey: 'T353', supplierCode: 'F1' });
+  const h = purchaseHarness({ snapshot });
+  await h.controller.edit('T353');
+  const html = renderOrder(h.controller);
   assert.match(html, /R\$ 150\.093,96/);
   assert.match(html, /Usar R\$ 18\.116,16 quita o saldo desta compra e sobra R\$ 131\.977,80/);
-  assert.equal(ctx.freeAdvanceHtml({ editKey: 'T001', supplierCode: 'F1' }), '', 'compra antiga sem confirmação do servidor: segue por Contas a Pagar');
-  ctx.CONTAS_PAGAR[0].status = 'Pago';
-  assert.equal(ctx.freeAdvanceHtml({ editKey: 'T353', supplierCode: 'F1' }), '', 'sem saldo, sem aviso');
+  const old = purchaseHarness({ snapshot: { ...snapshot, payables: [{ id: 'CPPO_T001', ticket: 'T001', status: 'Pendente', valor: 10 }] } });
+  await old.controller.edit('T001');
+  assert.doesNotMatch(renderOrder(old.controller), /phase4-po-free-advance/, 'compra antiga sem confirmação do servidor: segue por Contas a Pagar');
+  const paid = purchaseHarness({ snapshot: { ...snapshot, payables: [{ id: 'CPPO_T353', ticket: 'T353', status: 'Pago', valor: 18116.16 }] } });
+  await paid.controller.edit('T353');
+  assert.doesNotMatch(renderOrder(paid.controller), /phase4-po-free-advance/, 'sem saldo, sem aviso');
   const island = readFileSync(new URL('../web/erp/payables.tsx', import.meta.url), 'utf8');
   assert.match(island, /erpPayablesCompensateAdvance: async/);
   assert.match(island, /'advance-only'/);
 });
+

@@ -2,33 +2,25 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
+import {purchaseOrderPrintDocument} from '../web/modules/purchase-order/domain/order-print.ts';
+import {printContextOf} from '../web/erp/purchase-order.tsx';
+import {buildEditedTicket,orderTotals,stableSnapshot,stateForExistingTicket} from '../web/modules/purchase-order/domain/order-form.ts';
+import {fillNewOrder,purchaseHarness,supplier} from './support/purchase-order-harness.mjs';
 
 const source=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
 
 function makePrint(ticket,payables=[],advances={},cheques={},others={}){
-  let html='';
   const printedTicket=structuredClone(ticket);
-  const context={
-    document:{addEventListener(){},getElementById(){return null;}},
-    setTimeout(){return 0;},
-    clearTimeout(){},
-    getFornAtivos(){return [];},
-    FORNECEDORES:[{cod:'F1',nome:'Fornecedor de teste',cnpj:'12.345.678/0001-90'}],
-    TICKETS_DB:{...structuredClone(others),TK01:printedTicket},
-    CONTAS_PAGAR:structuredClone(payables),
-    ADT_POR_FORN:structuredClone(advances),
-    CHEQUES_POR_FORN:structuredClone(cheques),
-    _empresaPrincipalLabel(){return 'Manuela Metais';},
-    _empresaPrincipalRazao(){return 'Manuela Metais LTDA';},
-    _empresaPrincipalInfo(){return {cnpj:'28.071.250/0001-31',endereco:'Endereço comercial'};},
-    window:{
-      location:{href:'https://erp.exemplo.com/app'},
-      open(){return {document:{write(value){html+=value;},close(){}}};}
-    }
-  };
-  context.window.window=context.window;
-  runInNewContext(source,context);
-  context.window.phase4PurchasePrint('TK01');
+  const ctx=printContextOf({
+    tickets:{...structuredClone(others),TK01:printedTicket},
+    payables:structuredClone(payables),
+    advances:structuredClone(advances),
+    cheques:structuredClone(cheques),
+    suppliers:[{cod:'F1',nome:'Fornecedor de teste',cnpj:'12.345.678/0001-90'}],
+    company:{name:'Manuela Metais',legal:'Manuela Metais LTDA',info:{cnpj:'28.071.250/0001-31',endereco:'Endereço comercial'}},
+    logoSrc:'https://erp.exemplo.com/assets/branding/manuela-metais-logo.webp'
+  },'17/12/2026, 10:00:00');
+  const html=purchaseOrderPrintDocument('TK01',printedTicket,ctx);
   return {html,printedTicket};
 }
 
@@ -89,32 +81,29 @@ test('impressão inclui a logo enviada no cabeçalho com fallback em texto',()=>
 });
 
 test('cadastro das observações gerais mantém o campo único antes dos totais e a persistência existente',()=>{
-  const start=source.indexOf("'<section class=\"phase4-po-card phase4-po-notes-card");
-  const totals=source.indexOf("'<div class=\"phase4-po-columns");
+  const ui=readFileSync(new URL('../web/modules/purchase-order/ui/PurchaseOrderForm.tsx',import.meta.url),'utf8');
+  const domain=readFileSync(new URL('../web/modules/purchase-order/domain/order-form.ts',import.meta.url),'utf8');
+  const start=ui.indexOf('<section className="phase4-po-card phase4-po-notes-card"');
+  const totals=ui.indexOf('<div className="phase4-po-columns">');
   assert.ok(start>=0&&totals>start);
-  assert.match(source,/id=\"phase4-po-notes\" name=\"observacoesPedido\"/);
-  assert.ok(source.includes("ticket.observacoesPedido=String(state.notes||'').trim()"));
-  assert.match(source,/observacoes:ticket\.observacoesPedido/);
+  assert.match(ui,/id="phase4-po-notes"\s+name="observacoesPedido"/);
+  assert.match(domain,/observacoesPedido: notes,/);
+  assert.match(domain,/observacoes: notes,/);
+  assert.match(domain,/ticket\.observacoesPedido = text\(state\.notes\);/);
 });
-
-test('observações gerais podem ser apagadas do formulário sem ressurgir ao salvar',()=>{
-  const order={supplierName:'Fornecedor de teste',items:[],notes:'Observação anterior'};
-  const body={dataset:{phase4Order:JSON.stringify(order)}};
-  const input={value:''};
-  const fields={'cs-lanc-body':body,'phase4-po-notes':input};
-  const context={
-    document:{addEventListener(){},getElementById(id){return fields[id]||null;}},
-    window:{},
-    setTimeout(){},clearTimeout(){}
-  };
-  runInNewContext(source,context);
-  context.window.phase4PurchaseSyncMeta();
-  assert.equal(JSON.parse(body.dataset.phase4Order).notes,'');
-  input.value='Entrega no pátio <seguro>';
-  context.window.phase4PurchaseSyncMeta();
-  assert.equal(JSON.parse(body.dataset.phase4Order).notes,'Entrega no pátio <seguro>');
+test('observações gerais podem ser apagadas do formulário sem ressurgir ao salvar',async()=>{
+  const h=purchaseHarness({snapshot:{activeSuppliers:[supplier]},replies:[{status:200,body:body=>({ticket:{...body.ticket},advances:[],cheques:[],payables:[]})}]});
+  fillNewOrder(h.controller);
+  h.controller.setText('notes','Observação anterior');
+  h.controller.setText('notes','');
+  assert.equal(h.controller.view().state.notes,'');
+  h.controller.setText('notes','Entrega no pátio <seguro>');
+  assert.equal(h.controller.view().state.notes,'Entrega no pátio <seguro>');
+  h.controller.setText('notes','');
+  assert.equal(await h.controller.save(),true);
+  assert.equal(h.requests[0][1].ticket.observacoesPedido,'');
+  assert.equal(h.requests[0][1].ticket.pedidoCompra.observacoes,'');
 });
-
 test('canhoto reflete pagamento registrado após o fechamento sem dar baixa novamente',()=>{
   const ticket={...base,totalProdutos:39000,totalGeral:39000,adiantamento:15000,saldoPagar:24000};
   const accounts=[{id:'CP-1',ticket:'T827763',status:'Pendente',valor:14000,
@@ -209,16 +198,28 @@ test('detalhe parcial do legado não inventa pagamento não vinculado',()=>{
   assert.match(html,/R\$ 5\.000,00/);
 });
 
-test('código de criação vincula numeroPedido ao ticket definitivo',()=>{
-  assert.match(source,/ticket\.numeroPedido=String\(ticket\.ticket\|\|key\)/);
+test('código de criação vincula numeroPedido ao ticket definitivo',async()=>{
+  const h=purchaseHarness({snapshot:{activeSuppliers:[supplier]},nextNumber:'T120',reserved:'T121',replies:[{status:200,body:body=>({ticket:{...body.ticket},advances:[],cheques:[],payables:[]})}]});
+  fillNewOrder(h.controller);
+  assert.equal(h.controller.view().state.orderNumber,'T120');
+  assert.equal(await h.controller.save(),true);
+  const sent=h.requests[0][1];
+  assert.equal(sent.ticketNo,'T121');
+  assert.equal(sent.ticket.ticket,'T121');
+  assert.equal(sent.ticket.numeroPedido,'T121');
+  assert.equal(sent.ticket.pedidoCompra.numero,'T121');
 });
-
 test('edição de ticket anterior prioriza identificador definitivo',()=>{
-  assert.match(source,/orderNumber:String\(ticket\.ticket\|\|key\|\|ticket\.numeroPedido/);
-  assert.match(source,/ticket\.numeroPedido=String\(ticket\.ticket\|\|state\.editKey\)/);
-  assert.match(source,/numero:ticket\.numeroPedido,ordemCompra:state\.purchaseOrder/);
+  const ticket={ticket:'T050',numeroPedido:'ANTIGO',fornecedor:'FERRO VELHO SILVA',fornecedorCod:'F001',totalGeral:100,saldoPagar:100,
+    pedidoCompra:{numero:'ANTIGO',ordemCompra:'OC-1'},itens:[{mat:'COBRE',pesoLiq:1,quantidade:1,preco:100}]};
+  const data={tickets:{k1:ticket},payables:[],advances:{},cheques:{},supplierBalances:{},suppliers:[supplier],materials:[],prices:{}};
+  const state=stateForExistingTicket(data,'k1',ticket,stableSnapshot,'2026-12-01');
+  assert.equal(state.orderNumber,'T050');
+  const edited=buildEditedTicket({...state,purchaseOrder:'OC-2'},orderTotals(state),data,null);
+  assert.equal(edited.numeroPedido,'T050');
+  assert.equal(edited.pedidoCompra.numero,'T050');
+  assert.equal(edited.pedidoCompra.ordemCompra,'OC-2');
 });
-
 test('notinha mostra saldo devedor remanescente do fornecedor sem confundir com saldo da compra',()=>{
   const ticket={...base,totalGeral:76850.85,adiantamento:76850.85,saldoPagar:0,
     reciboFinanceiro:{adiantamentos:[{cod:'ADT-79K',valorOriginal:79949.50,valorAplicado:76850.85,valorPendente:3098.65}]}};

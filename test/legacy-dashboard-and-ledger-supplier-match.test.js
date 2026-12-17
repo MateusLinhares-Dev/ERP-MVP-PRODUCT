@@ -49,7 +49,7 @@ test('painel: compra do servidor (data AAAA-MM-DD) conta como entrega; só fica 
 });
 
 test('ficha do fornecedor: pagamento de compra de outro cadastro com o mesmo nome não entra na ficha (MAICON DO CARMO F696 x F697)', () => {
-  const ficha = slice('function ffRenderFicha(', 'function ffAbrirEdicao(');
+  const ficha = slice('function _ffLedgerInput(', 'function ffAbrirEdicao(');
   assert.match(ficha, /return !!tkPg && _ticketDoForn\(tkPg,forn,forn\.nome\);/);
   assert.doesNotMatch(ficha, /tkPg\.fornecedor===forn\.nome/);
   const ctx = { _fornChaveNome: (n) => String(n || '').trim().toUpperCase() };

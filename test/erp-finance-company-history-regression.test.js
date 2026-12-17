@@ -127,7 +127,7 @@ test('histórico de compras não grava Firebase durante filtros nem muda saldo',
 
 test('nova compra consulta número disponível na nuvem antes do legado criar',async()=>{
  const begin=purchase.indexOf('async function checkAvailablePurchaseNumber(){');
- const end=purchase.indexOf('async function purchaseEditWithReconciliation(',begin);
+ const end=purchase.indexOf('function registerPurchaseMaterials(',begin);
  assert.ok(begin>=0&&end>begin);
  const store={hw:230};
  const tickets={T230:true};
@@ -141,7 +141,9 @@ test('nova compra consulta número disponível na nuvem antes do legado criar',a
  assert.equal(next,'T233');
  assert.equal(store.hw,232);
  assert.equal(ctx.getNextTicketId(),'T233');
- assert.match(purchase,/const availableNumber=body\.dataset\.purchaseReservedNumber\|\|await checkAvailablePurchaseNumber\(\)/);
+ assert.match(purchase,/reserveNumber:checkAvailablePurchaseNumber,/);
+ const controller=readFileSync(new URL('../web/modules/purchase-order/application/order-controller.ts',import.meta.url),'utf8');
+ assert.match(controller,/const number = reservedNumber \|\| \(await bridge\.reserveNumber\(\)\);/);
 });
 
 test('sincronização de empresas aplica eventos mais novos e preserva versão por sessão',()=>{

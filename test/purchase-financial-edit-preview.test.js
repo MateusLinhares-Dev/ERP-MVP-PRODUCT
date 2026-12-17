@@ -1,29 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
-
-const code=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
-const start=code.indexOf('global.phase4PurchaseRecalc=function(){');
-const end=code.indexOf('global.phase4PurchaseSupplierChanged=function()',start);
-assert.ok(start>0&&end>start);
+import {balanceLabel,emptyOrder,orderTotals} from '../web/modules/purchase-order/domain/order-form.ts';
+import {purchaseHarness,renderOrder} from './support/purchase-order-harness.mjs';
 
 function calculate({editing,price}){
-  const state={
-    items:[{mat:'ANTIMONIO',quantidade:3,preco:price}],
+  const state={...emptyOrder(),
+    items:[{...emptyOrder().items[0],mat:'ANTIMONIO',quantidade:3,preco:price}],
     editKey:editing?'T275':'',originalBalance:0,originalTotal:330,appliedAdvance:100,
     discount:0,freight:0,legacyExtra:0,adts:[],cheques:[],supplierName:'TESTE'
   };
-  const el=new Map();
-  for(const id of ['phase4-po-item-count','phase4-po-qty-total','phase4-po-products-total','phase4-po-grand-total','phase4-po-advance-total','phase4-po-balance']){
-    el.set(id,{textContent:'',title:'',classList:{values:new Set(),toggle(key,on){if(on)this.values.add(key);else this.values.delete(key);}}});
-  }
-  const ctx={global:{},getState:()=>[{},state],storeState(){},syncInstallments(){},renderInstallments(){},showAdvanceUse(){},selectedSupplierName:()=>state.supplierName,
-    document:{getElementById:id=>el.get(id)||null},parseBR:Number,today:()=> '2026-11-05',
-    qty:n=>String(n),money:n=>Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})};
-  runInNewContext(code.slice(start,end),ctx);
-  const result=ctx.global.phase4PurchaseRecalc();
-  return {result,label:el.get('phase4-po-balance').textContent,cls:el.get('phase4-po-balance').classList.values};
+  const result=orderTotals(state);
+  const cls=new Set(result.balance<0&&!result.requiresReconciliation?['credit']:[]);
+  return {result,label:balanceLabel(result),cls};
 }
 
 test('T275: reduzir total quitado de R$ 330 para R$ 300 indica conciliação, não crédito disponível',()=>{
@@ -38,3 +26,14 @@ test('compra nova com adiantamento superior pode manter o crédito legítimo',()
   assert.match(result.label,/R\$ 300,00/);
   assert.equal(result.cls.has('credit'),false);
 });
+
+test('tela: o saldo da edição mostra "Pago a mais" sem a cor de crédito',async()=>{
+  const T275={ticket:'T275',fornecedor:'TESTE',fornecedorCod:'F1',_purchaseOperationId:'op',status:'Pago',totalGeral:330,adiantamento:100,saldoPagar:0,
+    itens:[{mat:'ANTIMONIO',pesoLiq:3,quantidade:3,preco:110}]};
+  const h=purchaseHarness({snapshot:{activeSuppliers:[{cod:'F1',nome:'TESTE'}],tickets:{T275},payables:[{id:'CPPO_T275',ticket:'T275',status:'Pago',valor:230,valorPago:230,pagamentos:[{data:'2026-11-05',valor:230}]}]}});
+  await h.controller.edit('T275');
+  h.controller.setItem(0,'preco','100');
+  const html=renderOrder(h.controller);
+  assert.match(html,/<b id="phase4-po-balance" title="[^"]+">Pago a mais: R\$ 30,00<\/b>/);
+});
+

@@ -14,7 +14,7 @@ const extract=(source,begin,end)=>{
   assert.ok(stop>start,`Não encontrei fim: ${end}`);
   return source.slice(start,stop);
 };
-const purchaseHelpers=extract(purchase,'const purchasePendingKeys=','function sourceSignature(keys){');
+const purchaseHelpers=extract(purchase,'const purchasePendingKeys=','async function checkAvailablePurchaseNumber(');
 const syncProtector=extract(sync,'  function _fbPreservarComprasConfirmadas(','  function _fbTicketSnapshotConfirmado(remotos,confiavel){');
 function setup(){
   const saved={};
@@ -78,7 +78,9 @@ test('as duas leituras gerais usam proteção e child_removed descarta registro 
   assert.match(sync,/_mergeObj\(_tkLocal, d\.tickets\|\|\{\}, TICKETS_DB\); _fbPreservarComprasConfirmadas\(d\.tickets,_tkLocal\)/);
   assert.match(sync,/__ERP_PURCHASE_RECENT_CONFIRMED__\?\.delete\(tid\)/);
   assert.match(purchase,/purchaseRememberServerAck\(key,result\.ticket\)/);
-  assert.match(purchase,/await purchaseCreateAtomic\(key,ticket,state,body\)/);
+  const controller=readFileSync(new URL('../web/modules/purchase-order/application/order-controller.ts',import.meta.url),'utf8');
+  assert.ok(controller.indexOf('result = await createPurchase(')<controller.indexOf('bridge.applyCreated(number, result'));
+  assert.match(purchase,/applyCreated:applyCreatedPurchase/);
 });
 
 test('versão atualizada do bootstrap impede carregar JavaScript antigo',()=>{

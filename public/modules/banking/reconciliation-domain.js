@@ -126,6 +126,33 @@
         return {...t,score,days};
       }).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,15);
   }
+  function accountOf(target,own){
+    if(target.kind==='bankEntry')return target.bankCode&&String(target.bankCode)!==own?String(target.bankCode):'';
+    const banks=Array.isArray(target.paidBanks)?target.paidBanks.filter(Boolean).map(String):[];
+    return banks.length&&!banks.includes(own)?banks[0]:'';
+  }
+  const GENERIC_WORDS=new Set(['PAGAMENTO','PAGTO','RECEBIMENTO','RECEBTO','DEBITO','CREDITO','TRANSF','TRANSFERENCIA','COMPRA','SUCATA','ADIANTAMENTO','VENDA','PARCELA','SALDO','INICIAL','LTDA','COMERCIO','METAIS','PEDIDO','DIFERENCA','APOS','CORRECAO','CONTA','TARIFA']);
+  function nameWords(text){
+    return new Set(String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().split(/[^A-Z]+/).filter(w=>w.length>=4&&!GENERIC_WORDS.has(w)));
+  }
+  function elsewhere(imported,targets,query){
+    const own=String(imported&&imported.bankCode||'');
+    if(!own)return {sameValue:[],byName:[]};
+    const amount=BigInt(imported.amountCents),income=amount>0n,wanted=amount<0n?-amount:amount;
+    const side=t=>t.kind==='bankEntry'?t.direction===(income?'income':'expense'):t.kind===(income?'receivable':'payable');
+    const value=t=>{try{const v=ledger.toCents(t.amount);return v<0n?-v:v;}catch(e){return -1n;}};
+    const list=(targets||[]).filter(t=>t&&t.id&&side(t));
+    const near=t=>value(t)===wanted&&compareDate(imported.date,t.date)<=7;
+    const tag=t=>({...t,account:accountOf(t,own)});
+    const words=nameWords(imported.description);
+    const named=t=>[...nameWords(t.description)].some(w=>words.has(w));
+    const here=list.filter(t=>!accountOf(t,own)&&near(t)),there=list.filter(t=>accountOf(t,own)&&near(t));
+    const show=there.length&&(!here.length||(there.some(named)&&!here.some(named)));
+    const sameValue=show?there.sort((a,b)=>(named(b)?1:0)-(named(a)?1:0)||compareDate(imported.date,a.date)-compareDate(imported.date,b.date)).slice(0,3).map(tag):[];
+    const q=String(query||'').toLowerCase().trim();
+    const byName=q?list.filter(t=>accountOf(t,own)&&String(t.description||'').toLowerCase().includes(q)).sort((a,b)=>compareDate(imported.date,a.date)-compareDate(imported.date,b.date)).slice(0,3).map(tag):[];
+    return {sameValue,byName};
+  }
   function lastDecisions(events){
     const result=new Map();
     Object.values(events||{}).forEach(e=>{
@@ -136,5 +163,5 @@
     });
     return result;
   }
-  root.erpBankReconciliationDomain=Object.freeze({parseOfx,bankAccountId,bankIdOf,bankNumberOfName,bankLabel,sameAccount,accountProblem,suggestions,lastDecisions,MAX_IMPORT_BYTES,MAX_IMPORT_ITEMS});
+  root.erpBankReconciliationDomain=Object.freeze({parseOfx,bankAccountId,bankIdOf,bankNumberOfName,bankLabel,sameAccount,accountProblem,suggestions,elsewhere,lastDecisions,MAX_IMPORT_BYTES,MAX_IMPORT_ITEMS});
 })(typeof window==='undefined'?globalThis:window);

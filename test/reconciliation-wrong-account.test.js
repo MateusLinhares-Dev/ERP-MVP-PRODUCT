@@ -193,3 +193,36 @@ test('tela: importação bloqueia arquivo errado, grava banco, conta e lote, e t
   const css = load('public/modules/banking/reconciliation.css');
   assert.match(css, /\.erp-rec-import-row\{/);
 });
+
+test('lançamento de outra conta: a linha do extrato diz em qual conta o valor está e a busca pelo nome também (caso CRIZAN)', () => {
+  const raw = domain().elsewhere;
+  const elsewhere = (...args) => JSON.parse(JSON.stringify(raw(...args)));
+  const line = { bankCode: 'BC-003', date: '2026-11-12', amountCents: '-2000655', description: 'PAGAMENTO PIX-PIX_DEB 07141404902 CRIZAN CESAR DE MELO' };
+  const targets = [
+    { id: 'LB-1', kind: 'bankEntry', bankCode: 'BC-001', date: '2026-11-12', amount: 20006.55, direction: 'expense', description: 'Adiantamento: CRIZAN CÉSAR DE MELO' },
+    { id: 'LB-2', kind: 'bankEntry', bankCode: 'BC-001', date: '2026-11-27', amount: 18163.65, direction: 'expense', description: 'Pagto: Compra de Sucata — CRIZAN CÉSAR DE MELO — T1505' },
+    { id: 'CPPO_T1505', kind: 'payable', date: '2026-11-26', amount: 18163.65, status: 'Pago', paidBanks: ['BC-001'], description: 'Compra de Sucata — CRIZAN CÉSAR DE MELO — T1505' },
+    { id: 'LB-3', kind: 'bankEntry', bankCode: 'BC-003', date: '2026-11-12', amount: 500, direction: 'expense', description: 'Tarifa' },
+    { id: 'LB-4', kind: 'bankEntry', bankCode: 'BC-001', date: '2026-11-12', amount: 20006.55, direction: 'income', description: 'Recebimento CRIZAN' },
+  ];
+  const found = elsewhere(line, targets, '');
+  assert.deepEqual(found.sameValue.map((t) => [t.id, t.account]), [['LB-1', 'BC-001']]);
+  assert.deepEqual(found.byName, []);
+  assert.deepEqual(elsewhere(line, targets, 'Crizan').byName.map((t) => t.id), ['LB-1', 'CPPO_T1505', 'LB-2']);
+  assert.deepEqual(elsewhere(line, [...targets, { id: 'LB-5', kind: 'bankEntry', bankCode: 'BC-003', date: '2026-11-13', amount: 20006.55, direction: 'expense', description: 'Adiantamento: CRIZAN' }], '').sameValue, [], 'com lançamento do mesmo valor nesta conta, não avisa');
+  assert.deepEqual(elsewhere({ ...line, date: '2026-12-01' }, targets, '').sameValue, [], 'mais de 7 dias de distância não conta');
+  const andre = { bankCode: 'BC-003', date: '2026-11-30', amountCents: '-1000000', description: 'PAGAMENTO PIX-PIX_DEB   09631853900 ANDRE FELIPE DE LIMA' };
+  const tenThousand = [
+    { id: 'CP-SI', kind: 'payable', date: '2026-12-03', amount: 10000, status: 'Pendente', paidBanks: [], description: 'Saldo inicial — FABIO DARCI BERTUZZI (KUKA)' },
+    { id: 'LB-ANDRE', kind: 'bankEntry', bankCode: 'BC-001', date: '2026-11-30', amount: 10000, direction: 'expense', description: 'Adiantamento: ANDRÉ FELIPE DE LIMA' },
+    { id: 'LB-KUKA', kind: 'bankEntry', bankCode: 'BC-015', date: '2026-12-02', amount: 10000, direction: 'expense', description: 'Adiantamento: FABIO DARCI BERTUZZI (KUKA)' },
+  ];
+  assert.deepEqual(elsewhere(andre, tenThousand, '').sameValue.map((t) => [t.id, t.account]), [['LB-ANDRE', 'BC-001'], ['LB-KUKA', 'BC-015']], 'caso ANDRÉ: o mesmo valor desta conta é de outra pessoa; o do nome dele está no Sicredi e vem primeiro');
+  assert.deepEqual(elsewhere(andre, [{ ...tenThousand[0], description: 'Adiantamento: ANDRE FELIPE' }, tenThousand[1]], '').sameValue, [], 'nesta conta já há lançamento com o nome dele: sem aviso');
+  assert.deepEqual(elsewhere({ ...line, bankCode: 'BC-001' }, targets, 'crizan'), { sameValue: [], byName: [] });
+  const ui = load('public/modules/banking/reconciliation-ui.js');
+  assert.match(ui, /const away=ofx\.elsewhere\(\{\.\.\.entry,bankCode:workspace\.code\},state\.targets\|\|\[\],q\);/);
+  assert.match(ui, /Este valor está no ERP em outra conta: /);
+  assert.match(ui, /Nesta conta não há lançamento com "/);
+  assert.match(ui, /pane\.innerHTML=head\+expenseBlock\+\s*awayNote\+/);
+});

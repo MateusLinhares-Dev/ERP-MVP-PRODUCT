@@ -4,6 +4,9 @@ import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {startFakeRtdb} from './support/fake-rtdb-server.mjs';
+import {purchaseOrderPrintDocument} from '../web/modules/purchase-order/domain/order-print.ts';
+import {printContextOf} from '../web/erp/purchase-order.tsx';
+import {balanceInstallments,emptyOrder,generateInstallments,parsePaymentCondition,syncInstallments,validateInstallments} from '../web/modules/purchase-order/domain/order-form.ts';
 import {
   installmentPayableIds,installmentPayables,installmentSignature,isInstallmentPayableId,normalizeInstallments
 } from '../server/modules/purchases/domain/installments.ts';
@@ -323,85 +326,52 @@ test('não troca fornecedor de compra com adiantamento, com pagamento ou para fo
   assert.deepEqual(lockPaths(),[]);
 });
 
-const ui=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
-function uiHelpers(){
-  const start=ui.indexOf('const INSTALLMENT_FORMS=');
-  const end=ui.indexOf('function installmentFormOptions(',start);
-  assert.ok(start>0&&end>start);
-  const ctx={document:{getElementById:()=>null},
-    today:()=> '2026-11-08',money:n=>Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})};
-  runInNewContext(ui.slice(start,end)+';this.api={parsePaymentCondition,generateInstallments,balanceInstallments,validateInstallments,installmentPayload,syncInstallments,addDaysISO};',ctx);
-  return ctx.api;
-}
-
 test('tela: condição de pagamento entende "30 60 90", "3x", "à vista" e recusa texto inválido',()=>{
-  const api=uiHelpers();
-  const plain=value=>JSON.parse(JSON.stringify(api.parsePaymentCondition(value)));
-  assert.deepEqual(plain('30 60 90'),{days:[30,60,90]});
-  assert.deepEqual(plain('0/30/60'),{days:[0,30,60]});
-  assert.deepEqual(plain('3x'),{count:3});
-  assert.deepEqual(plain('5 parcelas'),{count:5});
-  assert.deepEqual(plain('à vista'),{days:[0]});
-  assert.deepEqual(plain('28 dias'),{days:[28]});
-  assert.equal(api.parsePaymentCondition('abc'),null);
-  assert.equal(api.parsePaymentCondition('40x'),null);
-  assert.equal(api.parsePaymentCondition(''),null);
+  assert.deepEqual(parsePaymentCondition('30 60 90'),{days:[30,60,90]});
+  assert.deepEqual(parsePaymentCondition('0/30/60'),{days:[0,30,60]});
+  assert.deepEqual(parsePaymentCondition('3x'),{count:3});
+  assert.deepEqual(parsePaymentCondition('5 parcelas'),{count:5});
+  assert.deepEqual(parsePaymentCondition('à vista'),{days:[0]});
+  assert.deepEqual(parsePaymentCondition('28 dias'),{days:[28]});
+  assert.equal(parsePaymentCondition('abc'),null);
+  assert.equal(parsePaymentCondition('40x'),null);
+  assert.equal(parsePaymentCondition(''),null);
 });
-
 test('tela: gerar parcelas divide o saldo e a última fecha o total; editar uma recalcula a última',()=>{
-  const api=uiHelpers();
-  const sameDay=JSON.parse(JSON.stringify(api.generateInstallments({count:3},1000,'2026-11-08',[],'2026-11-20')));
+  const sameDay=generateInstallments({count:3},1000,'2026-11-08',[],'2026-11-20');
   assert.deepEqual(sameDay.map(row=>row.date),['2026-11-20','2026-11-20','2026-11-20'],'3x: todas no mesmo dia');
   assert.deepEqual(sameDay.map(row=>row.value),[333.33,333.33,333.34]);
-  const rows=api.generateInstallments({days:[0,30,60]},1000,'2026-11-08',[{form:'TED',obs:'NF 1'}]);
-  assert.deepEqual(JSON.parse(JSON.stringify(rows)),[
+  let rows=generateInstallments({days:[0,30,60]},1000,'2026-11-08',[{date:'',value:0,form:'TED',obs:'NF 1'}],'');
+  assert.deepEqual(rows,[
     {date:'2026-11-08',value:333.33,form:'TED',obs:'NF 1'},{date:'2026-12-08',value:333.33,form:'TED',obs:''},{date:'2027-01-07',value:333.34,form:'TED',obs:''}
   ]);
-  rows[0].value=500;
-  api.balanceInstallments(rows,1000);
+  rows=balanceInstallments(rows.map((row,index)=>index===0?{...row,value:500}:row),1000);
   assert.equal(rows[2].value,166.67);
-  const state={purchaseDate:'2026-11-08',installments:rows};
-  assert.deepEqual(JSON.parse(JSON.stringify(api.validateInstallments(state,1000))),[
+  assert.deepEqual(validateInstallments(rows,1000),[
     {vencimento:'2026-11-08',valor:500,forma:'TED',obs:'NF 1'},{vencimento:'2026-12-08',valor:333.33,forma:'TED',obs:''},{vencimento:'2027-01-07',valor:166.67,forma:'TED',obs:''}
   ]);
-  rows[0].value=900;api.balanceInstallments(rows,1000);
-  assert.throws(()=>api.validateInstallments(state,1000),/passa do saldo a pagar/);
-  assert.equal(api.validateInstallments({purchaseDate:'2026-11-09',installments:[{date:'2026-11-08',value:1000}]},1000)[0].vencimento,'2026-11-08');
-  assert.deepEqual(JSON.parse(JSON.stringify(api.validateInstallments({purchaseDate:'2026-11-08',installments:[]},0))),[]);
+  rows=balanceInstallments(rows.map((row,index)=>index===0?{...row,value:900}:row),1000);
+  assert.throws(()=>validateInstallments(rows,1000),/passa do saldo a pagar/);
+  assert.equal(validateInstallments([{date:'2026-11-08',value:1000,form:'',obs:''}],1000)[0].vencimento,'2026-11-08');
+  assert.deepEqual(validateInstallments([],0),[]);
 });
-
 test('tela: sem parcelas cria a parcela única com o saldo e mantém o vencimento no campo antigo',()=>{
-  const hidden={value:''};
-  const start=ui.indexOf('const INSTALLMENT_FORMS=');
-  const end=ui.indexOf('function installmentFormOptions(',start);
-  const ctx={document:{getElementById:id=>id==='cs-lanc-venc'?hidden:null},today:()=> '2026-11-08',money:String};
-  runInNewContext(ui.slice(start,end)+';this.syncInstallments=syncInstallments;',ctx);
-  const state={dueDate:'2026-11-20',installments:[]};
-  ctx.syncInstallments(state,750);
-  assert.deepEqual(JSON.parse(JSON.stringify(state.installments)),[{date:'2026-11-20',value:750,form:'',obs:''}]);
-  assert.equal(hidden.value,'2026-11-20');
-  state.installments[0].date='2026-11-25';
-  ctx.syncInstallments(state,800);
+  let state={...emptyOrder(),dueDate:'2026-11-20',installments:[]};
+  state=syncInstallments(state,750,'2026-11-08');
+  assert.deepEqual(state.installments,[{date:'2026-11-20',value:750,form:'',obs:''}]);
+  assert.equal(state.dueDate,'2026-11-20');
+  state=syncInstallments({...state,installments:[{...state.installments[0],date:'2026-11-25'}]},800,'2026-11-08');
   assert.equal(state.installments[0].value,800);
-  assert.equal(hidden.value,'2026-11-25');
-  const locked={dueDate:'2026-11-20',installments:[{date:'2026-11-20',value:100}],installmentsLocked:true};
-  ctx.syncInstallments(locked,900);
-  assert.equal(locked.installments[0].value,100);
+  assert.equal(state.dueDate,'2026-11-25');
+  const locked={...emptyOrder(),dueDate:'2026-11-20',installments:[{date:'2026-11-20',value:100,form:'',obs:''}],installmentsLocked:true};
+  assert.equal(syncInstallments(locked,900,'2026-11-08').installments[0].value,100);
+  const ui=readFileSync(new URL('../web/modules/purchase-order/ui/PurchaseOrderForm.tsx',import.meta.url),'utf8');
+  assert.match(ui,/id="cs-lanc-venc"/);
 });
-
 function printHtml(ticket,payables=[]){
-  let html='';
-  const ctx={
-    document:{addEventListener(){},getElementById(){return null;}},
-    setTimeout(){return 0;},clearTimeout(){},getFornAtivos(){return [];},
-    FORNECEDORES:[{cod:'F1',nome:'Fornecedor de teste'}],TICKETS_DB:{TK:ticket},CONTAS_PAGAR:payables,ADT_POR_FORN:{},CHEQUES_POR_FORN:{},
-    _empresaPrincipalLabel(){return 'Manuela Metais';},_empresaPrincipalRazao(){return 'Manuela Metais LTDA';},_empresaPrincipalInfo(){return {};},
-    window:{location:{href:'https://erp.exemplo.com/app'},open(){return {document:{write(value){html+=value;},close(){}}};}}
-  };
-  ctx.window.window=ctx.window;
-  runInNewContext(ui,ctx);
-  ctx.window.phase4PurchasePrint('TK');
-  return html;
+  const ctx=printContextOf({tickets:{TK:ticket},payables,advances:{},cheques:{},suppliers:[{cod:'F1',nome:'Fornecedor de teste'}],
+    company:{name:'Manuela Metais',legal:'Manuela Metais LTDA',info:{}},logoSrc:'https://erp.exemplo.com/assets/branding/manuela-metais-logo.webp'},'17/12/2026, 10:00:00');
+  return purchaseOrderPrintDocument('TK',ticket,ctx);
 }
 const sectionRows=(html,title)=>{
   const start=html.indexOf('<h2>'+title+'</h2>');

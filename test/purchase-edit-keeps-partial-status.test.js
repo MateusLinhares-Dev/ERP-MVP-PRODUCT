@@ -1,9 +1,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import { startFakeRtdb } from './support/fake-rtdb-server.mjs';
+import { buildEditedTicket, emptyOrder, newItem } from '../web/modules/purchase-order/domain/order-form.ts';
 
 const today = '2026-12-09';
 const identity = { uid: 'erp:thais', erpUser: 'thais', erpAccess: true, canPurchasing: true, canAdvances: true, canPayables: true, canFinance: true, canBanking: true };
@@ -98,19 +97,12 @@ test('tirar o adiantamento do fechamento de compra que teve adiantamento usado e
   assert.deepEqual([t.saldoPagar, t.adiantamento, t.status], [800, 0, 'Parcial']);
 });
 
-const purchase = readFileSync(new URL('../public/modules/purchase-order/purchase-order.js', import.meta.url), 'utf8');
-const between = (start, end) => { const a = purchase.indexOf(start), b = purchase.indexOf(end, a); assert.ok(a >= 0 && b > a, start); return purchase.slice(a, b); };
 const clientSave = (snapshot, later) => {
-  const ctx = {
-    supplierByName: () => ({ cod: 'F1', nome: 'GLOBAL' }),
-    purchaseLaterPayments: () => later,
-    tickets: () => ({ T2963: snapshot }),
-    money: (v) => String(v),
-  };
-  runInNewContext(between('function isoDay(value){', 'function cents(value){') + between('function dateBR(value){', 'function daysBetween(a,b){') + between('function saveEditedTicket(state,totals){', 'function registerPurchaseMaterials(ticket){'), ctx);
-  ctx.state = { editKey: 'T2963', ticketSnapshot: JSON.stringify(snapshot), supplierName: 'GLOBAL', supplierCode: 'F1', originalTotal: 48340, originalBalance: 3340,
-    items: [{ mat: 'COBRE', originalIndex: 0, quantidade: 1, pesoBruto: 1, preco: 48340 }], discount: 0, freight: 0, purchaseOrder: '', purchaseDate: today, dueDate: today, notes: 'ok' };
-  return runInNewContext('saveEditedTicket(state,{total:48340,productTotal:48340,balance:3340})', ctx);
+  const payables = later.map((p) => ({ id: p.payableId, ticket: 'T2963', pagamentos: [{ data: today, valor: p.cash, adt: p.advance }] }));
+  const data = { tickets: { T2963: snapshot }, payables, advances: {}, cheques: {}, supplierBalances: {}, suppliers: [{ cod: 'F1', nome: 'GLOBAL' }], materials: [], prices: {} };
+  const state = { ...emptyOrder(), editKey: 'T2963', ticketSnapshot: JSON.stringify(snapshot), supplierName: 'GLOBAL', supplierCode: 'F1', originalTotal: 48340, originalBalance: 3340,
+    items: [{ ...newItem(), mat: 'COBRE', originalIndex: 0, quantidade: 1, pesoBruto: 1, preco: 48340 }], purchaseDate: today, dueDate: today, notes: 'ok' };
+  return buildEditedTicket(state, { total: 48340, productTotal: 48340, balance: 3340 }, data, null);
 };
 
 test('tela: salvar a notinha sem mudar valor não troca Parcial por Pendente', () => {

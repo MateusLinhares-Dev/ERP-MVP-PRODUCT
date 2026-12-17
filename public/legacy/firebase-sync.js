@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-17-1400-v341-conciliacao-recusa-extrato-de-outra-conta';
+  const _APP_BUILD = '2026-12-17-2100-v345-lista-de-adiantamentos-em-react-e-busca-na-lista-toda';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

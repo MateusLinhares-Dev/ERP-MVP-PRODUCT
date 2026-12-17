@@ -81,7 +81,7 @@ test('cheques a compensar: bancos vindos do servidor seguem a ordem do cadastro,
 });
 
 test('adiantamentos: só busca nomes de fornecedores no servidor quando o perfil tem Adiantamentos', () => {
-  const render = slice(core, 'function renderAdiantamentos(){', 'const _pagCargaOcultos=');
+  const render = slice(core, 'function _adtListaSnapshot(){', 'window.erpAdvanceListBridge=');
   assert.match(render, /if\(semNome&&window\.__ERP_RTD_CLAIMS__&&window\.__ERP_RTD_CLAIMS__\.canAdvances===true&&/);
   assert.match(render, /_adtCarregarContasPermitidas\(\)/);
 });

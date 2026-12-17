@@ -1,23 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
 import {paymentRequest} from '../web/modules/payables/domain/payment.ts';
+import {emptyOrder,financialData,validatePurchaseCredits} from '../web/modules/purchase-order/domain/order-form.ts';
 
 const purchase=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
 const core=readFileSync(new URL('../public/legacy/app-core.js',import.meta.url),'utf8');
 const bootstrap=readFileSync(new URL('../public/app/bootstrap.js',import.meta.url),'utf8');
 const html=readFileSync(new URL('../public/index.template.html',import.meta.url),'utf8');
-const start=purchase.indexOf('function historicalAppliedAdvances(');
-const end=purchase.indexOf('function currentState(',start);
-assert.ok(start>=0&&end>start);
 function financialContext(advances,credit,tickets){
-  const context={
-    ADT_POR_FORN:{F089:advances},CHEQUES_POR_FORN:{},SALDO_DEVEDOR_FORN:{F089:credit},
-    tickets:()=>tickets,jsonDataset:()=>[],console
+  const data={tickets,payables:[],advances:{F089:advances},cheques:{},supplierBalances:{F089:credit},suppliers:[],materials:[],prices:{}};
+  return {
+    financialData:(_,code,sources=[],reserved='')=>financialData(data,code,sources,reserved),
+    validatePurchaseCredits:(state)=>validatePurchaseCredits(data,{...emptyOrder(),...state},'')
   };
-  runInNewContext(purchase.slice(start,end)+';this.financialData=financialData;this.validatePurchaseCredits=validatePurchaseCredits;',context);
-  return context;
 }
 const paid={T089:{ticket:'T089',fornecedorCod:'F089',status:'Pago',totalGeral:8703.50,adiantamento:10003.52,reciboFinanceiro:{adiantamentos:[{cod:'ADT089',valorAplicado:8703.50,valorPendente:1300.02}]}}};
 
@@ -58,12 +54,12 @@ test('adiantamento vinculado à pesagem em aberto só é usado nela',()=>{
 
 test('salvamento bloqueia crédito desatualizado sem modificar o ticket',()=>{
   const ctx=financialContext([{cod:'ADT089',valor:10003.52,status:'Pendente',ticket:'T089',forma:'PIX'}],{valor:1300.02,ticket:'T089'},paid);
-  ctx.document={getElementById:id=>id==='csadt-0'?{checked:true}:id==='cssdv'?{checked:false}:null};
-  assert.throws(()=>ctx.validatePurchaseCredits({editKey:'',supplierCode:'F089',sourceTicketKeys:[],adts:[{cod:'ADT089',valor:10003.52}],cheques:[],previousCredit:1300.02}),/já foi utilizado/);
+  assert.throws(()=>ctx.validatePurchaseCredits({editKey:'',supplierCode:'F089',sourceTicketKeys:[],adts:[{cod:'ADT089',valor:10003.52}],selectedAdts:[true],cheques:[],previousCredit:1300.02,useCredit:false}),/já foi utilizado/);
 });
 
 test('usuário não vê consulta técnica do Firebase no histórico',()=>{
-  assert.doesNotMatch(purchase,/Localizar pedido no Firebase|phase4-ticket-lookup/);
+  for(const source of [purchase,readFileSync(new URL('../web/modules/purchase-order/ui/PurchaseOrderForm.tsx',import.meta.url),'utf8')])
+    assert.doesNotMatch(source,/Localizar pedido no Firebase|phase4-ticket-lookup/);
 });
 
 test('baixa envia a data escolhida sem referência a date inexistente',()=>{

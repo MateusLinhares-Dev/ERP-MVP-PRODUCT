@@ -2,15 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {buildCreatedTicket,emptyOrder,financialData,newItem,orderTotals} from '../web/modules/purchase-order/domain/order-form.ts';
 
 const purchase=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
 const core=readFileSync(new URL('../public/legacy/app-core.js',import.meta.url),'utf8');
 const sync=readFileSync(new URL('../public/legacy/firebase-sync.js',import.meta.url),'utf8');
-const part=purchase.slice(purchase.indexOf('function historicalAppliedAdvances('),purchase.indexOf('function currentState('));
 function fixture(paid,advances,credit){
-  const context={ADT_POR_FORN:{F001:advances},CHEQUES_POR_FORN:{},SALDO_DEVEDOR_FORN:credit?{F001:credit}:{},tickets:()=>paid,jsonDataset:()=>[],console};
-  runInNewContext(part+'\nthis.financialData=financialData;',context);
-  return context.financialData(null,'F001');
+  const data={tickets:paid,payables:[],advances:{F001:advances},cheques:{},supplierBalances:credit?{F001:credit}:{},suppliers:[],materials:[],prices:{}};
+  return financialData(data,'F001',[],'');
+}
+function closeWithCredit(total,saldo){
+  const state={...emptyOrder(),supplierName:'FORNECEDOR',supplierCode:'F001',useCredit:true,previousCredit:1300.02,creditSource:'ADT100',purchaseDate:'2026-11-04',
+    items:[{...newItem(),mat:'COBRE',quantidade:1,preco:total}]};
+  const ticket=buildCreatedTicket(state,{nome:'FORNECEDOR',cod:'F001'},orderTotals(state),[],'T130','op-1','2026-11-04');
+  const section=purchase.slice(purchase.indexOf('function applyCreatedPurchase('),purchase.indexOf('function applyEditedPurchase('));
+  const saldos={F001:{valor:1300.02,ticket:'T089'}};
+  const writes=[];
+  const ctx={TICKETS_DB:{},ADT_POR_FORN:{},CHEQUES_POR_FORN:{},SALDO_DEVEDOR_FORN:saldos,CONTAS_PAGAR:[],localStorage:{setItem:(key,value)=>writes.push([key,value])},purchaseRememberServerAck(){},console};
+  runInNewContext(section+'\nthis.apply=applyCreatedPurchase;',ctx);
+  ctx.apply('T130',{ticket,advances:[],cheques:[],saldo,payables:[]},'F001',[]);
+  return {ticket,saldos,writes};
 }
 const paid={
   T089:{ticket:'T089',fornecedorCod:'F001',status:'Pago',totalGeral:8703.50,adiantamento:10003.52,
@@ -79,25 +90,14 @@ test('dashboard não recria gráficos nem perde interação quando a nuvem repet
   assert.equal(destroyed,0);
 });
 test('fechamento da compra registra o uso do crédito e não conserva saldo antigo após uso total',()=>{
-  const body=purchase.slice(purchase.indexOf('function syncSupplierCredit('),purchase.indexOf('function patchCreatedTicket('));
-  const saldos={F001:{valor:1300.02,ticket:'T089'}};
-  const writes=[];
-  const context={SALDO_DEVEDOR_FORN:saldos,document:{getElementById:()=>({checked:true})},localStorage:{setItem:(key,value)=>writes.push([key,value])},today:()=> '2026-11-04',console};
-  runInNewContext(body+'\nthis.update=syncSupplierCredit;',context);
-  const ticket={ticket:'T130'};
-  context.update(ticket,{supplierCode:'F001',previousCredit:1300.02,creditSource:'ADT100',purchaseDate:'2026-11-04'},{total:1366.80,balance:66.78});
+  const {ticket,saldos,writes}=closeWithCredit(1366.80,null);
   assert.equal(ticket.creditoFornecedorAplicado,1300.02);
   assert.equal(ticket.creditoFornecedorOrigem,'ADT100');
   assert.equal(saldos.F001,undefined);
   assert.equal(writes.length,1);
 });
 test('crédito que excede a compra registra somente o restante, sem reaplicar o original',()=>{
-  const body=purchase.slice(purchase.indexOf('function syncSupplierCredit('),purchase.indexOf('function patchCreatedTicket('));
-  const saldos={};
-  const context={SALDO_DEVEDOR_FORN:saldos,document:{getElementById:()=>({checked:true})},localStorage:{setItem(){}},today:()=> '2026-11-04',console};
-  runInNewContext(body+'\nthis.update=syncSupplierCredit;',context);
-  const ticket={ticket:'T130'};
-  context.update(ticket,{supplierCode:'F001',previousCredit:1300.02,creditSource:'ADT100',purchaseDate:'2026-11-04'},{total:500,balance:-800.02});
+  const {ticket,saldos}=closeWithCredit(500,{valor:800.02,ticket:'T130'});
   assert.equal(ticket.creditoFornecedorAplicado,500);
   assert.equal(saldos.F001.valor,800.02);
 });

@@ -14,18 +14,19 @@ test('Agenda admite tanto cliente quanto fornecedor e consulta nomes atuais na a
 test('Fornecedores gravam pelo servidor e publicam atualizações entre módulos',()=>{
   const app=read('legacy/app-core.js');
   const sync=read('legacy/firebase-sync.js');
-  const purchase=read('modules/purchase-order/purchase-order.js');
+  const purchase=readFileSync(new URL('../web/erp/purchase-order.tsx',import.meta.url),'utf8');
   assert.match(app,/erp:catalog-updated/);
   assert.match(app,/\/api\/master-data\/suppliers/);
   assert.doesNotMatch(sync,/_patchIncremental\(dados, 'fornecedores'/);
   assert.doesNotMatch(sync,/dados\['fornDeleted\/'/);
-  assert.match(purchase,/phase4PurchaseRefreshSuppliers/);
+  assert.match(purchase,/document\.addEventListener\('erp:catalog-updated', \(\) => controller\.refresh\(\)\);/);
 });
 test('Compra de sucata indica duplicados por nome normalizado, sem alterar itens',()=>{
-  const src=read('modules/purchase-order/purchase-order.js');
+  const src=readFileSync(new URL('../web/modules/purchase-order/domain/order-form.ts',import.meta.url),'utf8');
+  const ui=readFileSync(new URL('../web/modules/purchase-order/ui/PurchaseOrderForm.tsx',import.meta.url),'utf8');
   assert.match(src,/normalize\('NFD'\)/);
-  assert.match(src,/function duplicateMaterials\(items\)/);
-  assert.match(src,/updateDuplicateWarnings\(state\)/);
+  assert.match(src,/export function duplicateMaterials\(items: OrderItem\[\]\)/);
+  assert.match(ui,/const warning = duplicateWarning\(state\.items\);/);
   assert.match(src,/Confira se a repetição é intencional/);
 });
 test('Artigo de ajuda tem publicação explícita e feedback distinto do rascunho',()=>{

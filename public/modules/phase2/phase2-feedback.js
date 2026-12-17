@@ -15,7 +15,6 @@ function parseMoney(v){let s=String(v||'').trim().replace(/[^0-9,.-]/g,'');if(!s
 function addStyleClass(el,cls){if(el)el.classList.add(cls);return el;}
 function byText(root,selector,re){return $$(selector,root).find(el=>re.test(String(el.textContent||'')));}
 function removeByText(root,selector,re){$$(selector,root).forEach(el=>{const all=(el.textContent||'')+' '+(el.getAttribute('onclick')||'');if(re.test(all))el.remove();});}
-function filterRows(body,q){q=norm(q);if(!body)return;Array.from(body.rows||[]).forEach(row=>{row.hidden=!!q&&!norm(row.textContent).includes(q);});}
 
 let purchaseDetailKey='';
 const originalPurchaseDetail=global.abrirDetalheCompra;
@@ -168,16 +167,6 @@ function enhanceAdvanceModal(){
   dl.innerHTML=tickets.map(([id,t])=>`<option value="${esc(t.ticket||id)}">${esc(t.fornecedor||t.forn||'')} · ${esc(t.status||'')}</option>`).join('');ticket.setAttribute('list','phase2-adt-ticket-list');ticket.placeholder='Ex.: T827733 (somente se já pertence a uma compra)';
   if(!$('#phase2-adt-help')){const s=document.createElement('small');s.id='phase2-adt-help';s.className='phase2-help';s.textContent='Se for um crédito geral do fornecedor, deixe em branco. Preencha só quando o adiantamento já estiver ligado a uma compra específica.';ticket.insertAdjacentElement('afterend',s);}
 }
-const originalRenderAdt=global.renderAdiantamentos;
-if(typeof originalRenderAdt==='function')global.renderAdiantamentos=function(){const r=originalRenderAdt.apply(this,arguments);setTimeout(cleanAdvances,0);return r;};
-function cleanAdvances(){
-  const tab=$('#tab-adiantamentos');if(!tab)return;
-  $$('button',tab).forEach(b=>{if(/^Controle$/i.test((b.textContent||'').trim()))b.textContent='Em aberto';if(/^Histórico$/i.test((b.textContent||'').trim())){b.classList.add('phase2-history-tab');b.textContent='📚 Histórico / quitados';}});
-  $$('th',tab).forEach(th=>{if(/Vinculado Ticket/i.test(th.textContent||''))th.textContent='Compra relacionada';});
-  if(!$('#phase2-adt-intro')){const intro=document.createElement('div');intro.id='phase2-adt-intro';intro.className='phase2-adt-intro';intro.innerHTML='<b>Adiantamentos</b><span>Valor pago antes da compra. <strong>Compra relacionada</strong> é opcional: use somente quando o valor já pertence a um ticket específico.</span><span>Quando for abatido de uma compra, ele passa para <strong>Histórico / quitados</strong>.</span>';const kpi=tab.querySelector('.kpi-grid');kpi?.insertAdjacentElement('afterend',intro);}
-  const search=$('#adt-busca-forn');if(search&&!search.dataset.phase2Bound){search.dataset.phase2Bound='1';search.removeAttribute('oninput');search.addEventListener('input',()=>{filterRows($('#tb-adiantamentos-list'),search.value);});}
-}
-
 function isDiscreteItem(item){const u=norm(item?.un||'un');return !['kg','g','grama','gramas','l','lt','litro','litros','m','metro','metros','m2','m²','m3','m³'].includes(u);}
 function isEpiItem(item){const n=norm((item?.nome||'')+' '+(item?.cat||''));return /epi|luva|capacete|botina|bota|oculos|óculos|mascara|máscara|protetor|auricular|abafador|avental|mangote|cinto|colete|respirador|viseira|perneira/.test(n);}
 const originalAlxSaveItem=global.alxSalvarItem;
@@ -883,7 +872,7 @@ function workspacePoint(){
   tab.classList.add('erp-workspace-ready');
 }
 function apply(){
-  removeNumberSpinners();fixPartyBanks();rebuildCalendarTools();priceSearches();simplifyPayables();cleanAdvances();repairDiscreteStocks();ensureUnifiedEpi();redesignTrip();workspaceTrip();workspacePoint();replaceFiscalRegistry();simplifyExpensesGroup();addContractRenameButtons();mergeCasaGloria();restoreCoordTypes();filterCoordEmployees();filterCoordFunctionCards();fixSearchFocus();renderTripHistoryCards();
+  removeNumberSpinners();fixPartyBanks();rebuildCalendarTools();priceSearches();simplifyPayables();repairDiscreteStocks();ensureUnifiedEpi();redesignTrip();workspaceTrip();workspacePoint();replaceFiscalRegistry();simplifyExpensesGroup();addContractRenameButtons();mergeCasaGloria();restoreCoordTypes();filterCoordEmployees();filterCoordFunctionCards();fixSearchFocus();renderTripHistoryCards();
 }
 if(global.Phase1Dom)global.Phase1Dom.register(apply);else setInterval(apply,1000);
 setTimeout(()=>{apply();ensureOwnerModule();},350);

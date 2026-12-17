@@ -200,10 +200,20 @@ test('exclusão confirmada fica no Histórico com fornecedor, valor e cópia da 
   assert.deepEqual({...extra},{ticket:'T310',fornCod:'F675'});
 });
 
-test('pedido de compra confirmado pelo servidor entra no Histórico como lançado',()=>{
+test('pedido de compra confirmado pelo servidor entra no Histórico como lançado',async()=>{
   const src=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
-  const start=src.indexOf('function finishPurchaseSave('),end=src.indexOf('\n}',start);
-  const body=src.slice(start,end);
-  assert.match(body,/registrarHistorico\('Compra de Sucata','Pedido lançado'/);
-  assert.ok(src.indexOf('await purchaseCreateAtomic(key,ticket,state,body);')<src.indexOf('finishPurchaseSave(body,key,TICKETS_DB[key],totals);'),'só registra depois da confirmação do servidor');
+  assert.match(src,/log:function\(action,detail,snapshot,extra\)\{try\{if\(typeof registrarHistorico==='function'\)registrarHistorico\('Compra de Sucata',action,detail,snapshot\|\|null,extra\|\|\{\}\);\}catch\(e\)\{\}\}/);
+  const {fillNewOrder,purchaseHarness,supplier}=await import('./support/purchase-order-harness.mjs');
+  const ok=purchaseHarness({snapshot:{activeSuppliers:[supplier]},reserved:'T321',replies:[{status:200,body:body=>({ticket:{...body.ticket},advances:[],cheques:[],payables:[]})}]});
+  fillNewOrder(ok.controller);
+  assert.equal(await ok.controller.save(),true);
+  const log=ok.called('log');
+  assert.equal(log.length,1);
+  assert.equal(log[0][1],'Pedido lançado');
+  assert.ok(ok.calls.findIndex(c=>c[0]==='applyCreated')<ok.calls.findIndex(c=>c[0]==='log'),'só registra depois da confirmação do servidor');
+  const refused=purchaseHarness({snapshot:{activeSuppliers:[supplier]},reserved:'T322',replies:[{status:409,body:{code:'TICKET_EXISTS',message:'Já existe'}}]});
+  fillNewOrder(refused.controller);
+  assert.equal(await refused.controller.save(),false);
+  assert.equal(refused.called('log').length,0,'recusa do servidor não entra no Histórico');
 });
+

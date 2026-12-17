@@ -223,6 +223,95 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Lista de Adiantamentos em React; busca vale para a lista toda (17/12/2026, v345)
+
+**Defeito corrigido:** na aba Adiantamentos, a lista mostra 25 por página e a busca ("Buscar por fornecedor" e "Buscar banco") só olhava a página aberta. Na cópia da produção de 17/12, buscar "GAUCHO" mostrava 5 dos 104 adiantamentos dele, e "CRIZAN" não mostrava nenhum, embora ele tenha 2. Quem procurava um adiantamento antigo achava que ele não existia.
+- Causa: dois remendos antigos (`phase1-finance.js` e `phase2-feedback.js`) trocaram a busca da tela por um filtro que escondia linhas da página já desenhada.
+- Agora a busca procura em todos os adiantamentos e depois pagina. Ela aceita fornecedor, código, compra, obs, forma, banco, empresa ou valor, sem diferenciar acento nem maiúscula ("joao elias" acha JOÃO ELIAS). A busca de banco olha o banco de saída. As duas valem juntas. Buscar volta para a página 1, e a busca continua depois que a lista se atualiza.
+
+**Migração:**
+- Lista, totais do topo e Histórico (total por fornecedor e cartões por banco) passaram para React e TypeScript.
+- Regras: `web/modules/advance-list/domain/advance-list.ts`. Tela: `ui/AdvanceList.tsx` e `ui/AdvanceHistory.tsx`. Ligação: `web/erp/advance-list.tsx`, que assume `renderAdiantamentos`.
+- O `app-core.js` só entrega os dados (`erpAdvanceListBridge.snapshot`, em `_adtListaSnapshot`). Saíram `_renderAdiantamentosLista` (cerca de 150 linhas) e os dois remendos de busca.
+- Editar, Excluir e a Empresa digitada na linha chamam as mesmas funções de antes.
+- Conferência com a cópia de produção: as 621 linhas (ordem, código, data, fornecedor, valor, forma, banco, empresa, compra, situação, obs e botões), os três totais do topo, as 59 linhas do total por fornecedor e os 12 cartões por banco saíram iguais à versão antiga.
+
+**Excluir adiantamento:** a pergunta dizia "Excluir o adiantamento ADT… de F007?", com o código do cadastro. Agora diz "… de GAUCHO (F007), R$ 134.642,10 de 17/12/2026?".
+
+Testado na tela (20 itens): busca por nome, sem acento, por banco e as duas juntas; Limpar; aviso quando não acha; paginação; Editar abre a janela; Excluir pergunta; Empresa na linha grava pelo servidor; Histórico com os quitados abrindo no cartão; adiantamento gravado por outro computador aparece sem recarregar.
+
+## Ficha do fornecedor em React (17/12/2026, v344)
+
+- A tabela e os quatro totais da Ficha do fornecedor passaram para React e TypeScript, com o mesmo visual, as mesmas linhas, os mesmos botões e o mesmo saldo.
+- Regras: `web/modules/supplier-ledger/domain/ledger.ts`. Tela: `ui/SupplierLedger.tsx`. Ligação: `web/erp/supplier-ledger.tsx`.
+- Saíram do `app-core.js` cerca de 230 linhas do desenho antigo e as funções `_ffEhDebito`, `_ffEntryAmount` e `_ffAdvanceClosingSplit`. `_ffClosingAdvanceUses` ficou, porque o Fluxo de Caixa usa.
+- Conferência com a cópia de produção de 17/12: as 525 fichas (todos os fornecedores e, nos que têm mais de 3 linhas, também o período de 15/11 a 05/12), 2.468 linhas, saíram iguais à versão antiga em data, situação, descrição, valor, saldo, cor da linha, botões e totais.
+- Mudanças visíveis:
+  - acentos: "Nenhuma movimentação encontrada", "período anterior", "MOVIMENTAÇÕES";
+  - a impressão ("Imprimir / PDF") não leva mais os botões Editar/Excluir numa sexta coluna sem título.
+- Testado na tela: Editar do adiantamento abre a janela oficial e a ficha volta ao fechar; Excluir, Devolvido, Desfazer e "Levar para Contas a Pagar" perguntam antes; o filtro Pendentes continua depois de redesenhar; impressão e imagem do WhatsApp com os 4 totais e todas as linhas; quem não tem permissão de compras carrega pelo servidor, sem Editar/Excluir na compra; falha do servidor mostra "Tentar de novo", que carrega.
+
+**Conciliação no Sicredi depois da troca de conta (17/12, uso, sem mudança no sistema):** a Elaine desfez a conciliação da ANELIZE no Itaú, excluiu a importação errada e importou o arquivo no Sicredi às 9h48. Foi o caminho certo. Às 9h59, porém, conciliou a linha de R$ 75.400,00 de 30/11 ("RZ METAIS", CNPJ 62.086.726/0001-46, o do cadastro do GAUCHO) com os dois lançamentos do CRIZAN (R$ 18.163,65 e R$ 20.006,55), e a linha ficou "parcial". O par certo é "Adiantamento: GAUCHO" de 30/11, R$ 75.400,00. O CRIZAN tem linhas próprias no extrato (12/11 e 26/11). Passo a passo enviado: desfazer a conciliação da linha de 75.400 e refazer as três.
+
+## Formulário do pedido de compra em React; conciliação diz em qual conta está o lançamento (17/12/2026, v343)
+
+**Formulário do pedido de compra (aba "Lançamento"):**
+- Passou para React e TypeScript, com o mesmo visual, os mesmos campos e os mesmos botões.
+- Regras: `web/modules/purchase-order/domain/order-form.ts`.
+- Sequência de salvar, editar, desfazer e usar adiantamento: `application/order-controller.ts`.
+- Chamadas à API: `application/purchase-api.ts`.
+- Tela: `ui/PurchaseOrderForm.tsx`.
+- `purchase-order.js` caiu de 2.509 para 297 linhas. Ficou só o que grava nas listas da tela depois que o servidor confirma (ticket, contas a pagar, adiantamentos, cheques, preços e materiais).
+- A compra nova não muda nada na tela antes da resposta do servidor. Se o servidor recusar, não há o que desfazer.
+- Numa queda de conexão, a nova tentativa usa o mesmo número e a mesma operação, e o servidor não duplica a compra.
+
+Defeitos da tela antiga corrigidos na migração:
+- apagar "Observações", "Ordem de compra", "Desconto" ou "Frete" e salvar mantinha o valor antigo; agora fica vazio (ou zero);
+- a permuta de um pedido aberto antes ficava guardada e aparecia no pedido seguinte; agora cada pedido começa sem permuta;
+- trocar o fornecedor na aba "Lançamento" apagava os itens digitados; agora os itens ficam, e só os itens que vieram de uma pesagem saem.
+
+**Conciliação: lançamento de outra conta.** A tela da v341 escondia da lista, sem explicar, o lançamento que no ERP saiu de outra conta. O escritório achava o nome (caso CRIZAN, R$ 20.006,55 e R$ 18.163,65, ambos no Sicredi) e não conseguia conciliar.
+- Agora a movimentação mostra: "Este valor está no ERP em outra conta: … (sicredi manuela (BC-001), 12/11/2026)", com o que fazer.
+- Pesquisar o nome e não achar nada nesta conta mostra onde estão os lançamentos com esse nome.
+- O aviso também aparece quando a conta aberta tem outro lançamento com o mesmo valor, mas de outra pessoa, e o da outra conta tem o nome do extrato. É o caso do ANDRÉ, R$ 10.000,00 em 30/11: no Itaú havia o "Saldo inicial — FABIO DARCI" de R$ 10.000,00, e o adiantamento do ANDRÉ está no Sicredi.
+- Regra pura em `elsewhere()` de `public/modules/banking/reconciliation-domain.js`.
+- Na cópia de produção, 113 das 269 movimentações do arquivo do Sicredi importado no Itaú passam a mostrar o aviso.
+
+**Conferência:**
+- 1.454 testes passando. Os testes que liam o formulário antigo passaram a usar as regras novas, o controlador com uma ponte simulada (`test/support/purchase-order-harness.mjs`) e o HTML gerado pela tela.
+- As regras do formulário deram o mesmo resultado que a tela antiga em 3.792 de 3.792 conferências com os pedidos de produção, e em 10 de 10 casos de crédito.
+- Pela tela (Chromium), pedido de compra, 32 conferências em dois roteiros:
+  - pesagem → pedido → salvar;
+  - compra nova com adiantamento, descrição detalhada, observações e condição "0 30" (2 parcelas em Contas a Pagar, adiantamento Quitado);
+  - edição pelo Histórico, com o preço mudando e a última parcela fechando o novo saldo;
+  - observação apagada fica vazia;
+  - os 3 botões de impressão.
+- Pela tela, conciliação, 21 conferências: aviso na linha, aviso na busca, recusa do arquivo errado, excluir importação e importar na conta certa.
+
+## Impressão do pedido de compra e "Pesagens a fechar" em React (17/12/2026, v342)
+
+**O que mudou:**
+- A impressão do pedido de compra (notinha) saiu do `purchase-order.js` e passou para TypeScript (`web/modules/purchase-order/domain/order-print.ts`). Ela abre pelos mesmos botões: Histórico, detalhe da compra e canhoto.
+- A fila "Pesagens a fechar" da Compra de Sucata passou para React, com o mesmo visual e os mesmos botões ("✏️ Impureza" e "Abrir pedido →").
+- O formulário do pedido (aba "Lançamento") continua na tela antiga.
+
+**Conferência:**
+- Impressão: as 413 notinhas da cópia de produção de 17/12 geraram exatamente o mesmo documento na versão antiga e na nova, caractere por caractere (só a hora de emissão muda).
+- Duas diferenças de propósito, sem efeito nas notinhas de produção:
+  - compra antiga sem código de fornecedor não puxa mais CNPJ e endereço de outro fornecedor que também esteja sem código;
+  - item vazio ou lista de adiantamentos fora do formato não derrubam mais a impressão.
+- Pela tela (Chromium), 13 conferências:
+  - a fila mostra só pesagem de compra concluída (venda fica fora), a mais nova primeiro, com o peso somado dos itens ou dos bags;
+  - "Abrir pedido" abre o pedido com fornecedor e material da pesagem;
+  - salvar cria a compra no servidor, a pesagem vira Consolidado e sai da fila;
+  - os 3 botões de impressão abrem o mesmo pedido, com valor total do adiantamento, abatido, pagamento posterior, saldo a pagar e saldo devedor do fornecedor;
+  - nenhum erro no navegador.
+- Rotina conferida e mantida: a correção automática de adiantamento da `phase3-homologation.js` refaz o saldo de compra antiga ignorando pagamento posterior, mas só vale para compra sem confirmação do servidor e com recibo de adiantamento. Nenhuma compra de produção está nesse caso (0 de 413). Não é defeito em uso.
+
+**Testes:**
+- `test/purchase-order-web.test.js`: fila (quais pesagens, ordem, peso por itens, bags ou total), busca da compra pela chave ou pelo número, fornecedor sem código.
+- `test/purchase-order-print.test.js` e `test/purchase-installments.test.js` passaram a testar a impressão nova, com as mesmas verificações de antes (30 casos de notinha).
+
 ## Extrato de outra conta é recusado na importação; "Importações" para excluir arquivo importado na conta errada (17/12/2026, v341)
 
 **O que estava acontecendo na produção:**

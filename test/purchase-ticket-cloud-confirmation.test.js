@@ -5,10 +5,11 @@ import {runInNewContext} from 'node:vm';
 const purchase=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
 const core=readFileSync(new URL('../public/legacy/app-core.js',import.meta.url),'utf8');
 const phase1=readFileSync(new URL('../public/modules/phase1/phase1-purchase.js',import.meta.url),'utf8');
+const controller=readFileSync(new URL('../web/modules/purchase-order/application/order-controller.ts',import.meta.url),'utf8');
 const firebaseSync=readFileSync(new URL('../public/legacy/firebase-sync.js',import.meta.url),'utf8');
 const bootstrap=readFileSync(new URL('../public/app/bootstrap.js',import.meta.url),'utf8');
 const selectCss=readFileSync(new URL('../public/legacy/erp-selects-polish.css',import.meta.url),'utf8');
-const helper=purchase.slice(purchase.indexOf('const purchasePendingKeys='),purchase.indexOf('function sourceSignature(keys){'));
+const helper=purchase.slice(purchase.indexOf('const purchasePendingKeys='),purchase.indexOf('async function checkAvailablePurchaseNumber('));
 function setup(initial={}, options={}){
  const data={...initial};let commits=0;
  const ref=path=>({
@@ -67,14 +68,13 @@ test('sem Firebase autenticado não declara pedido salvo',async()=>{
  await assert.rejects(x.commit('T049',sample(),{create:true}),/Sessão Firebase expirada/);
 });
 test('formulário só encerra após confirmação, e listener comum aguarda commit',()=>{
- assert.match(core,/async function csConfirmarEntrada\(fornNome\)/);
- assert.match(core,/if\(__integratedPurchase\) return ticketNum;/);
- assert.match(phase1,/const result=await original\.confirmPurchase\.apply/);
- assert.match(purchase,/const result=await legacy\.confirmPurchase\.call/);
- assert.match(purchase,/await purchaseCreateAtomic\(key,ticket,state,body\)/);
- assert.ok(purchase.indexOf('await purchaseCreateAtomic(key,ticket,state,body)')<purchase.indexOf('finishPurchaseSave(body,key,TICKETS_DB[key],totals);'));
+ assert.doesNotMatch(purchase,/csConfirmarEntrada|confirmPurchase/);
+ assert.ok(controller.indexOf('result = await createPurchase(')<controller.indexOf("closeForm('saved');",controller.indexOf('result = await createPurchase(')));
+ assert.ok(controller.indexOf('bridge.applyCreated(number, result')<controller.indexOf("closeForm('saved');",controller.indexOf('bridge.applyCreated(number, result')));
  assert.match(purchase,/if\(global\.__ERP_PURCHASE_IN_PROGRESS__\)/);
- assert.match(purchase,/finishPurchaseDeferredSave\(false\)/);
+ assert.match(purchase,/begin:function\(\)\{global\.__ERP_PURCHASE_IN_PROGRESS__=true;\}/);
+ assert.match(purchase,/end:function\(committed\)\{finishPurchaseDeferredSave\(false\);if\(committed\)schedulePostPurchaseSave\(\);\}/);
+ assert.match(controller,/bridge\.end\(committed\);/);
 });
 test('histórico não expõe a consulta técnica do Firebase ao usuário',()=>{
  assert.doesNotMatch(purchase,/global\.phase4PurchaseFindCloudTicket=purchaseFindCloudTicket/);

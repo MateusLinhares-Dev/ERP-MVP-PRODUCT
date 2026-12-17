@@ -82,14 +82,17 @@ test('perfil sem compras não consegue alterar o pedido',async()=>{
  assert.equal(x.changes.length,0);
 });
 test('frontend lê a versão oficial sem clamping e evita alteração financeira local antecipada',()=>{
- assert.match(purchase,/originalBalance:Number\(ticket\.saldoPagar\|\|0\)/);
- assert.match(purchase,/let remote=await purchaseCloudRef\(entry\[0\]\)\.once\('value'\)/);
- assert.match(purchase,/ticket=state\.ticketSnapshot\?JSON\.parse\(state\.ticketSnapshot\):null/);
- assert.match(purchase,/await purchaseEditWithReconciliation/);
- assert.match(purchase,/afterConfirmedPurchaseEdit\(confirmed,state,totals\)/);
+ const domain=readFileSync(new URL('../web/modules/purchase-order/domain/order-form.ts',import.meta.url),'utf8');
+ const controller=readFileSync(new URL('../web/modules/purchase-order/application/order-controller.ts',import.meta.url),'utf8');
+ assert.match(domain,/originalBalance: num\(ticket\.saldoPagar\),/);
+ assert.match(controller,/let remote = await bridge\.cloudTicket\(key\);/);
+ assert.match(domain,/const ticket = state\.ticketSnapshot \? \(JSON\.parse\(state\.ticketSnapshot\) as Raw\) : null;/);
+ assert.match(controller,/const result = await editPurchase\(bridge\.user\(\), \{/);
+ assert.match(controller,/bridge\.registerMaterials\(confirmed\);/);
  assert.match(core,/if\(!ticket\._pagoUndo\)/);
  assert.match(core,/phase4PurchaseEditTicket\(dbKey\)/);
 });
+
 
 test('crédito já consumido por outra compra impede regravar adiantamento',async()=>{
  const x=setup();x.data['erp/saldos/F500'].ticket='T199';

@@ -103,20 +103,24 @@ test('recusa crédito sem origem unívoca e não altera pedido nem banco',async(
  assert.equal(db.counters.updates,0);
 });
 
-test('módulo permite residual comprovado junto a outros adiantamentos, sem selecionar automaticamente',()=>{
- const code=readFileSync(new URL('../public/modules/purchase-order/purchase-order.js',import.meta.url),'utf8');
- const start=code.indexOf('function historicalAppliedAdvances('),end=code.indexOf('function currentState(',start);
- assert.ok(start>=0&&end>start);
- const ctx={ADT_POR_FORN:{F1:clone(legacy.erp.adiantamentos.F1)},CHEQUES_POR_FORN:{},SALDO_DEVEDOR_FORN:{F1:{valor:200,ticket:'T284'}},tickets:()=>clone(legacy.erp.tickets),jsonDataset:()=>[],console};
- runInNewContext(code.slice(start,end)+';this.financialData=financialData',ctx);
- const fin=ctx.financialData(null,'F1');
+test('módulo permite residual comprovado junto a outros adiantamentos, sem selecionar automaticamente',async()=>{
+ const {financialData}=await import('../web/modules/purchase-order/domain/order-form.ts');
+ const data={tickets:clone(legacy.erp.tickets),payables:[],advances:{F1:clone(legacy.erp.adiantamentos.F1)},cheques:{},supplierBalances:{F1:{valor:200,ticket:'T284'}},suppliers:[],materials:[],prices:{}};
+ const fin=financialData(data,'F1',[],'');
  assert.equal(fin.balance,200);
  assert.equal(fin.creditSource,'T284');
  assert.equal(fin.adts.length,1);
  assert.equal(fin.adts[0].cod,'ADT12');
  assert.equal(fin.issues.length,0);
- assert.doesNotMatch(code,/id="csadt-'\+index\+'"[^\n]+ checked onchange=/);
+ const {purchaseHarness,renderOrder}=await import('./support/purchase-order-harness.mjs');
+ const h=purchaseHarness({snapshot:{activeSuppliers:[{cod:'F1',nome:'FORNECEDOR 1'}],tickets:data.tickets,advances:data.advances,supplierBalances:data.supplierBalances}});
+ h.controller.openSupplier('FORNECEDOR 1');
+ const html=renderOrder(h.controller);
+ assert.match(html,/id="csadt-0"/);
+ assert.match(html,/id="cssdv"/);
+ assert.doesNotMatch(html,/<input type="checkbox"[^>]*checked=""/);
 });
+
 
 test('duas operações simultâneas para o mesmo saldo são serializadas pelo fornecedor',async()=>{
  const db=fakeDb(legacy);

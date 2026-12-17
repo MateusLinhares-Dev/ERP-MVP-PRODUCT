@@ -1,16 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-
-const source = readFileSync(new URL('../public/modules/purchase-order/purchase-order.js', import.meta.url), 'utf8');
-const piece = (from, to) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
+import { oldestFirstMessage, olderOpenLines, supplierAdvancePlan } from '../web/modules/purchase-order/domain/order-form.ts';
 
 function plan(db) {
-  const code = piece('function isoDay(', 'global.erpSupplierAdvancePlan=') + piece('function money(', 'function qty(') + piece('function dateBR(', 'function daysBetween(');
-  const ctx = { ...db, tickets: () => db.TICKETS_DB };
-  runInNewContext(code + ';this.plan=supplierAdvancePlan;this.older=olderOpenLines;this.message=oldestFirstMessage;', ctx);
-  return ctx;
+  const data = { tickets: db.TICKETS_DB, payables: db.CONTAS_PAGAR, advances: db.ADT_POR_FORN, cheques: {}, supplierBalances: {}, suppliers: [], materials: [], prices: {} };
+  return { plan: (code) => supplierAdvancePlan(data, code), older: olderOpenLines, message: oldestFirstMessage };
 }
 
 const sergio = () => ({

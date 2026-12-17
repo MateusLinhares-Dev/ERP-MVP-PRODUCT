@@ -2,9 +2,9 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import { startFakeRtdb } from './support/fake-rtdb-server.mjs';
 import { normalizeInstallments } from '../server/modules/purchases/domain/installments.ts';
+import { INSTALLMENT_FORMS, installmentSummary, validateInstallments } from '../web/modules/purchase-order/domain/order-form.ts';
 
 const today = '2026-11-27';
 const identity = { uid: 'erp:elaine', erpUser: 'elaine', erpAccess: true, canPurchasing: true, canAdvances: true, canPayables: true, canFinance: true, canBanking: true };
@@ -134,12 +134,9 @@ test('depois de excluir o pagamento pelo banco, a compra volta a aceitar mudar a
 });
 
 test('tela: Permuta aparece nas formas da parcela e o resumo avisa quanto sai quitado', () => {
-  const ui = readFileSync(new URL('../public/modules/purchase-order/purchase-order.js', import.meta.url), 'utf8');
-  const start = ui.indexOf('const INSTALLMENT_FORMS=');
-  const end = ui.indexOf('function installmentFormOptions(', start);
-  const ctx = { document: { getElementById: () => null }, today: () => today, money: (n) => Number(n).toFixed(2) };
-  runInNewContext(ui.slice(start, end) + ';this.validate=validateInstallments;', ctx);
-  const rows = JSON.parse(JSON.stringify(ctx.validate({ purchaseDate: today, installments: [{ date: today, value: 13612.5, form: 'Permuta' }, { date: today, value: 8786.45, form: 'PIX' }] }, 22398.95)));
-  assert.deepEqual(rows.map((row) => row.forma), ['Permuta', 'PIX']);
-  assert.match(ui, /em permuta: já ficam quitados ao salvar, sem banco/);
+  const installments = [{ date: today, value: 13612.5, form: 'Permuta', obs: '' }, { date: today, value: 8786.45, form: 'PIX', obs: '' }];
+  assert.ok(INSTALLMENT_FORMS.includes('Permuta'));
+  assert.deepEqual(validateInstallments(installments, 22398.95).map((row) => row.forma), ['Permuta', 'PIX']);
+  assert.match(installmentSummary(installments).text, /R\$ 13\.612,50 em permuta: já ficam quitados ao salvar, sem banco/);
 });
+
