@@ -333,15 +333,8 @@ function printOneTrip(record){
  const amount=Number(record.totalDiarias||0)+Number(record.totalRefeicoes||0)+Number(record.combustivel||0)+Number(record.gastosExtras||0);
  printReport('Ficha de viagem',record.motorista+' · '+dateBR(dateISO(record.data)),['Informação','Valor'],rows,'Total de despesas: '+money(amount));
 }
-function ensureTripPrintButton(){const record=$('#phase2-trip-record');if(!record||record.hidden)return;
- const header=$('.phase2-trip-record-header',record);if(!header||$('#ops-print-trip',header))return;
- const btn=document.createElement('button');btn.id='ops-print-trip';btn.type='button';btn.className='ops-primary';btn.textContent='Imprimir ficha';btn.onclick=()=>{
-   const edit=$('[data-trip-edit]',record);const index=Number(edit?.dataset.tripIndex),list=tripEntries();
-   const item=list.find(x=>String(x.id||'')===edit?.dataset.tripEdit)||list[index];if(item)printOneTrip(item);else toast('Viagem não encontrada.',true);
- };header.append(btn);
-}
-function addReportButtons(){ensureReports('tab-combustivel_rudnick','ops-fuel-print','Imprimir combustível do mês',printFuel);ensureReports('tab-viagem_motorista','ops-trip-print','Imprimir viagens do mês',printTrips);ensureTripPrintButton();} 
-document.addEventListener('click',e=>{if(e.target.closest('[data-trip-open]'))setTimeout(ensureTripPrintButton,60);});
+global.erpPrintTrip=printOneTrip;
+function addReportButtons(){ensureReports('tab-combustivel_rudnick','ops-fuel-print','Imprimir combustível do mês',printFuel);ensureReports('tab-viagem_motorista','ops-trip-print','Imprimir viagens do mês',printTrips);} 
 function contracts(){try{return typeof CONTRATOS_DB!=='undefined'&&Array.isArray(CONTRATOS_DB)?CONTRATOS_DB:[];}catch(_){return[];}}
 function enhanceContracts(){
  const host=$('#tab-contratos');if(!host||$('#ops-contracts',host))return;

@@ -223,6 +223,84 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Viagens em React; baixa do acerto do motorista e edição que recalcula o acerto (17/12/2026, v347)
+
+**Pedido da cliente (17/12, 11h38):** dar baixa nas viagens quando o motorista acerta o que deve, como já existe nos vales.
+- Cada viagem com acerto a fazer tem o botão "✔ Dar baixa" na lista e na ficha ("Baixa do acerto").
+- A pergunta diz quem acertou e o valor. Exemplos: "O motorista devolveu R$ 60,00." ou "A empresa reembolsou R$ 260,00.".
+- A baixa grava na viagem quatro campos: `acertoQuitado`, `acertoQuitadoEm` (data de hoje), `acertoQuitadoPor` (usuário) e `acertoQuitadoValor` (valor do acerto naquele dia). Nenhum outro campo muda.
+- A lista mostra "✅ Baixa dd/mm/aaaa", "⏳ Pendente" ou "Nada a acertar". O topo conta os acertos pendentes, e o novo filtro "Acerto" separa Pendentes e Com baixa.
+- "↩ Desfazer" (lista) e "↩ Desfazer baixa" (ficha) apagam os quatro campos. A viagem volta para pendente.
+- A gravação é por transação. Se outro computador já deu baixa, ou se o acerto mudou depois que a tela foi aberta, a baixa é recusada com aviso. Nada é gravado.
+- A baixa não lança nada no caixa nem no banco, como a baixa do vale. Ela só marca que o acerto foi feito.
+
+**Defeito corrigido (edição da viagem):** "Editar viagem" gravava o novo adiantamento e as refeições, mas mantinha o `acertoDevolucao` antigo. Exemplo testado: adiantamento de 300 trocado para 400, com 240 de refeições. A ficha continuou mostrando "Devolver R$ 60,00", quando o certo é R$ 160,00.
+- O "Gastos extras" da edição era gravado numa segunda vez, 80 ms depois, por um remendo do phase3.
+- Agora a edição grava, numa vez só, os gastos extras, o total de despesas aprovadas (refeições + extras) e o acerto (adiantamento − despesas aprovadas).
+- Na cópia da produção de 17/12, as 10 viagens tinham o acerto certo. Nenhuma precisa de correção de dados.
+- Se a viagem já tinha baixa e a edição muda o valor, a lista mostra "valor mudou" e a ficha avisa para conferir e dar baixa de novo.
+
+**Migração:**
+- A lista, os filtros, a pesquisa e a ficha da viagem passaram para React e TypeScript.
+- Regras: `web/modules/trips/domain/trips.ts`. Telas: `ui/TripList.tsx` e `ui/TripRecord.tsx`. Ligação: `web/erp/trips.tsx`.
+- O `renderViagens()` continua cuidando dos totais do topo, do formulário de Nova viagem e de "Custos e limites", e pede à tela React para se redesenhar.
+- Editar, excluir e imprimir a ficha continuam nas funções antigas (`editViagem`, `excluirViagem` e a impressão do `final-ops.js`).
+- Os filtros ganharam ids novos (`vg-fil-motorista`, `vg-fil-mes-viagem`, `vg-fil-acerto-viagem`). Um remendo do phase3 reescreve as opções de `#vg-fil-mot`, e isso quebrava o React.
+- O filtro de motorista tem as mesmas opções de antes: funcionários ativos com matrícula, mais quem só aparece em viagens antigas.
+- Conferência com a cópia de produção: as 10 viagens, as 10 fichas, os totais do topo e "Por motorista" saíram iguais à versão antiga, sem limite de alimentação e com limite de R$ 70,00 ("Excedeu" e "Dentro do limite").
+- Regras do Firebase: `erp/viagem` já exigia permissão de frota para ler e gravar. Não precisa publicar regras.
+
+Testado na tela (28 itens):
+- contagem e filtro de pendentes;
+- "Nada a acertar" sem botão;
+- cancelar a pergunta não grava;
+- texto da pergunta;
+- a gravação no Firebase muda só os quatro campos;
+- selo com a data de hoje, contagem de pendentes caindo de 9 para 8, filtro "Com baixa";
+- ficha com "por Elaine" e "Imprimir ficha";
+- desfazer pela ficha apaga os campos;
+- reembolso (acerto negativo);
+- editar recalcula o acerto e os extras;
+- editar depois da baixa mostra "valor mudou" e o aviso;
+- conflito com outro computador é recusado;
+- a baixa muda `erp/_ts`, e outro computador vê a baixa sem recarregar;
+- excluir pergunta antes;
+- pesquisa, motorista e mês;
+- "Nova viagem" abre o formulário;
+- nenhum erro na tela.
+
+## Vales em React; a pesquisa vale para "Marcar todos" e para a impressão em lote (17/12/2026, v346)
+
+**Defeito corrigido:** na aba Vales, a pesquisa ("Pesquisar vale, funcionário ou observação...") filtrava só a tabela. "Marcar todos" e "Imprimir recibos em lote" continuavam usando todos os vales do período. Na cópia da produção de 17/12, a pesquisa pelo funcionário com mais vales mostrava 11, mas "Marcar todos" marcava 45 e a impressão em lote saía com 45 recibos, de todos os funcionários.
+- Agora marcar, imprimir e "Marcar como assinados no papel" usam o que aparece na lista: filtros de situação, mês, ano e dia, mais a pesquisa.
+- O título da impressão mostra a pesquisa (ex.: "11 recibo(s) · Todos os períodos · busca: reinaldo").
+- A contagem mostra "Registros exibidos: 11 de 45" quando há pesquisa.
+- Pesquisa sem resultado agora avisa ("Nenhum vale encontrado para …"). Antes, a tabela ficava em branco.
+- Se um vale marcado for escondido pela pesquisa, a impressão avisa, como já fazia com o filtro de mês.
+
+**Migração:**
+- A lista, a contagem, a pesquisa, a paginação e os totais do topo passaram para React e TypeScript.
+- Regras: `web/modules/vouchers/domain/vouchers.ts`. Tela: `ui/VoucherList.tsx`. Ligação: `web/erp/vouchers.tsx`, que assume `renderVales`.
+- O `app-core.js` entrega os dados por `erpVoucherListBridge.snapshot` (vales, funcionários, filtros, marcados e dia de pagamento).
+- A seleção, o recibo, a impressão em lote, a assinatura, o papel, a edição e a exclusão continuam nas funções antigas.
+- `_valeListaFiltrada` pergunta à tela React o que está visível (`erpVoucherListView.filtered`).
+- Conferência com a cópia de produção: 8 combinações de filtro (ativos, todos, inativos, mês, ano, dia) deram as mesmas linhas, botões, selos, totais do topo e contagem da versão antiga.
+
+Testado na tela (27 itens):
+- pesquisa em todas as páginas;
+- "Marcar todos" só do que aparece;
+- cabeçalho marcado pela metade;
+- impressão dos marcados e da pesquisa;
+- "Desmarcar todos";
+- aviso de pesquisa sem resultado;
+- paginação;
+- "📝 Papel" e "↩ Desfazer";
+- papel em lote;
+- "📄 Recibo", "✏️ Editar", "🗑️ Excluir" (pergunta antes) e "✍️ Assinar";
+- inativos como somente leitura;
+- filtro de mês e o total do topo;
+- vale lançado em outro computador aparecendo sem recarregar.
+
 ## Lista de Adiantamentos em React; busca vale para a lista toda (17/12/2026, v345)
 
 **Defeito corrigido:** na aba Adiantamentos, a lista mostra 25 por página e a busca ("Buscar por fornecedor" e "Buscar banco") só olhava a página aberta. Na cópia da produção de 17/12, buscar "GAUCHO" mostrava 5 dos 104 adiantamentos dele, e "CRIZAN" não mostrava nenhum, embora ele tenha 2. Quem procurava um adiantamento antigo achava que ele não existia.

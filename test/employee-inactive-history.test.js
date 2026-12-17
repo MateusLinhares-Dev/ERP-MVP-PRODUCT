@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { installVoucherIsland } from './support/voucher-island.mjs';
 
 const src = fs.readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../public/index.template.html', import.meta.url), 'utf8');
@@ -104,16 +105,19 @@ test('Folha: inativos entram somente no filtro histórico e em modo de leitura',
 
 test('Vales: registros antigos preservados, com consulta sem edição/exclusão',()=>{
   const {ctx,nodes}=makeContext();
+  ctx.window={};
   vm.runInContext(between('function _valeMesChave(v){','function _valeReciboHtml('),ctx);
-  vm.runInContext(between('function renderVales(){','function salvarPontoLancamento(){'),ctx);
+  vm.runInContext(between('function _valeListaSnapshot(){','function salvarPontoLancamento(){'),ctx);
+  installVoucherIsland(ctx,nodes);
   vm.runInContext('renderVales()',ctx);
   assert.match(nodes.get('tb-vales').innerHTML,/FUNC ATIVO/);
   assert.doesNotMatch(nodes.get('tb-vales').innerHTML,/FUNC INATIVO/);
   nodes.get('vales-situacao').value='inativos';
   vm.runInContext('renderVales()',ctx);
   assert.match(nodes.get('tb-vales').innerHTML,/FUNC INATIVO/);
+  assert.match(nodes.get('tb-vales').innerHTML,/\(Inativo \/ histórico\)/);
   assert.match(nodes.get('tb-vales').innerHTML,/Somente leitura/);
-  assert.doesNotMatch(nodes.get('tb-vales').innerHTML,/excluirVale|editVale/);
+  assert.doesNotMatch(nodes.get('tb-vales').innerHTML,/title="Editar"|title="Excluir"/);
   assert.equal(ctx.VALES_DB.length,2);
 });
 

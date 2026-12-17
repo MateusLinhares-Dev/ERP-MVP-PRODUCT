@@ -27,6 +27,8 @@ import { installPurchaseHistory } from './purchase-history.js';
 import { installPurchaseOrder } from './purchase-order.js';
 import { installSupplierLedger } from './supplier-ledger.js';
 import { installAdvanceList } from './advance-list.js';
+import { installVoucherList } from './vouchers.js';
+import { installTripList } from './trips.js';
 
 const CHEQUE_REPORT = 'adt-cheques-report';
 const roots = new Map<string, Root>();
@@ -258,3 +260,5 @@ installPurchaseHistory();
 installPurchaseOrder();
 installSupplierLedger();
 installAdvanceList();
+installVoucherList();
+installTripList();

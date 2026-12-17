@@ -36,7 +36,11 @@ test('Contas da Dona usa o id real tab-contas_dona',()=>{
   assert.ok(!js.includes("#tab-contas-dona"));
 });
 test('edição de viagem injeta gasto extra fora do grid legado e não zera se campo faltar',()=>{
-  has('p3-vg-edit-extra-row','extraEl?parseBR(extraEl.value):null');
+  has('p3-vg-edit-extra-row');
+  const core=fs.readFileSync(path.join(root,'public/legacy/app-core.js'),'utf8');
+  assert.ok(core.includes("const extraEl=document.getElementById('p3-vg-edit-extra');"));
+  assert.ok(core.includes("extraEl?Math.max(0,_parseValorBR(extraEl.value)||0):Math.max(0,Number(VIAGEM_DB[idx].gastosExtras)||0)"));
+  assert.ok(!js.includes('legacySaveEditTrip'),'o extra é gravado junto com a edição, sem segunda gravação');
   assert.ok(css.includes('.p3-trip-edit-extra'));
 });
 test('participantes da Coordenação possuem cards espaçados',()=>{

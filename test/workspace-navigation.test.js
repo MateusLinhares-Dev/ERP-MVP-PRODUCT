@@ -17,7 +17,7 @@ test('viagens: as três visualizações têm navegação própria sem substituir
   assert.match(code,/views\.cost\.panel\.appendChild\(kpis\)/);
   assert.match(code,/views\.cost\.panel\.appendChild\(cost\)/);
   assert.match(code,/views\.cost\.panel\.appendChild\(limit\)/);
-  for(const field of ['vg-motorista','vg-data','vg-volta','vg-destino','vg-diaria','vg-pernoite','vg-obs','vg-comb','vg-dinheiro-alim','vg-limite-alim','vg-fil-mot','vg-fil-mes','tb-viagens']){
+  for(const field of ['vg-motorista','vg-data','vg-volta','vg-destino','vg-diaria','vg-pernoite','vg-obs','vg-comb','vg-dinheiro-alim','vg-limite-alim','viagens-lista-app']){
     assert.match(template,new RegExp(`id="${field}"`),field);
   }
 });

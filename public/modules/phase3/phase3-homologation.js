@@ -944,18 +944,6 @@ const legacyEditTrip=global.editViagem;
 if(typeof legacyEditTrip==='function')global.editViagem=function(){
   const r=legacyEditTrip.apply(this,arguments);setTimeout(patchTripEdit,0);return r;
 };
-const legacySaveEditTrip=global.salvarEditViagem;
-if(typeof legacySaveEditTrip==='function')global.salvarEditViagem=function(){
-  const id=$('#vg-edit-id')?.value,extraEl=$('#p3-vg-edit-extra'),extra=extraEl?parseBR(extraEl.value):null;
-  const r=legacySaveEditTrip.apply(this,arguments);
-  if(extra!==null)setTimeout(()=>{
-    try{
-      const v=(VIAGEM_DB||[]).find(x=>String(x.id)===String(id));
-      if(v){v.gastosExtras=extra;saveDB?.();renderViagens?.();}
-    }catch(e){}
-  },80);
-  return r;
-};
 
 let fiscalLinks={};async function loadFiscalLinks(){if(!store)return;try{fiscalLinks=await store.load('fiscalLinks',{});}catch(error){console.warn('Vínculos fiscais indisponíveis:',error.message);}}
 function parseCurrencyText(v){return parseBR(String(v||'').replace('R$',''));}

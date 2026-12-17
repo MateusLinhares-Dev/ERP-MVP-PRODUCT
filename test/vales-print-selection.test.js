@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { installVoucherIsland } from './support/voucher-island.mjs';
 
 const src = fs.readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../public/index.template.html', import.meta.url), 'utf8');
@@ -20,7 +21,6 @@ function screen() {
       'vales-filtro-mes': { value: '2026-11' },
       'vales-filtro-ano': { value: '' },
       'vales-filtro-dia': { value: '' },
-      'vales-sel-todos': { checked: false, indeterminate: false },
       'vales-print-lote': { textContent: '' },
       'vales-sel-limpar': { hidden: true },
     }),
@@ -55,16 +55,13 @@ function screen() {
   });
   vm.runInContext(between('function _valeMesChave(v){', 'function _erpFuncionarioAtivo(f){'), ctx);
   vm.runInContext(between('function _erpFuncionarioAtivo(f){', 'function getFolhaMes(){'), ctx);
-  vm.runInContext(between('function renderVales(){', 'function salvarPontoLancamento(){'), ctx);
+  vm.runInContext(between('function _valeListaSnapshot(){', 'function salvarPontoLancamento(){'), ctx);
   vm.runInContext('this.sel=_VALES_SELECIONADOS;', ctx);
-  return { ctx, nodes, printed, toasts };
+  const island = installVoucherIsland(ctx, nodes);
+  return { ctx, nodes, printed, toasts, island };
 }
 
-const box = (id, checked) => ({
-  checked,
-  getAttribute: () => id,
-  closest: () => ({ classList: { toggle() {} } }),
-});
+const headerChecked = (nodes) => /id="vales-sel-todos"[^>]*checked=""/.test(nodes.get('tb-vales').innerHTML);
 const receipts = (page) => (page.match(/class="vale-recibo /g) || []).length;
 
 test('vales: cada linha tem caixa de marcar; sem marcados imprime todos do filtro', () => {
@@ -82,14 +79,15 @@ test('vales: cada linha tem caixa de marcar; sem marcados imprime todos do filtr
 test('vales: imprime só os marcados, por exemplo só uma parcela do Reinaldo', () => {
   const { ctx, nodes, printed } = screen();
   vm.runInContext('renderVales()', ctx);
-  ctx.valeAlternarSelecao(box('V1', true));
-  ctx.valeAlternarSelecao(box('V4', true));
+  ctx.valeAlternarSelecao('V1', true);
+  ctx.valeAlternarSelecao('V4', true);
   assert.equal(nodes.get('vales-print-lote').textContent, 'Imprimir 2 marcados');
-  assert.equal(nodes.get('vales-sel-todos').indeterminate, true);
+  assert.equal(headerChecked(nodes), false);
   assert.equal(nodes.get('vales-sel-limpar').hidden, false);
   vm.runInContext('renderVales()', ctx);
-  assert.match(nodes.get('tb-vales').innerHTML, /data-vale-id="V1" checked/);
-  assert.doesNotMatch(nodes.get('tb-vales').innerHTML, /data-vale-id="V2" checked/);
+  assert.match(nodes.get('tb-vales').innerHTML, /class="vale-sel" data-vale-id="V1"[^>]*checked=""/);
+  assert.doesNotMatch(nodes.get('tb-vales').innerHTML, /class="vale-sel" data-vale-id="V2"[^>]*checked/);
+  assert.match(nodes.get('tb-vales').innerHTML, /<tr class="vale-marcado" data-vale-id="V1">/);
   vm.runInContext('valeGerarTodosRecibosMes()', ctx);
   assert.equal(receipts(printed[0]), 2);
   assert.match(printed[0], /2 recibo\(s\) · 2026-11 · vales marcados/);
@@ -102,8 +100,9 @@ test('vales: marcar todos do filtro, desmarcar um e limpar a seleção', () => {
   vm.runInContext('renderVales()', ctx);
   ctx.valeMarcarTodos(true);
   assert.deepEqual([...ctx.sel].sort(), ['V1', 'V2', 'V3', 'V4']);
-  assert.equal(nodes.get('vales-sel-todos').checked, true);
-  ctx.valeAlternarSelecao(box('V3', false));
+  assert.equal(headerChecked(nodes), true);
+  ctx.valeAlternarSelecao('V3', false);
+  assert.equal(headerChecked(nodes), false);
   assert.equal(nodes.get('vales-print-lote').textContent, 'Imprimir 3 marcados');
   vm.runInContext('valeGerarTodosRecibosMes()', ctx);
   assert.equal(receipts(printed[0]), 3);
@@ -119,9 +118,36 @@ test('vales: marcar todos do filtro, desmarcar um e limpar a seleção', () => {
   assert.equal(receipts(printed[1]), 1);
 });
 
+test('vales: a busca vale para marcar todos e imprimir em lote, não só para a tela (marcava e imprimia 45 com 11 na tela)', () => {
+  const { ctx, nodes, printed, toasts, island } = screen();
+  nodes.get('vales-filtro-mes').value = '';
+  island.search('reinaldo');
+  assert.equal((nodes.get('tb-vales').innerHTML.match(/class="vale-sel"/g) || []).length, 3);
+  ctx.valeMarcarTodos(true);
+  assert.deepEqual([...ctx.sel].sort(), ['V1', 'V2', 'V3']);
+  assert.equal(nodes.get('vales-print-lote').textContent, 'Imprimir 3 marcados');
+  assert.equal(headerChecked(nodes), true);
+  ctx.valeLimparSelecao();
+  vm.runInContext('valeGerarTodosRecibosMes()', ctx);
+  assert.equal(receipts(printed[0]), 3);
+  assert.match(printed[0], /3 recibo\(s\) · Todos os períodos · busca: reinaldo/);
+  assert.doesNotMatch(printed[0], /ANA/);
+  island.search('ana');
+  ctx.valeMarcarTodos(true);
+  assert.deepEqual([...ctx.sel].sort(), ['V4', 'V5']);
+  island.search('reinaldo');
+  vm.runInContext('valeGerarTodosRecibosMes()', ctx);
+  assert.equal(printed.length, 1, 'marcado que a busca esconde não imprime a lista toda sem avisar');
+  assert.match(toasts.at(-1), /Nenhum vale marcado está no período filtrado/);
+});
+
 test('vales: cabeçalho com marcar todos e tabela com 10 colunas', () => {
-  assert.match(html, /<th class="vale-sel-col"><input type="checkbox" id="vales-sel-todos"[^>]*onchange="valeMarcarTodos\(this\.checked\)"><\/th><th>Matr\.<\/th>/);
+  const { ctx, nodes } = screen();
+  vm.runInContext('renderVales()', ctx);
+  const table = nodes.get('tb-vales').innerHTML;
+  assert.match(table, /<th class="vale-sel-col"><input type="checkbox" id="vales-sel-todos"[^>]*\/><\/th><th>Matr\.<\/th>/);
+  assert.equal((table.match(/<th[ >]/g) || []).length, 10);
   assert.match(html, /id="vales-print-lote" onclick="valeGerarTodosRecibosMes\(\)"/);
-  assert.match(html, /<tbody id="tb-vales"><tr><td colspan="10"/);
-  assert.doesNotMatch(between('function renderVales(){', 'function salvarPontoLancamento(){'), /colspan="9"/);
+  assert.match(html, /<div id="vales-lista-app"><\/div>/);
+  assert.match(html, /imprime todos os que aparecem na lista \(filtro de mês, ano, dia e pesquisa\)/);
 });

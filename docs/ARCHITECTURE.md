@@ -213,6 +213,16 @@ O ERP antigo continua sendo a "casca" (menu, abas, login, sincronização). Cada
     - a ilha assume `window.renderAdiantamentos`; o `app-core.js` entrega os dados por `erpAdvanceListBridge.snapshot()` (lista por fornecedor, nomes, cores das empresas e `bankDisplayTokens`);
     - `_adtListaExtrato`, `_adtTotaisExtrato`, `_bancoKey` e `_bancoDisplay` continuam no `app-core.js`, porque outras telas antigas usam; a cópia em TypeScript está em `domain/advance-list.ts`;
     - a busca filtra a lista inteira antes de paginar (antes, remendos do phase1/phase2 escondiam linhas só da página aberta).
+  - Vales (`web/modules/vouchers/`, ligada em `web/erp/vouchers.tsx`), 17/12/2026, v346:
+    - contagem, pesquisa, tabela e paginação em `#vales-lista-app`, totais do topo (`kpi-vales-*` e `vales-titulo`);
+    - a ilha assume `window.renderVales` e publica `window.erpVoucherListView` (`filtered()` e `query()`); o `app-core.js` entrega os dados por `erpVoucherListBridge.snapshot()` e atualiza os botões da barra por `erpVoucherListBridge.toolbar()`;
+    - a seleção (`_VALES_SELECIONADOS`), a impressão em lote, o papel em lote e as ações da linha continuam no `app-core.js`; `_valeListaFiltrada` usa `erpVoucherListView.filtered()`, então marcar e imprimir seguem a mesma lista da tela, incluindo a pesquisa.
+  - Histórico de Viagens (`web/modules/trips/`, ligada em `web/erp/trips.tsx`), 17/12/2026, v347:
+    - lista, filtros (motorista, mês, acerto), pesquisa e ficha da viagem em `#viagens-lista-app`; o `renderViagens()` do `app-core.js` continua cuidando dos totais, do formulário e de "Por motorista", e chama `erpTripListView.render()`;
+    - os dados vêm de `erpTripListBridge.snapshot()` (viagens, funcionários e limite de alimentação); editar, excluir e imprimir continuam no legado (`editViagem`, `excluirViagem`, `erpPrintTrip` do `final-ops.js`);
+    - baixa do acerto: `viagemDarBaixa`/`viagemDesfazerBaixa` gravam por transação em `erp/viagem/<id>` os campos `acertoQuitado`, `acertoQuitadoEm`, `acertoQuitadoPor` e `acertoQuitadoValor`; a transação recusa se a baixa já foi dada ou se o acerto mudou em outro computador;
+    - os filtros têm ids próprios (`vg-fil-motorista`, `vg-fil-mes-viagem`, `vg-fil-acerto-viagem`): o `fixOperationalEmployees` do phase3 reescreve as opções de `#vg-fil-mot`, e isso quebrava o React;
+    - saíram do phase2 a lista de cartões e a ficha (`renderTripHistoryCards`, `phase2TripOpenDetails` e afins); do phase3 saiu a segunda gravação de "Gastos extras" na edição, que agora é gravada junto com o acerto recalculado no `salvarEditViagem`.
   - **CSS das telas React:** o Vite gera `dist/web/erp-islands-<hash>.css` e o `build.mjs` grava a lista em `webIslandsStyles` no `bootstrap.js`, que carrega o CSS antes das ilhas. O `verify-deployment-artifacts.mjs` reprova o deploy sem esse arquivo.
   - As telas React usam os mesmos ids e classes, então o CSS e os testes de tela continuaram valendo.
   - **Menus e redesenho:** quando outro computador grava, a sincronização redesenha a aba ativa. Menu suspenso que morre no redesenho fecha sozinho (foi o defeito do "Mais" em Contas bancárias, 13/11/2026). Menus soltos na página devem se prender de novo ao botão após o redesenho, e a recarga é adiada enquanto um menu listado em `_FB_MENUS_ABERTOS` (`firebase-sync.js`) estiver aberto.

@@ -37,7 +37,8 @@ test('novos vales e lançamentos não listam funcionários inativos por rescisã
 });
 
 test('vales mantêm ordenação por criação, seleção por ID e confirmação após Firebase',()=>{
-  assert.match(core,/createdB-createdA\|\|db-da/);
+  const vouchers=readFileSync(new URL('../web/modules/vouchers/domain/vouchers.ts',import.meta.url),'utf8');
+  assert.match(vouchers,/\(Date\.parse\(text\(b\.criadoEm\)\) \|\| 0\) - \(Date\.parse\(text\(a\.criadoEm\)\) \|\| 0\) \|\|\s+dateTime\(b\.data\) - dateTime\(a\.data\)/);
   assert.match(core,/function valeGerarReciboPorId\(id\)/);
   assert.match(core,/function valeAssinarPorId\(id\)/);
   assert.match(core,/function valeIndicePorId\(encoded\)/);
