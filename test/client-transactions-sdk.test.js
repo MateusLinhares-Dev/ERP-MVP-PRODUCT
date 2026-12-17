@@ -50,8 +50,8 @@ test('cliente: editar e excluir vale funcionam com cache frio (antes: "modificad
   const removed=[];
   const ctx={window,firebase:{auth:()=>({currentUser:{uid:'erp:rh'}})},VALES_DB,
     _syncVales:{remover:id=>{removed.push(id);const i=VALES_DB.findIndex(v=>v.id===id);if(i>=0)VALES_DB.splice(i,1);},marcarConfirmado(){}},
-    localStorage:{setItem(){}},JSON,Object,Array,String,Error,Promise};
-  runInNewContext(slice(core,'function _valeConfirmadoLocal(item,excluir=false){','async function salvarValeFunc(){')+
+    localStorage:{setItem(){}},JSON,Object,Array,String,Error,Promise,setTimeout,clearTimeout};
+  runInNewContext(slice(core,'let _avisoOutrosTimer=null;','async function salvarValeFunc(){')+
     ';this.edit=_valeAtualizarSeguro;this.del=_valeExcluirSeguro;',ctx);
   const previous=structuredClone(VALES_DB[0]);
   const next={...previous,valor:75};
@@ -66,8 +66,8 @@ test('cliente: editar e excluir vale funcionam com cache frio (antes: "modificad
 test('cliente: vale alterado em outra sessão continua protegido',async()=>{
   srv.reset({erp:{vales:{VL2:{id:'VL2',mat:'F7',valor:99}}}});
   const window=browserHelpers();window._fbDB=db;
-  const ctx={window,firebase:{auth:()=>({currentUser:{uid:'erp:rh'}})},VALES_DB:[],_syncVales:{remover(){},marcarConfirmado(){}},localStorage:{setItem(){}}};
-  runInNewContext(slice(core,'function _valeConfirmadoLocal(item,excluir=false){','async function salvarValeFunc(){')+';this.edit=_valeAtualizarSeguro;',ctx);
+  const ctx={window,firebase:{auth:()=>({currentUser:{uid:'erp:rh'}})},VALES_DB:[],_syncVales:{remover(){},marcarConfirmado(){}},localStorage:{setItem(){}},setTimeout,clearTimeout};
+  runInNewContext(slice(core,'let _avisoOutrosTimer=null;','async function salvarValeFunc(){')+';this.edit=_valeAtualizarSeguro;',ctx);
   await assert.rejects(ctx.edit({id:'VL2',mat:'F7',valor:10},{id:'VL2',mat:'F7',valor:11}),/outra sessão/);
   assert.equal((await db.ref('erp/vales/VL2').get()).val().valor,99);
 });

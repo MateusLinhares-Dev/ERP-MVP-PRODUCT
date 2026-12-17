@@ -59,6 +59,7 @@ export interface LedgerKpis {
   paid: number;
   balance: number;
   count: number;
+  until?: string;
 }
 
 export interface LedgerView {
@@ -532,16 +533,40 @@ const raisesBalance = (kind: EntryKind): boolean =>
 
 export function supplierLedger(input: LedgerInput, from = '', to = ''): LedgerView {
   const all = entriesOf(input);
-  const entries =
-    from || to
-      ? all.filter((entry) => {
-          if (entry.kind === 'saldo_anterior') return true;
-          const iso = sortKey(entry.date);
-          if (!iso) return true;
-          return !(from && iso < from) && !(to && iso > to);
-        })
-      : all;
-  let balance = 0;
+  const inPeriod = (entry: Entry): boolean => {
+    if (entry.kind === 'saldo_anterior') return true;
+    const iso = sortKey(entry.date);
+    if (!iso) return true;
+    return !(from && iso < from) && !(to && iso > to);
+  };
+  const entries = from || to ? all.filter(inPeriod) : all;
+  const earlier = from ? all.filter((entry) => !inPeriod(entry) && sortKey(entry.date) < from) : [];
+  const opening =
+    Math.round(
+      earlier.reduce((sum, entry) => {
+        const amount = describe(entry, input.supplier.nome).amount;
+        return sum + (raisesBalance(entry.kind) ? amount : -amount);
+      }, 0) * 100,
+    ) / 100;
+  let balance = opening;
+  const openingRow: LedgerRow[] = earlier.length
+    ? [
+        {
+          kind: 'saldo_anterior',
+          date: shownDate(from),
+          badge: { label: 'Anterior', tone: 'info' },
+          title: 'Saldo anterior a ' + brDate(from),
+          titleTone: 'balance',
+          detail: 'Tudo o que aconteceu antes do período escolhido',
+          muted: true,
+          amount: Math.abs(opening),
+          debit: opening >= 0,
+          balance: opening,
+          tone: 'balance',
+          actions: {},
+        },
+      ]
+    : [];
   const rows = entries.map((entry): LedgerRow => {
     const described = describe(entry, input.supplier.nome);
     balance += raisesBalance(entry.kind) ? described.amount : -described.amount;
@@ -568,13 +593,14 @@ export function supplierLedger(input: LedgerInput, from = '', to = ''): LedgerVi
     .filter((entry) => !isDebit(entry.kind))
     .reduce((sum, entry) => sum + entryAmount(entry), 0);
   return {
-    rows,
+    rows: [...openingRow, ...rows],
     kpis: {
       bought,
       otherDebts: entries.some((entry) => entry.kind !== 'compra' && isDebit(entry.kind)),
       paid,
-      balance: Math.round((bought - paid) * 100) / 100,
+      balance: Math.round((opening + bought - paid) * 100) / 100,
       count: entries.length,
+      ...(to ? { until: brDate(to) } : {}),
     },
   };
 }

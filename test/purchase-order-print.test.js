@@ -430,3 +430,74 @@ test('notinha: saldo devedor anterior dividido entre duas contas da mesma compra
   const rows=summaryRows(makePrint(ticket,payables,advances,{}, {T100:previous}).html);
   assert.deepEqual(rows.slice(1,3),[['Saldo devedor anterior','R$ 60.000,00'],['Saldo devedor anterior descontado nesta compra','R$ 50.000,00']]);
 });
+
+test('notinha T4247 (KUKA): adiantamento dado depois da carga anterior aparece como adiantamento, com a parte que pagou o resto da carga anterior',()=>{
+  const previous={ticket:'T3759',fornecedorCod:'F1',dataCompra:'2026-12-14',totalGeral:405446.05,adiantamento:0,saldoPagar:0,status:'Pago'};
+  const ticket={...base,ticket:'T4247',dataCompra:'2026-12-16',totalProdutos:451677.90,totalGeral:451677.90,adiantamento:0,saldoPagar:289298.65,status:'Parcial'};
+  const payables=[
+    {id:'CPPO_T3759',ticket:'T3759',fornCod:'F1',status:'Pago',valor:42503.75,pagamentos:[
+      {data:'15/12/2026',valor:0,adt:362942.30,adtUsos:[{cod:'D30',valor:30469.30},{cod:'A111',valor:332473}]},
+      {data:'17/12/2026',valor:0,adt:42503.75,adtUsos:[{cod:'A51',valor:42503.75,parcial:'S1'}]}]},
+    {id:'CPPO_T4247',ticket:'T4247',fornCod:'F1',status:'Pendente',valor:289298.65,pagamentos:[
+      {data:'17/12/2026',valor:0,adt:144379.25,adtUsos:[{cod:'A51',valor:9016.25},{cod:'A60',valor:60000},{cod:'A58',valor:58500},{cod:'A16',valor:16863}]},
+      {data:'17/12/2026',valor:0,adt:18000,adtUsos:[{cod:'A18',valor:18000}]}]}];
+  const advances={F1:[
+    {cod:'D30',data:'11/12/2026',forma:'PIX',valor:30469.30,valorOriginal:61200,valorCompensado:61200,status:'Quitado',ticket:'T3759'},
+    {cod:'A111',data:'14/12/2026',forma:'PIX',valor:332473,valorOriginal:332473,valorCompensado:332473,status:'Quitado',ticket:'T3759'},
+    {cod:'A51',data:'15/12/2026',forma:'PIX',valor:9016.25,valorOriginal:51520,valorCompensado:51520,status:'Quitado',ticket:'T4247'},
+    {cod:'A60',data:'15/12/2026',forma:'PIX',valor:60000,valorOriginal:60000,valorCompensado:60000,status:'Quitado',ticket:'T4247'},
+    {cod:'A58',data:'16/12/2026',forma:'PIX',valor:58500,valorOriginal:58500,valorCompensado:58500,status:'Quitado',ticket:'T4247'},
+    {cod:'A16',data:'16/12/2026',forma:'PIX',valor:16863,valorOriginal:16863,valorCompensado:16863,status:'Quitado',ticket:'T4247'},
+    {cod:'A18',data:'17/12/2026',forma:'PIX',valor:18000,valorOriginal:18000,valorCompensado:18000,status:'Quitado',ticket:'T4247'},
+    {cod:'S1',data:'17/12/2026',forma:'PIX',valor:42503.75,status:'Quitado',ticket:'T3759',origem:'compensacao_cp',adiantamentoOrigem:'A51'}]};
+  const {html}=makePrint(ticket,payables,advances,{}, {T3759:previous});
+  const rows=summaryRows(html);
+  assert.ok(!rows.some(([label])=>/Saldo devedor anterior/.test(label)),JSON.stringify(rows));
+  assert.deepEqual(rows.slice(1,3),[['Valor total dos adiantamentos usados','R$ 204.883,00'],['Usado em outras compras','R$ 42.503,75']]);
+  assert.deepEqual(rows.find(([label])=>label==='Total pago / abatido'),['Total pago / abatido','R$ 162.379,25']);
+  assert.deepEqual(rows.find(([label])=>label==='Saldo a pagar'),['Saldo a pagar','R$ 289.298,65']);
+  const table=appliedAdvanceRows(html);
+  assert.deepEqual(table[0],['15/12/2026','Adiantamento (usado em 17/12/2026) — R$ 42.503,75 foi para T3759','PIX','R$ 51.520,00','R$ 9.016,25']);
+  assert.deepEqual(table[1],['15/12/2026','Adiantamento (usado em 17/12/2026)','PIX','R$ 60.000,00','R$ 60.000,00']);
+  assert.equal(table.filter(row=>/^1[567]\/12\/2026$/.test(row[0])).length,5);
+});
+
+test('notinha: adiantamento que pagou compras anteriores e posteriores diz para quais foi o resto, sem chamar de saldo devedor',()=>{
+  const older={ticket:'T762',fornecedorCod:'F1',dataCompra:'2026-11-20',totalGeral:8988.80,adiantamento:0,saldoPagar:0,status:'Pago'};
+  const later={ticket:'T1084',fornecedorCod:'F1',dataCompra:'2026-11-24',totalGeral:9342.50,adiantamento:0,saldoPagar:0,status:'Pago'};
+  const ticket={...base,ticket:'T1021',dataCompra:'2026-11-23',totalProdutos:47576.98,totalGeral:47576.98,adiantamento:0,saldoPagar:0,status:'Pago'};
+  const payables=[
+    {id:'CPPO_T762',ticket:'T762',fornCod:'F1',status:'Pago',valor:0,pagamentos:[{data:'26/11/2026',valor:0,adt:8988.80,adtUsos:[{cod:'BIG',valor:8988.80}]}]},
+    {id:'CPPO_T1084',ticket:'T1084',fornCod:'F1',status:'Pago',valor:0,pagamentos:[{data:'26/11/2026',valor:0,adt:9342.50,adtUsos:[{cod:'BIG',valor:9342.50}]}]},
+    {id:'CPPO_T1021',ticket:'T1021',fornCod:'F1',status:'Pago',valor:0,pagamentos:[{data:'26/11/2026',valor:0,adt:47576.98,adtUsos:[{cod:'BIG',valor:47576.98}]}]}];
+  const advances={F1:[{cod:'BIG',data:'26/11/2026',forma:'PIX',valor:0,valorOriginal:65908.28,valorCompensado:65908.28,status:'Quitado',ticket:'T1021'}]};
+  const {html}=makePrint(ticket,payables,advances,{}, {T762:older,T1084:later});
+  const rows=summaryRows(html);
+  assert.ok(!rows.some(([label])=>/Saldo devedor anterior|Já usado em compras anteriores/.test(label)),JSON.stringify(rows));
+  assert.deepEqual(rows.slice(1,3),[['Valor total do adiantamento','R$ 65.908,28'],['Usado em outras compras','R$ 18.331,30']]);
+  assert.deepEqual(appliedAdvanceRows(html)[0].slice(0,2),['26/11/2026','Adiantamento (usado em 26/11/2026) — R$ 18.331,30 foi para T762, T1084']);
+});
+
+test('notinha: adiantamento do dia em que a compra anterior recebeu compensação mas continuou em aberto é adiantamento novo, não sobra',()=>{
+  const previous={ticket:'T2001',fornecedorCod:'F1',dataCompra:'2026-12-01',totalGeral:281151.15,adiantamento:0,saldoPagar:0,status:'Pago'};
+  const ticket={...base,ticket:'T2562',dataCompra:'2026-12-04',totalProdutos:120000,totalGeral:120000,adiantamento:0,saldoPagar:0,status:'Pago'};
+  const payables=[
+    {id:'CPPO_T2001',ticket:'T2001',fornCod:'F1',status:'Pago',valor:0,pagamentos:[
+      {data:'03/12/2026',valor:0,adt:269341.57,adtUsos:[{cod:'OLD1',valor:269341.57}]},
+      {data:'07/12/2026',valor:0,adt:11809.58,adtUsos:[{cod:'OLD2',valor:11809.58}]}]},
+    {id:'CPPO_T2562',ticket:'T2562',fornCod:'F1',status:'Pago',valor:0,pagamentos:[{data:'07/12/2026',valor:0,adt:120000,adtUsos:[{cod:'N70',valor:70000},{cod:'N50',valor:50000}]}]}];
+  const advances={F1:[
+    {cod:'OLD1',data:'01/12/2026',forma:'PIX',valor:0,valorOriginal:269341.57,valorCompensado:269341.57,status:'Quitado',ticket:'T2001'},
+    {cod:'OLD2',data:'05/12/2026',forma:'PIX',valor:0,valorOriginal:11809.58,valorCompensado:11809.58,status:'Quitado',ticket:'T2001'},
+    {cod:'N70',data:'03/12/2026',forma:'PIX',valor:0,valorOriginal:70000,valorCompensado:70000,status:'Quitado',ticket:'T2562'},
+    {cod:'N50',data:'03/12/2026',forma:'PIX',valor:0,valorOriginal:50000,valorCompensado:50000,status:'Quitado',ticket:'T2562'}]};
+  const {html}=makePrint(ticket,payables,advances,{}, {T2001:previous});
+  const rows=summaryRows(html);
+  assert.ok(!rows.some(([label])=>/Saldo devedor anterior/.test(label)),JSON.stringify(rows));
+  assert.deepEqual(rows[1],['Valor total dos adiantamentos usados','R$ 120.000,00']);
+  assert.deepEqual(appliedAdvanceRows(html).map(row=>row[0]).slice(0,2),['03/12/2026','03/12/2026']);
+  const finished=structuredClone(payables);
+  finished[0].pagamentos.pop();
+  const carried=summaryRows(makePrint(ticket,finished,advances,{}, {T2001:previous}).html);
+  assert.deepEqual(carried[1],['Saldo devedor anterior descontado','R$ 120.000,00'],'quitada no dia 03/12, o que já existia nesse dia é sobra, como antes');
+});

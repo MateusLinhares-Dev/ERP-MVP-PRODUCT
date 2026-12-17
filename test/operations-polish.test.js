@@ -10,10 +10,10 @@ const css=read('legacy/operations-polish.css');
 const bootstrap=read('app/bootstrap.js');
 const template=read('index.template.html');
 
-test('Busca em estoque filtra apenas as linhas HTML; vendas tem a busca da tela React',()=>{
+test('Estoque e vendas têm a busca da tela React; o operations-polish não mexe dentro delas',()=>{
   assert.doesNotMatch(ui,/tbodyId:'tb-vendas-list'/,'não mexe dentro da tela React de vendas');
-  assert.match(ui,/tbodyId:'tb-estoque'/);
-  assert.match(ui,/row\.hidden=!match/);
+  assert.doesNotMatch(ui,/tbodyId:'tb-estoque'/,'não mexe dentro da tela React de estoque');
+  assert.match(template,/<div id="estoque-lista-app"><\/div>/);
   assert.doesNotMatch(ui,/\b(?:saveDB|fbSalvar|setFolhaValor|CONTAS_PAGAR\.push|FOLHA_DB\[)\s*\(/);
 });
 test('Extratos preservam cálculos legados e filtram as linhas sem recalcular saldos',()=>{

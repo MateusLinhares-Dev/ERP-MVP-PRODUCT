@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 const agenda = readFileSync(new URL('../public/legacy/app-agenda.js', import.meta.url), 'utf8');
 const start = agenda.indexOf('function agdTimelineRender(){');
 const end = agenda.indexOf('function agdDetalhe(id){', start);
+const situations = agenda.slice(agenda.indexOf('const _AGD_SITUACOES='), agenda.indexOf('function agendaPersist(){'));
 
 function screen(day) {
   const timeline = { innerHTML: '', scrollTop: 0, dataset: {} };
@@ -19,7 +20,7 @@ function screen(day) {
     _agdHoje: () => '2026-12-01',
     _agdDataFiltro: () => day.value,
   };
-  runInNewContext(agenda.slice(start, end) + ';this.render=agdTimelineRender;', ctx);
+  runInNewContext(situations + agenda.slice(start, end) + ';this.render=agdTimelineRender;', ctx);
   return { ctx, timeline };
 }
 
