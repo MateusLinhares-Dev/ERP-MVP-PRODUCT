@@ -892,51 +892,11 @@
           <span style="color:#7a8a82">Saldo positivo (vermelho) = deve · zero = quitado · negativo (verde) = tem crédito.</span>
         </div>
 
-        <div style="margin-bottom:12px">
-          <input id="fc-cli-busca" placeholder="🔍 Buscar cliente..." autocomplete="off" oninput="fcFiltrarChips(this.value)" style="width:100%;max-width:320px;padding:8px 12px;border:1.5px solid #cfe3d6;border-radius:22px;font-size:.85rem;margin-bottom:10px">
-          <div id="fc-cli-box" style="display:flex;gap:8px;flex-wrap:wrap"></div>
-        </div>
-
-        <div id="fk-kpis" style="display:none;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px">
-          <div style="border-radius:10px;padding:12px 14px;color:#fff;background:#1565c0"><div style="font-size:.72rem;opacity:.9;text-transform:uppercase">Total Vendido (kg)</div><div style="font-size:1.25rem;font-weight:800;margin-top:3px" id="fc-k-kg">—</div></div>
-          <div style="border-radius:10px;padding:12px 14px;color:#fff;background:#c0392b"><div style="font-size:.72rem;opacity:.9;text-transform:uppercase">Total Vendido (R$)</div><div style="font-size:1.25rem;font-weight:800;margin-top:3px" id="fc-k-deb">R$ 0</div></div>
-          <div style="border-radius:10px;padding:12px 14px;color:#fff;background:#1a5e2a"><div style="font-size:.72rem;opacity:.9;text-transform:uppercase">Total Recebido (R$)</div><div style="font-size:1.25rem;font-weight:800;margin-top:3px" id="fc-k-cred">R$ 0</div></div>
-          <div style="border-radius:10px;padding:12px 14px;color:#fff;background:#8a6d0b"><div style="font-size:.72rem;opacity:.9;text-transform:uppercase">Saldo Atual</div><div style="font-size:1.25rem;font-weight:800;margin-top:3px" id="fc-k-saldo">R$ 0</div><div style="font-size:.72rem;opacity:.9" id="fc-k-sit">—</div></div>
-        </div>
-
-        <div id="fc-lancar" style="display:none;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-          <button onclick="fcVendaRapida()" title="Lança a venda com material, peso e preço: sai do estoque, entra em Vendas e em Contas a Receber" style="border:none;border-radius:9px;padding:9px 14px;font-weight:700;font-size:.85rem;cursor:pointer;color:#fff;background:#c0392b">⚡ Venda rápida</button>
-          <button onclick="fcLancarPagamento()" title="Recebe um valor e dá baixa nas vendas em aberto, da mais antiga para a mais nova" style="border:none;border-radius:9px;padding:9px 14px;font-weight:700;font-size:.85rem;cursor:pointer;color:#fff;background:#1565c0">💵 Receber pagamento</button>
-          <button onclick="fcLancarVenda()" style="border:none;border-radius:9px;padding:9px 14px;font-weight:700;font-size:.85rem;cursor:pointer;color:#c0392b;background:#fff;border:1.5px solid #c0392b">Venda completa (tela Vendas)</button>
-          <button onclick="fcLancarAdiantamento()" style="border:none;border-radius:9px;padding:9px 14px;font-weight:700;font-size:.85rem;cursor:pointer;color:#fff;background:#1a5e2a">➕ Adiantamento (crédito)</button>
-          <button onclick="fcLancarCheque()" style="border:none;border-radius:9px;padding:9px 14px;font-weight:700;font-size:.85rem;cursor:pointer;color:#fff;background:#6a1b9a">➕ Cheque (crédito)</button>
-          <button onclick="fcQuitarSaldo()" title="Lança um reembolso do valor exato que o cliente deve, deixando a ficha no zero" style="border:none;border-radius:9px;padding:9px 14px;font-weight:700;font-size:.85rem;cursor:pointer;color:#fff;background:#00897b">✅ Quitar saldo (zerar)</button>
-        </div>
-
-        <div id="fc-extrato-card" style="display:none;background:#fff;border:1px solid #d9e4dd;border-radius:12px;padding:16px 18px">
-          <div style="font-weight:800;color:#1a3a2a;margin-bottom:10px">📋 Extrato do cliente — <span id="fc-cli-nome" style="color:#1a5e2a"></span></div>
-          <div style="overflow-x:auto">
-            <table>
-              <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th style="text-align:right">Débito (venda)</th><th style="text-align:right">Crédito (recebido)</th><th style="text-align:right">Saldo</th><th></th></tr></thead>
-              <tbody id="fc-extrato"></tbody>
-            </table>
-          </div>
-          <div id="fc-situacao" style="margin-top:12px"></div>
-        </div>
-        <div id="fc-vazio" style="color:#999;text-align:center;padding:24px">Escolha um cliente acima para ver a ficha.</div>
+        <div id="fc-ficha-app"></div>
       </div>
 
             <div id="fc-view-resumo" style="display:none">
-        <div class="tcard">
-          <div class="tcard-hdr"><div class="tcard-title">📊 Resumo por cliente</div></div>
-          <div style="overflow-x:auto">
-            <table>
-              <thead><tr><th>Cliente</th><th style="text-align:right">Qtd (kg)</th><th style="text-align:right">Vendido R$</th><th style="text-align:right">Recebido R$</th><th style="text-align:right">Saldo R$</th><th>Situação</th></tr></thead>
-              <tbody id="fc-resumo"></tbody>
-              <tfoot id="fc-resumo-total"></tfoot>
-            </table>
-          </div>
-        </div>
+        <div id="fc-resumo-app"></div>
       </div>
 
             <div id="fc-view-antigo" style="display:none">

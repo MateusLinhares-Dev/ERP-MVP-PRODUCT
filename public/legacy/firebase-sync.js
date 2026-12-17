@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-17-2355-v350-custo-casa-abas-notinha-e-ficha-por-periodo';
+  const _APP_BUILD = '2026-12-17-2359-v351-ficha-do-cliente-react-e-redesenho';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

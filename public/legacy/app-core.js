@@ -7777,87 +7777,6 @@ function _fcSituacaoVenda(aberta){
     ?' <span class="fc-pill fc-pill-aberta">em aberto R$ '+_fcValorBR(aberta.total)+'</span>'
     :' <span class="fc-pill fc-pill-paga">pago</span>';
 }
-function _fcClientesAtivos(){
-  const vistos=new Set();
-  return (CLIENTES||[]).map(c=>c&&c.nome).filter(n=>{ const k=_fcNomeKey(n); if(!n||!k||vistos.has(k)) return false; vistos.add(k); return true; }).sort((a,b)=>a.localeCompare(b,'pt-BR'));
-}
-function _fcClientesHistoricosSemCadastro(){
-  const ativos=new Set(_fcClientesAtivos());
-  const nomes=new Set();
-  (typeof VENDAS_DB!=='undefined'?VENDAS_DB:[]).forEach(v=>{if(v&&v.cliente)nomes.add(v.cliente);});
-  Object.keys(ADT_CLI||{}).forEach(n=>{if(n)nomes.add(n);});
-  Object.keys(CHEQUES_CLI||{}).forEach(n=>{if(n)nomes.add(n);});
-  (typeof CONTAS_RECEBER!=='undefined'?CONTAS_RECEBER:[]).forEach(c=>{if(c&&c.cli)nomes.add(c.cli);});
-  try{Object.values(CHQ_CTRL||{}).forEach(c=>{if(c&&c.clienteNome)nomes.add(c.clienteNome);});}catch(e){}
-  const vistos=new Set([...ativos].map(_fcNomeKey));
-  return [...nomes].filter(n=>{ const k=_fcNomeKey(n); if(!k||vistos.has(k)) return false; vistos.add(k); return true; }).sort((a,b)=>a.localeCompare(b,'pt-BR'));
-}
-function _fcListaClientes(){return _fcClientesAtivos().concat(_fcClientesHistoricosSemCadastro());}
-function _fcMovimentos(cli){
-  const mov=[];
-  (typeof VENDAS_DB!=='undefined'?VENDAS_DB:[]).forEach(function(v){
-    if(!v||!_fcMesmoNome(v.cliente,cli)) return;
-    const kg=(v.itens||[]).reduce((s,it)=>s+Number(it.qt||0),0);
-    const mats=[...new Set((v.itens||[]).map(it=>String(it&&(it.mat||it.material)||'').trim()).filter(Boolean))];
-    const aberta=_fcVendaAberta(v);
-    mov.push({ord:_fcData2Ord(v.data), data:v.data||'—', tipo:'venda', desc:'Venda'+(v.nf?' NF '+esc(v.nf):'')+(mats.length?' — '+esc(mats.join(', ')):'')+(v.id?_fcSituacaoVenda(aberta):''), kg:kg, deb:Number(v.total||0), cred:0, acao:aberta.recebivel>0.009?_fcBotaoRecebido(v,cli):''});
-  });
-  _fcPagamentosCliente(cli).forEach(function(p){
-    mov.push({ord:_fcData2Ord(p.data), data:p.data||'—', tipo:'pag', desc:esc(_fcPagamentoTexto(p)), kg:0, deb:0, cred:p.valor, acao:_fcAcoesPagamento(p)});
-  });
-  Object.keys(ADT_CLI||{}).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){ (ADT_CLI[k]||[]).forEach(function(a){
-    if(a&&a.clientPaymentId) return;
-    mov.push({ord:_fcData2Ord(a.data), data:a.data||'—', tipo:'adt', desc:'Adiantamento'+(a.forma?' ('+esc(a.forma)+')':'')+(a.vinculo?' — '+esc(a.vinculo):''), kg:0, deb:0, cred:_fcAdtValor(a)});
-  }); });
-  Object.keys(CHEQUES_CLI||{}).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){ (CHEQUES_CLI[k]||[]).forEach(function(c){
-    if(c&&c.clientPaymentId){
-      if(c.status==='Devolvido') mov.push({ord:_fcData2Ord(c.bomPara||c.data), data:(c.bomPara||c.data||'—'), tipo:'cheq', desc:'Cheque nº '+esc(c.num||'—')+(c.banco?' — '+esc(c.banco):'')+' devolvido (era do pagamento de '+esc(c.data||'—')+')', kg:0, deb:Number(c.valor||0), cred:0});
-      return;
-    }
-    mov.push({ord:_fcData2Ord(c.bomPara||c.data), data:(c.bomPara||c.data||'—'), tipo:'cheq', desc:'Cheque nº '+esc(c.num||'—')+(c.banco?' — '+esc(c.banco):'')+(c.status==='Devolvido'?' (devolvido, não conta)':''), kg:0, deb:0, cred:(c.status==='Devolvido'?0:Number(c.valor||0))});
-  }); });
-  try{
-    const _ja=new Set(Object.keys(CHEQUES_CLI||{}).filter(function(k){return _fcMesmoNome(k,cli);}).flatMap(function(k){return CHEQUES_CLI[k]||[];}).map(function(c){ return String(c.num||'')+'|'+Number(c.valor||0).toFixed(2)+'|'+String(c.bomPara||c.data||''); }));
-    Object.values(CHQ_CTRL||{}).forEach(function(c){
-      if(!c) return;
-      const ligado=_fcMesmoNome(c.clienteNome||c.c,cli);
-      if(!ligado) return;
-      const chave=String(c.n||'')+'|'+Number(c.v||0).toFixed(2)+'|'+String(c.venc||c.d||'');
-      if(_ja.has(chave)) return;
-      mov.push({ord:_fcData2Ord(c.venc||c.d), data:(c.venc||c.d||'—'), tipo:'cheq', desc:'Cheque nº '+esc(c.n||'—')+(c.b?' — '+esc(c.b):''), kg:0, deb:0, cred:Number(c.v||0)});
-    });
-  }catch(e){}
-  (typeof CONTAS_RECEBER!=='undefined'?CONTAS_RECEBER:[]).forEach(function(cr){
-    if(!cr||!_fcMesmoNome(cr.cli,cli)) return;
-    if(cr.status!=='Recebido') return;
-    if(cr.forma==='Adiantamento'||cr.forma==='Cheque') return; 
-    if(cr.clientPaymentId) return;
-    mov.push({ord:_fcData2Ord(cr.dataReceb||cr.data), data:(cr.dataReceb||cr.data||'—'), tipo:'pag', desc:'Pagamento'+(cr.forma?' ('+esc(cr.forma)+')':'')+(cr.nf?' — NF '+esc(cr.nf):'')+(cr.obs?' — '+esc(cr.obs):''), kg:0, deb:0, cred:Number(cr.valor||0)});
-  });
-  try{
-    const fcLanc=typeof FC_LANC==='object'&&FC_LANC?FC_LANC:{};
-    const nomesLanc={entrega:'Entrega de metal',deposito:'Depósito',ch_devol:'Cheque devolvido',reembolso:'Reembolso',debito:'Saldo anterior / débito'};
-    Object.keys(fcLanc).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){ (fcLanc[k]||[]).forEach(function(l){
-      if(!l||l.tipo==='pendente') return;
-      const deb=Math.max(0,Number(l.debito||0)), cred=Math.max(0,Number(l.credito||0));
-      if(deb<=0&&cred<=0) return;
-      mov.push({ord:_fcData2Ord(l.data), data:l.data||'—', tipo:'lanc', desc:esc(l.hist||nomesLanc[l.tipo]||'Lançamento da ficha'), kg:l.tipo==='entrega'?Number(l.peso||0):0, deb:deb, cred:cred});
-    }); });
-    const saldosIni=typeof FC_SALDO_INI==='object'&&FC_SALDO_INI?FC_SALDO_INI:{};
-    Object.keys(saldosIni).filter(function(k){return _fcMesmoNome(k,cli);}).forEach(function(k){
-      const si=saldosIni[k]; const v=Math.round(Number(si&&si.valor||0)*100)/100;
-      if(!v) return;
-      mov.push({ord:'0', data:(si&&si.data)||'—', tipo:'ini', desc:'Saldo anterior ao sistema'+(v>0?' (crédito do cliente)':' (cliente devia)'), kg:0, deb:v<0?-v:0, cred:v>0?v:0});
-    });
-  }catch(e){}
-  mov.sort((a,b)=>a.ord.localeCompare(b.ord));
-  return mov;
-}
-function _fcTotais(cli){
-  const mov=_fcMovimentos(cli); let deb=0,cred=0,kg=0;
-  mov.forEach(m=>{deb+=m.deb;cred+=m.cred;kg+=m.kg;});
-  return {mov,deb,cred,kg,saldo:deb-cred};
-}
 function fcSetAba(a){
   _fcAba=a;
   ['extrato','resumo','antigo'].forEach(function(n){
@@ -7907,94 +7826,29 @@ function _permutaAvisoFicha(alvo,nome){
 window._permutaSaldo=_permutaSaldo;
 window._permutaSaldoLimpar=function(){ _permutaCache.clear(); };
 
-let _fcFiltroChip='';
-function renderFichaCliente(){
-  if(!window.__ERP_FINANCE_CLOUD_READY__){ const box=document.getElementById('fc-cli-box'); if(box&&!box.children.length) box.innerHTML='<span style="color:#888;font-size:.85rem">Sincronizando histórico financeiro...</span>'; }
-  if(_fcCliente && !_fcListaClientes().includes(_fcCliente)) _fcCliente='';
-  fcRenderChips();
-  if(_fcCliente) fcSelecionarCliente(_fcCliente);
-}
-function fcRenderChips(){
-  const box=document.getElementById('fc-cli-box'); if(!box) return;
-  const termo=(_fcFiltroChip||'').toLowerCase().trim();
-  let lista=_fcListaClientes();
-  if(termo) lista=lista.filter(c=>c.toLowerCase().indexOf(termo)>=0);
-  if(!lista.length){ box.innerHTML='<span style="color:#999;font-size:.85rem">Nenhum cliente encontrado.</span>'; return; }
-  const ativos=new Set(_fcClientesAtivos());
-  box.innerHTML=lista.map(function(c){
-    const sel=(c===_fcCliente);
-    const historico=!ativos.has(c);
-    const cc=esc(c).replace(/'/g,"\\'");
-    return '<div title="'+(historico?'Sem cadastro ativo: histórico financeiro preservado':'Cliente cadastrado')+'" onclick="fcSelecionarCliente(\''+cc+'\')" style="padding:8px 16px;border:2px solid '+(sel?'#1a5e2a':'#cfe3d6')+';border-radius:22px;background:'+(sel?'#1a5e2a':'#fff')+';color:'+(sel?'#fff':'#1a5e2a')+';cursor:pointer;font-weight:700;font-size:.85rem">'+(historico?'⚠️ Histórico: ':'')+esc(c)+'</div>';
-  }).join('');
-}
-function fcFiltrarChips(v){ _fcFiltroChip=v||''; fcRenderChips(); }
-function fcSelecionarCliente(cli){
-  _fcCliente=(cli||'').trim();
-  fcRenderChips();
-  const temCli=!!_fcCliente;
-  const show=id=>{ const e=document.getElementById(id); if(e) e.style.display=temCli?'':'none'; };
-  document.getElementById('fk-kpis').style.display=temCli?'grid':'none';
-  document.getElementById('fc-lancar').style.display=temCli?'flex':'none';
-  document.getElementById('fc-extrato-card').style.display=temCli?'':'none';
-  document.getElementById('fc-vazio').style.display=temCli?'none':'';
-  if(!temCli) return;
-  const t=_fcTotais(_fcCliente);
-  document.getElementById('fc-cli-nome').textContent=_fcCliente;
-  document.getElementById('fc-k-kg').textContent=Number(t.kg).toLocaleString('pt-BR',{minimumFractionDigits:1})+' kg';
-  document.getElementById('fc-k-deb').textContent=_fcMoneyFmt(t.deb);
-  document.getElementById('fc-k-cred').textContent=_fcMoneyFmt(t.cred);
-  document.getElementById('fc-k-saldo').textContent=_fcMoneyFmt(t.saldo);
-  const pills={venda:['Venda','#fdecea','#c0392b'],adt:['Adiantamento','#e8f5e9','#1a5e2a'],cheq:['Cheque','#f3e9fb','#6a1b9a'],pag:['Pagamento','#e3f0fb','#1565c0'],lanc:['Lançamento','#fff8e1','#8a6d0b'],ini:['Saldo inicial','#eef2f7','#34495e']};
-  let saldo=0;
-  const tb=document.getElementById('fc-extrato');
-  if(!t.mov.length){ tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:#999;padding:18px">Nenhum lançamento para este cliente ainda.</td></tr>'; }
-  else tb.innerHTML=t.mov.map(function(m){
-    saldo+=m.deb-m.cred;
-    const p=pills[m.tipo]||['',' #eee','#333'];
-    const sc=saldo>0.009?'color:#c0392b;font-weight:800':(saldo<-0.009?'color:#1a5e2a;font-weight:800':'font-weight:800');
-    return '<tr>'+
-      '<td>'+esc(m.data)+'</td>'+
-      '<td><span style="display:inline-block;border-radius:20px;padding:2px 10px;font-size:.72rem;font-weight:700;background:'+p[1]+';color:'+p[2]+'">'+p[0]+'</span></td>'+
-      '<td style="font-size:.83rem">'+m.desc+(m.kg?' <span style="color:#888">('+Number(m.kg).toLocaleString('pt-BR',{minimumFractionDigits:1})+' kg)</span>':'')+'</td>'+
-      '<td style="text-align:right">'+(m.deb?'<span style="color:#c0392b;font-weight:700">'+_fcMoneyFmt(m.deb)+'</span>':'—')+'</td>'+
-      '<td style="text-align:right">'+(m.cred?'<span style="color:#1a5e2a;font-weight:700">'+_fcMoneyFmt(m.cred)+'</span>':'—')+'</td>'+
-      '<td style="text-align:right;'+sc+'">'+_fcMoneyFmt(saldo)+'</td>'+
-      '<td style="text-align:center;white-space:nowrap">'+(m.acao||'')+'</td>'+
-    '</tr>';
-  }).join('');
-  const sit=document.getElementById('fc-situacao');
-  const kSit=document.getElementById('fc-k-sit');
-  if(sit){
-    let aviso=document.getElementById('fc-permuta');
-    if(!aviso){ aviso=document.createElement('div'); aviso.id='fc-permuta'; aviso.className='erp-permuta-aviso'; sit.insertAdjacentElement('afterend',aviso); }
-    _permutaAvisoFicha(aviso,_fcCliente);
-  }
-  if(Math.abs(t.saldo)<0.009){ sit.innerHTML='<span style="background:#e8f5e9;color:#1a5e2a;border-radius:8px;padding:4px 12px;font-weight:800">✅ Cliente QUITADO</span>'; if(kSit)kSit.textContent='Quitado'; }
-  else if(t.saldo>0){ sit.innerHTML='<span style="background:#fdecea;color:#c0392b;border-radius:8px;padding:4px 12px;font-weight:800">🔴 Cliente DEVE '+_fcMoneyFmt(t.saldo)+'</span>'; if(kSit)kSit.textContent='A receber'; }
-  else { sit.innerHTML='<span style="background:#e8f5e9;color:#1a5e2a;border-radius:8px;padding:4px 12px;font-weight:800">🟢 Cliente tem CRÉDITO de '+_fcMoneyFmt(-t.saldo)+'</span>'; if(kSit)kSit.textContent='Crédito a favor'; }
-}
-function fcRenderResumo(){
-  const tb=document.getElementById('fc-resumo'); if(!tb) return;
-  let gKg=0,gDeb=0,gCred=0;
-  const linhas=_fcListaClientes().map(function(c){
-    const t=_fcTotais(c); gKg+=t.kg; gDeb+=t.deb; gCred+=t.cred;
-    if(t.deb===0 && t.cred===0) return '';
-    const sit=Math.abs(t.saldo)<0.009?'<span style="color:#1a5e2a;font-weight:700">✅ Quitado</span>':(t.saldo>0?'<span style="color:#c0392b;font-weight:700">🔴 Deve</span>':'<span style="color:#1a5e2a;font-weight:700">🟢 Crédito</span>');
-    const sc=t.saldo>0.009?'color:#c0392b;font-weight:700':(t.saldo<-0.009?'color:#1a5e2a;font-weight:700':'font-weight:700');
-    const semCadastro=!_fcClientesAtivos().includes(c);
-    return '<tr>'+
-      '<td style="font-weight:700;cursor:pointer;color:#1a5e2a" onclick="fcSetAba(\'extrato\');fcSelecionarCliente('+_jsArg(c)+')">'+(semCadastro?'⚠️ Histórico sem cadastro: ':'')+esc(c)+'</td>'+
-      '<td style="text-align:right">'+Number(t.kg).toLocaleString('pt-BR',{minimumFractionDigits:1})+'</td>'+
-      '<td style="text-align:right;color:#c0392b">'+_fcMoneyFmt(t.deb)+'</td>'+
-      '<td style="text-align:right;color:#1a5e2a">'+_fcMoneyFmt(t.cred)+'</td>'+
-      '<td style="text-align:right;'+sc+'">'+_fcMoneyFmt(t.saldo)+'</td>'+
-      '<td>'+sit+'</td>'+
-    '</tr>';
-  }).filter(Boolean).join('');
-  tb.innerHTML=linhas||'<tr><td colspan="6" style="text-align:center;color:#999;padding:18px">Sem movimentação de clientes ainda.</td></tr>';
-  document.getElementById('fc-resumo-total').innerHTML='<tr style="background:#1a3a2a;color:#fff;font-weight:800"><td>💰 TOTAL GERAL</td><td style="text-align:right">'+Number(gKg).toLocaleString('pt-BR',{minimumFractionDigits:1})+'</td><td style="text-align:right">'+_fcMoneyFmt(gDeb)+'</td><td style="text-align:right">'+_fcMoneyFmt(gCred)+'</td><td style="text-align:right">'+_fcMoneyFmt(gDeb-gCred)+'</td><td>—</td></tr>';
-}
+function _fcPintar(){ const v=window.erpCustomerStatementView; if(v&&typeof v.render==='function') v.render(); }
+function renderFichaCliente(){ _fcPintar(); }
+function fcSelecionarCliente(cli){ _fcCliente=String(cli||'').trim(); _fcPintar(); }
+function fcRenderResumo(){ const v=window.erpCustomerStatementView; if(v&&typeof v.renderSummary==='function') v.renderSummary(); }
+window.erpCustomerStatementBridge={
+  snapshot:function(){
+    return {
+      ready:Boolean(window.__ERP_FINANCE_CLOUD_READY__),
+      selected:_fcCliente,
+      clients:typeof CLIENTES!=='undefined'&&CLIENTES?CLIENTES:[],
+      sales:typeof VENDAS_DB!=='undefined'&&VENDAS_DB?VENDAS_DB:[],
+      receivables:typeof CONTAS_RECEBER!=='undefined'&&CONTAS_RECEBER?CONTAS_RECEBER:[],
+      advances:typeof ADT_CLI!=='undefined'&&ADT_CLI?ADT_CLI:{},
+      cheques:typeof CHEQUES_CLI!=='undefined'&&CHEQUES_CLI?CHEQUES_CLI:{},
+      chequeControl:typeof CHQ_CTRL!=='undefined'&&CHQ_CTRL?CHQ_CTRL:{},
+      entries:typeof FC_LANC==='object'&&FC_LANC?FC_LANC:{},
+      openings:typeof FC_SALDO_INI==='object'&&FC_SALDO_INI?FC_SALDO_INI:{}
+    };
+  },
+  select:function(cli){ fcSelecionarCliente(cli); },
+  clear:function(){ _fcCliente=''; },
+  open:function(cli){ fcSetAba('extrato'); fcSelecionarCliente(cli); }
+};
 
 function _fcPrefill(id,val){ setTimeout(function(){ const e=document.getElementById(id); if(e){ e.value=val; try{ e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); }catch(x){} } },120); }
 function fcLancarVenda(){ if(typeof window.erpSalesOpen==='function') return window.erpSalesOpen(_fcCliente||''); showToast('Tela de vendas ainda carregando. Tente de novo em instantes.','info'); }
@@ -18479,7 +18333,7 @@ function initDespesas(){
           .then(function(result){
             try{ registrarHistorico('Cliente','Juntado','Cliente "'+origem+'" juntado dentro de "'+destino+'"',{origem:origem,destino:destino},{}); }catch(e){}
             document.getElementById('modal-fc-juntar').style.display='none';
-            try{ fcRenderChips(); }catch(e){}
+            try{ renderFichaCliente(); }catch(e){}
             try{ fcReRender(); }catch(e){}
             showToast('Pronto! "'+origem+'" foi juntado em "'+destino+'".'+(result.renamed&&result.renamed.moved?' Movido: '+result.renamed.moved+'.':''),'success',7000);
           })

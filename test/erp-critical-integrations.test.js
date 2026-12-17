@@ -104,6 +104,6 @@ test('Agenda: lembrete usa o WhatsApp do cadastro (campo wpp), guarda o número 
   assert.match(agendaSrc,/phone\.length<10/);
   assert.match(agendaSrc,/type\.value='Fornecedor'/);
   assert.doesNotMatch(agendaSrc,/type\.value='Cliente';\n/);
-  const commercial=read('public/modules/phase1/phase1-commercial.js');
-  assert.match(commercial,/c\.wpp\|\|c\.whatsapp\|\|c\.tel/);
+  const ficha=read('web/erp/customer-statement.tsx');
+  assert.match(ficha,/entry\.wpp \|\| entry\.whatsapp \|\| entry\.tel/);
 });

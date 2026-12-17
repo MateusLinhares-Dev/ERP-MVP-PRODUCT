@@ -30,6 +30,7 @@ import { installAdvanceList } from './advance-list.js';
 import { installVoucherList } from './vouchers.js';
 import { installTripList } from './trips.js';
 import { installStockList } from './stock.js';
+import { installCustomerStatement } from './customer-statement.js';
 
 const CHEQUE_REPORT = 'adt-cheques-report';
 const roots = new Map<string, Root>();
@@ -264,3 +265,4 @@ installAdvanceList();
 installVoucherList();
 installTripList();
 installStockList();
+installCustomerStatement();

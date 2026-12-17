@@ -17,10 +17,11 @@ test('Estoque e vendas têm a busca da tela React; o operations-polish não mexe
   assert.doesNotMatch(ui,/\b(?:saveDB|fbSalvar|setFolhaValor|CONTAS_PAGAR\.push|FOLHA_DB\[)\s*\(/);
 });
 test('Extratos preservam cálculos legados e filtram as linhas sem recalcular saldos',()=>{
-  for(const id of ['fc-extrato','fc-tbody','ff-tbody'])assert.match(ui,new RegExp(`tbodyId:'${id}'`));
+  for(const id of ['fc-tbody','ff-tbody'])assert.match(ui,new RegExp(`tbodyId:'${id}'`));
+  assert.doesNotMatch(ui,/tbodyId:'fc-extrato'/,'a aba Ficha do cliente tem a busca da tela React');
   assert.match(ui,/new MutationObserver\(update\)\.observe\(tbody,\{childList:true\}\)/);
   assert.match(ui,/tr\.hidden=!ok/);
-  assert.match(template,/id="fc-extrato"/);
+  assert.match(template,/<div id="fc-ficha-app"><\/div>/);
   assert.match(template,/id="fc-tbody"/);
   assert.match(template,/id="ff-tbody"/);
 });
