@@ -223,6 +223,50 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Extrato de outra conta é recusado na importação; "Importações" para excluir arquivo importado na conta errada (17/12/2026, v341)
+
+**O que estava acontecendo na produção:**
+- Na conta BC-003 (itau manuela) foram importadas 269 movimentações de 03/11 a 30/11.
+- O arquivo era do Sicredi:
+  - dos 120 lançamentos do ERP no BC-001 (sicredi manuela) entre 16 e 30/11, 109 estão nesse arquivo com o mesmo valor;
+  - só 2 dos 31 lançamentos do BC-003 no mesmo período aparecem nele;
+  - o arquivo tem "INTEGR.CAPITAL SUBSCRITO", cobrança de cooperativa.
+- A única conciliação feita até então ligou um PIX de R$ 9.977,55 do "Itaú" à conta a pagar CPPO_T1551, que no ERP foi paga pelo Sicredi.
+
+**Defeitos:**
+1. A importação lia o número da conta do arquivo (`ACCTID`), mas, quando não batia com o cadastro, só perguntava "Conta do OFX difere da selecionada. Importar mesmo assim?". A pergunta não dizia de qual conta era o arquivo e passava com um clique. O banco do arquivo (`BANKID`) não era conferido.
+2. Não havia como desfazer uma importação: a regra do Firebase só deixa criar movimentação importada, nunca apagar.
+3. A lista de sugestões mostrava contas a pagar e a receber pagas por outro banco. A conta paga pelo Sicredi aparecia como sugestão para a movimentação do Itaú e foi aceita.
+
+**Correção:**
+- **Importar OFX** (`accountProblem` em `reconciliation-domain.js`):
+  - **recusa** quando o banco do arquivo é outro: o banco vem pelo número no arquivo, e o do cadastro pelo nome da conta (Sicredi, Itaú, Santander, Ailos/Viacredi, Nubank e outros). A mensagem é, por exemplo: "Este arquivo é do Sicredi e a conta aberta é itau manuela (BC-003), do Itaú. Pelo número da conta, o arquivo é de sicredi manuela (BC-001)…";
+  - **recusa** quando o número da conta do arquivo bate com outra conta cadastrada e não com esta. Aceita o número com ou sem dígito, com agência na frente ou com zeros à esquerda;
+  - **recusa** um arquivo de outra conta quando esta já tem extrato importado de um número diferente;
+  - quando o número é diferente e não bate com nenhuma conta cadastrada, pergunta mostrando os dois números;
+  - cada movimentação importada passa a guardar o banco, a conta e o lote do arquivo (`ofxBank`, `ofxAccount`, `batchId`). A regra do Firebase já aceita esses campos.
+- **Botão "Importações"** no topo da conciliação:
+  - lista os arquivos importados na conta: quando, quem, quantas movimentações e de que período;
+  - "Excluir importação" tira da conciliação as movimentações daquele arquivo. Não altera nenhum lançamento do ERP;
+  - fica travado enquanto alguma movimentação do arquivo estiver conciliada, classificada ou arquivada: é preciso desfazer antes;
+  - no servidor é a ação `discard-import`. Ela confere de novo que nenhuma está conciliada, marca as movimentações como excluídas em `bankReconciliationState/<conta>/discarded` (quem ainda está com a tela antiga aberta não consegue conciliá-las), apaga e registra quem excluiu em `erp/bankReconciliationDiscards/<conta>`;
+  - importar o mesmo arquivo de novo depois funciona normalmente.
+- **Sugestões:**
+  - lançamento do extrato de outra conta e conta a pagar ou a receber paga ou recebida por outro banco não aparecem mais como sugestão;
+  - o servidor recusa com "O título CPPO_… foi pago ou recebido pela conta BC-001, não por esta. Concilie no extrato daquela conta ou confira se o arquivo importado é desta conta.";
+  - conta ainda em aberto, ou paga só com adiantamento (sem banco), continua aparecendo.
+- **"Lançar despesa"** também avisa quando o mesmo valor está lançado em outra conta ("…da conta sicredi manuela (BC-001)… Esse lançamento é de outra conta: confira se o extrato importado é mesmo desta conta").
+
+**O que o escritório precisa fazer na produção** (só pela tela, depois da v341):
+1. Conciliação do BC-003 (itau manuela): clicar no PIX de R$ 9.977,55 de 27/11 (ANELIZE) e em "Desfazer conciliação".
+2. Botão "Importações" e "Excluir importação" no arquivo de 269 movimentações.
+3. Abrir a conciliação do BC-001 (sicredi manuela) e importar o mesmo arquivo lá.
+4. Para o Itaú, baixar o extrato do Itaú e importar no BC-003.
+
+**Testes:**
+- `test/reconciliation-wrong-account.test.js`: arquivo do Sicredi no Itaú, outra conta do mesmo banco, própria conta em vários formatos, número diferente sem outra conta, conta que já recebeu outro arquivo, nomes dos bancos; conta paga por outro banco recusada; excluir importação recusada com conciliada e feita depois de desfazer; movimentação excluída não pode ser conciliada pela tela antiga; reimportar libera.
+- Pela tela (Chromium, `browser/conc-conta.mjs`): 18 conferências, incluindo o mesmo arquivo recusado no Itaú e aceito no Sicredi, e a saída da compra sugerida no Sicredi.
+
 ## Conciliação abre a próxima pendente e lança despesa paga direto do extrato; Histórico de compras em React (17/12/2026, v340)
 
 **Pedido da cliente (16/12):**
@@ -2492,7 +2536,8 @@ A aba Contas Bancárias é React (`web/modules/banking/`) e grava pela mesma API
   - o mesmo título não pode ser conciliado duas vezes, nem em contas diferentes;
   - "Registrar movimento no ERP" e "Criar título financeiro" usam identificador determinístico (repetir não duplica); o título nasce Pendente;
   - "Lançar despesa" (v340) cria a conta a pagar já paga pela conta do banco, na data do extrato, e concilia, tudo num clique e sem duplicar;
-  - depois de conciliar, classificar ou arquivar, a próxima movimentação pendente abre sozinha (v340).
+  - depois de conciliar, classificar ou arquivar, a próxima movimentação pendente abre sozinha (v340);
+  - importar OFX recusa arquivo de outro banco ou de outra conta cadastrada; "Importações" exclui um arquivo importado na conta errada; lançamento ou título de outra conta não é sugerido nem aceito (v341).
 - **Regra mantida:** conciliar **não** dá baixa em conta a pagar ou a receber, nem muda caixa ou saldo dos títulos. Só "Registrar movimento no ERP" e "Lançar despesa" mexem no saldo do banco; use os dois apenas quando o pagamento ainda não existir no ERP.
 - **Limite:** até 10.000 eventos por conta; acima disso, é preciso arquivar.
 - **Teste rápido:** importar `docs/examples/conciliacao-exemplo.ofx` duas vezes (a segunda não insere nada); ligar títulos de R$ 1.500 e R$ 1.000 a um débito de R$ 2.500 (diferença zero); tentar usar o mesmo título em outra conta (deve falhar).

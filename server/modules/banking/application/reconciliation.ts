@@ -34,6 +34,7 @@ export interface ReconciliationInput {
   description?: unknown;
   company?: unknown;
   items?: unknown;
+  importIds?: unknown;
 }
 
 interface DecisionRecord extends Decision {
@@ -45,6 +46,7 @@ interface BankState {
   decisions: Record<string, Decision>;
   audit: Record<string, Decision>;
   revision?: number;
+  discarded?: Record<string, number>;
 }
 
 const forbidden = (message: string, status = 400, code?: string): AppError =>
@@ -78,15 +80,20 @@ const canSeeReceivables = (identity: Identity): boolean =>
 
 function profileTargets(
   data: { lancBanco: unknown; contasPagar: unknown; contasReceber: unknown },
-  code: string,
   identity: Identity,
 ) {
+  const movementBank = new Map(
+    rows(data.lancBanco).map(([key, row]) => [String(row.id || key), String(row.bancoCod || '')]),
+  );
+  const paidBy = (...codes: unknown[]): string[] => [
+    ...new Set(codes.map((value) => String(value || '')).filter(Boolean)),
+  ];
   const entries: ReconciliationTarget[] = rows(data.lancBanco)
-    .filter(([, row]) => String(row.bancoCod || '') === code)
+    .filter(([, row]) => String(row.bancoCod || ''))
     .map(([key, row]) => ({
       id: String(row.id || key),
       kind: 'bankEntry',
-      bankCode: code,
+      bankCode: String(row.bancoCod),
       date: valueDate(row.data),
       description: String(row.descricao || ''),
       amount: row.valor,
@@ -100,6 +107,14 @@ function profileTargets(
         description: String(row.desc || row.cred || ''),
         amount: row.valor,
         status: row.status,
+        paidBanks: paidBy(
+          row.status === 'Pago' || (Array.isArray(row.pagamentos) && row.pagamentos.length)
+            ? row.bancoCod
+            : '',
+          ...(Array.isArray(row.pagamentos) ? row.pagamentos : []).map((payment) =>
+            movementBank.get(String((payment as Row | null)?.movBancoId || '')),
+          ),
+        ),
       }))
     : [];
   const receivables: ReconciliationTarget[] = canSeeReceivables(identity)
@@ -110,6 +125,10 @@ function profileTargets(
         description: String(row.desc || row.cli || ''),
         amount: row.valor,
         status: row.status,
+        paidBanks: paidBy(
+          row.status === 'Recebido' ? row.bancoCod : '',
+          movementBank.get(String(row.movBancoId || '')),
+        ),
       }))
     : [];
   return [...entries, ...payables, ...receivables].filter(
@@ -535,6 +554,87 @@ async function createExpense(
   return { created: true, payableId, movementId, bankMovement };
 }
 
+const ACTIVE_STATUSES = new Set(['reconciled', 'partial', 'classified', 'archived']);
+const MAX_DISCARD = 2000;
+
+const wasDiscarded = (state: BankState, imported: ImportedMovement | undefined, importId: string): boolean =>
+  Boolean(imported) &&
+  state.discarded?.[importId] !== undefined &&
+  Number(state.discarded[importId]) === Number(imported?.importedAt || 0);
+
+async function discardImport(
+  db: Database,
+  identity: Identity,
+  input: ReconciliationInput,
+  code: string,
+  imports: Record<string, ImportedMovement>,
+  legacy: Record<string, Decision>,
+) {
+  if (input.confirm !== true) throw forbidden('Confirme a exclusão da importação');
+  const ids = [
+    ...new Set((Array.isArray(input.importIds) ? input.importIds : []).map((value) => safeText(value, 100))),
+  ].filter(Boolean);
+  if (!ids.length || ids.length > MAX_DISCARD)
+    throw forbidden('Escolha entre 1 e 2.000 movimentações para excluir da conciliação.');
+  if (ids.some((id) => !imports[id] || String(imports[id]?.id) !== id))
+    throw forbidden(
+      'Parte desta importação já não existe. Clique em Atualizar e tente de novo.',
+      409,
+      'RECONCILIATION_CONFLICT',
+    );
+  let failure: unknown = null;
+  const result = await runTransaction(db.ref('erp/bankReconciliationState'), (previous) => {
+    failure = null;
+    const global: Record<string, BankState> =
+      previous && typeof previous === 'object' ? structuredClone(previous as Record<string, BankState>) : {};
+    const stored = global[code];
+    const state: BankState =
+      stored && typeof stored === 'object' ? stored : { decisions: {}, audit: {}, revision: 0 };
+    state.decisions ||= {};
+    state.audit ||= {};
+    const active = ids.filter((id) =>
+      ACTIVE_STATUSES.has(String((state.decisions[id] ?? legacy[id])?.status)),
+    );
+    if (active.length) {
+      failure = forbidden(
+        (active.length === 1
+          ? '1 movimentação desta importação está conciliada, classificada ou arquivada.'
+          : active.length +
+            ' movimentações desta importação estão conciliadas, classificadas ou arquivadas.') +
+          ' Desfaça antes de excluir a importação.',
+        409,
+        'RECONCILIATION_CONFLICT',
+      );
+      return undefined;
+    }
+    state.discarded ||= {};
+    for (const id of ids) state.discarded[id] = Number(imports[id]?.importedAt || 0);
+    state.revision = (state.revision || 0) + 1;
+    global[code] = state;
+    return global;
+  });
+  if (!result.committed) {
+    throw (
+      failure ?? forbidden('Conciliação alterada por outro usuário. Atualize a tela e tente novamente.', 409)
+    );
+  }
+  const dates = ids.map((id) => String(imports[id]?.date || '')).sort();
+  const updates: Record<string, unknown> = Object.fromEntries(
+    ids.map((id) => ['erp/bankReconciliationImports/' + code + '/' + id, null]),
+  );
+  updates['erp/bankReconciliationDiscards/' + code + '/' + randomUUID()] = {
+    actor: identity.erpUser,
+    uid: identity.uid,
+    at: Date.now(),
+    count: ids.length,
+    from: dates[0] || '',
+    to: dates[dates.length - 1] || '',
+  };
+  await db.ref().update(updates);
+  await notifyClients(db);
+  return { removed: ids.length };
+}
+
 const STATUS_LABELS: Record<string, string> = {
   reconciled: 'conciliada',
   classified: 'classificada',
@@ -565,7 +665,6 @@ export async function executeReconciliation(
   const legacy = latestLegacy(legacySnap.val() ?? {}, imports);
   const targets = profileTargets(
     { lancBanco: bankSnap.val(), contasPagar: payableSnap?.val(), contasReceber: receivableSnap?.val() },
-    code,
     identity,
   );
   const action = String(input.action || '');
@@ -580,6 +679,7 @@ export async function executeReconciliation(
   if (action === 'create-title') return createTitle(db, identity, input, code, account, imports);
   if (action === 'create-bank-entry') return createBankEntry(db, identity, input, code, imports);
   if (action === 'create-expense') return createExpense(db, identity, input, code, account, imports, legacy);
+  if (action === 'discard-import') return discardImport(db, identity, input, code, imports, legacy);
   if (!['reconcile', 'classify', 'archive', 'undo', 'batch'].includes(action))
     throw forbidden('Ação não suportada');
   if (action === 'batch' && (!Array.isArray(input.items) || !input.items.length || input.items.length > 30)) {
@@ -616,6 +716,12 @@ export async function executeReconciliation(
         if (!item || typeof item !== 'object' || Array.isArray(item))
           throw forbidden('Item de conciliação inválido');
         const importId = safeText(item.importId, 100);
+        if (wasDiscarded(state, imports[importId], importId))
+          throw forbidden(
+            'Esta movimentação foi excluída da conciliação. Clique em Atualizar.',
+            409,
+            'RECONCILIATION_CONFLICT',
+          );
         const plan = validateReconciliationAction({
           input: item,
           imports,

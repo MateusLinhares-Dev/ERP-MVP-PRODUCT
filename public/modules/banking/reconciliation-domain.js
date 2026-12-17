@@ -36,6 +36,50 @@
     return value;
   }
   function bankAccountId(text){return field(String(text||''),'ACCTID').slice(0,80);}
+  const BANKS=[
+    [748,'Sicredi',/\bsicred/],[756,'Sicoob',/\bsicoob/],[85,'Ailos (Viacredi)',/\b(ailos|viacred)/],[341,'Itaú',/\bitau/],
+    [33,'Santander',/\bsantander/],[237,'Bradesco',/\bbradesco/],[1,'Banco do Brasil',/\b(banco do brasil|bb)\b/],
+    [104,'Caixa',/\b(caixa economica|cef)\b/],[260,'Nubank',/\bnu ?ban/],[77,'Inter',/\binter\b/],[336,'C6',/\bc6\b/],
+    [41,'Banrisul',/\bbanrisul/],[208,'BTG',/\bbtg\b/],[422,'Safra',/\bsafra\b/],[212,'Original',/\boriginal\b/],
+    [290,'PagBank',/\bpag ?(seguro|bank)/],[323,'Mercado Pago',/\bmercado ?pago/],[197,'Stone',/\bstone\b/],[403,'Cora',/\bcora\b/]
+  ];
+  const plain=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const digitsOf=v=>String(v||'').replace(/\D/g,'').replace(/^0+/,'');
+  function bankNumberOfName(name){const text=plain(name);const hit=BANKS.find(b=>b[2].test(text));return hit?hit[0]:0;}
+  function bankLabel(number){const hit=BANKS.find(b=>b[0]===number);return hit?hit[1]:'banco '+number;}
+  function bankIdOf(text){return Number(digitsOf(field(String(text||''),'BANKID')))||0;}
+  function sameAccount(a,b){
+    const x=digitsOf(a),y=digitsOf(b);
+    if(!x||!y)return null;
+    if(x===y)return true;
+    if(x.length<4||y.length<4)return false;
+    if(x.endsWith(y)||y.endsWith(x))return true;
+    const x1=x.slice(0,-1),y1=y.slice(0,-1);
+    return x1===y||y1===x||(y1.length>=4&&x.endsWith(y1))||(x1.length>=4&&y.endsWith(x1));
+  }
+  function accountProblem(text,account,banks,previous){
+    const current=account||{};
+    const fileBank=bankIdOf(text),fileAccount=bankAccountId(text);
+    const ownBank=bankNumberOfName(current.name);
+    const name=b=>String(b.name||'conta')+' ('+String(b.cod||'')+')';
+    const others=fileAccount?(banks||[]).filter(b=>b&&b.cod!==current.cod&&sameAccount(fileAccount,b.account)===true&&(!fileBank||!bankNumberOfName(b.name)||bankNumberOfName(b.name)===fileBank)):[];
+    const hint=others.length===1?' Pelo número da conta, o arquivo é de '+name(others[0])+'.':'';
+    if(fileBank&&ownBank&&fileBank!==ownBank){
+      return {block:true,fileBank,fileAccount,message:'Este arquivo é do '+bankLabel(fileBank)+' e a conta aberta é '+name(current)+', do '+bankLabel(ownBank)+'.'+hint+' Feche esta tela e abra a conciliação da conta certa em Bancos para importar.'};
+    }
+    const own=fileAccount?sameAccount(fileAccount,current.account):null;
+    if(own===false&&others.length===1){
+      return {block:true,fileBank,fileAccount,message:'Este arquivo não é de '+name(current)+'.'+hint+' Feche esta tela e abra a conciliação da conta certa em Bancos para importar.'};
+    }
+    const earlier=[...new Set((previous||[]).map(r=>digitsOf(r&&r.ofxAccount)).filter(Boolean))];
+    if(fileAccount&&earlier.length&&!earlier.some(n=>sameAccount(n,fileAccount))){
+      return {block:true,fileBank,fileAccount,message:'Esta conta já tem extrato importado da conta nº '+earlier[0]+', e este arquivo é da conta nº '+digitsOf(fileAccount)+'. Confira em "Importações" e exclua a importação errada antes de importar outro arquivo.'};
+    }
+    if(own===false){
+      return {block:false,fileBank,fileAccount,message:'O número da conta no arquivo ('+digitsOf(fileAccount)+') é diferente do cadastrado em '+name(current)+' ('+(digitsOf(current.account)||'sem número')+'). Importe só se tiver certeza de que o extrato é desta conta.'};
+    }
+    return {block:false,fileBank,fileAccount,message:''};
+  }
   function parseOfx(text){
     if(typeof text!=='string'||text.length>MAX_IMPORT_BYTES*2)throw new Error('Arquivo OFX excede o limite de 1 MB');
     if(!/<OFX[\s>]/i.test(text)||!/<BANKTRANLIST\b/i.test(text))throw new Error('Arquivo OFX sem lista de movimentações');
@@ -92,5 +136,5 @@
     });
     return result;
   }
-  root.erpBankReconciliationDomain=Object.freeze({parseOfx,bankAccountId,suggestions,lastDecisions,MAX_IMPORT_BYTES,MAX_IMPORT_ITEMS});
+  root.erpBankReconciliationDomain=Object.freeze({parseOfx,bankAccountId,bankIdOf,bankNumberOfName,bankLabel,sameAccount,accountProblem,suggestions,lastDecisions,MAX_IMPORT_BYTES,MAX_IMPORT_ITEMS});
 })(typeof window==='undefined'?globalThis:window);

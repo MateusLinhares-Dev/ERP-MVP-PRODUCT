@@ -57,7 +57,15 @@ function available(t){
   const used=consumed(workspace.selected).get(targetKey(t))||0n;
   const value=abs(money.toCents(t.amount));return value>used?value-used:0n;
 }
+function otherBank(t){
+  if(!workspace||!t)return '';
+  if(t.kind==='bankEntry')return t.bankCode&&t.bankCode!==workspace.code?String(t.bankCode):'';
+  const banks=Array.isArray(t.paidBanks)?t.paidBanks.filter(Boolean):[];
+  return banks.length&&!banks.includes(workspace.code)?String(banks[0]):'';
+}
+function bankName(code){const b=origin().banks.find(x=>x.cod===code);return b?b.name+' ('+code+')':code;}
 function canPair(movement,target){
+  if(otherBank(target))return false;
   const sign=cents(movement.amountCents)>0n;
   return target.kind==='bankEntry' ? target.direction===(sign?'income':'expense'):
     sign?target.kind==='receivable':target.kind==='payable';
@@ -135,7 +143,7 @@ function nextOpenId(currentId){
 function selectEntry(id,scroll){
   const state=workspace;
   state.selected=id;state.allocation={};state.targetQuery='';state.initializedDraft=false;state.showAllTargets=false;state.advancedOpen=false;
-  state.meta={category:'',costCenter:'',notes:'',adjustment:'0'};state.expenseOpen=false;state.expense=null;state.scrollToSelected=!!scroll;
+  state.meta={category:'',costCenter:'',notes:'',adjustment:'0'};state.expenseOpen=false;state.expense=null;state.scrollToSelected=!!scroll;state.importsOpen=false;
 }
 function renderList(){
   if(!workspace)return;
@@ -162,8 +170,11 @@ function expenseCompanies(){
   return list.length?list:(fallback?[fallback]:[]);
 }
 function similarEntries(entry){
-  const amount=abs(entry.amountCents),day=Date.parse(entry.date);
-  return suggestions(entry).filter(t=>cents(t.remainingCents)===amount&&Math.abs(day-Date.parse(t.date))<=7*86400000).slice(0,3);
+  const amount=abs(entry.amountCents),day=Date.parse(entry.date),income=cents(entry.amountCents)>0n;
+  const sameSide=t=>t.kind==='bankEntry'?t.direction===(income?'income':'expense'):t.kind===(income?'receivable':'payable');
+  const value=t=>{try{return abs(money.toCents(t.amount));}catch(e){return -1n;}};
+  return (workspace.targets||[]).filter(t=>t?.id&&sameSide(t)&&Math.abs(day-Date.parse(t.date))<=7*86400000&&(otherBank(t)?value(t)===amount:available(t)===amount))
+    .sort((a,b)=>(otherBank(a)?1:0)-(otherBank(b)?1:0)).slice(0,3);
 }
 function expenseForm(entry){
   const state=workspace,form=state.expense||(state.expense={description:String(entry.description||''),category:'',party:'',company:expenseCompanies()[0]||''});
@@ -171,7 +182,8 @@ function expenseForm(entry){
   const similar=similarEntries(entry);
   const companies=expenseCompanies();
   return '<div class="erp-rec-expense-form" data-expense-form>'+
-    (similar.length?'<p class="erp-rec-expense-warning">Já existe no ERP lançamento com o mesmo valor perto desta data: '+similar.map(t=>'<b>'+esc(t.description||t.id)+'</b> ('+esc(typeLabel[t.kind]||t.kind)+', '+esc(dateBR(t.date))+')').join('; ')+'. Se for este pagamento, marque-o na lista abaixo e clique em "Conciliar seleção", sem lançar de novo.</p>':'')+
+    (similar.length?'<p class="erp-rec-expense-warning">Já existe no ERP lançamento com o mesmo valor perto desta data: '+similar.map(t=>'<b>'+esc(t.description||t.id)+'</b> ('+esc(typeLabel[t.kind]||t.kind)+(otherBank(t)?' da conta '+esc(bankName(otherBank(t))):'')+', '+esc(dateBR(t.date))+')').join('; ')+'. '+
+      (similar.some(t=>!otherBank(t))?'Se for este pagamento, marque-o na lista abaixo e clique em "Conciliar seleção", sem lançar de novo.':'Esse lançamento é de outra conta: confira se o extrato importado é mesmo desta conta (botão "Importações") antes de lançar.')+'</p>':'')+
     '<div class="erp-rec-fields"><label class="wide">Descrição da despesa<input name="expDescription" maxlength="240" value="'+esc(form.description)+'"></label>'+
     '<label>Categoria<input name="expCategory" maxlength="80" list="erp-rec-exp-categories" placeholder="Ex.: Manutenção" value="'+esc(form.category)+'"><datalist id="erp-rec-exp-categories">'+EXPENSE_CATEGORIES.map(c=>'<option value="'+esc(c)+'">').join('')+'</datalist></label>'+
     '<label>Favorecido (opcional)<input name="expParty" maxlength="160" placeholder="Quem recebeu" value="'+esc(form.party)+'"></label>'+
@@ -205,8 +217,53 @@ function sumFields(){
   const rem=abs(movement.amountCents)-due()-adjust;
   return '<div class="erp-rec-balance"><span>Selecionado <b>'+fmt(due())+'</b></span><span>Ajuste <b>'+fmt(adjust)+'</b></span><span class="'+(rem!==0n?'attention':'')+'">Diferença <b>'+ (rem<0n?'− ':'')+fmt(rem)+'</b></span></div>';
 }
+function importBatches(){
+  const list=imported().slice().sort((a,b)=>Number(a.importedAt||0)-Number(b.importedAt||0));
+  const groups=[],byBatch=new Map(),states=decisions();
+  for(const r of list){
+    const at=Number(r.importedAt||0);
+    let g=r.batchId?byBatch.get(r.batchId):null;
+    if(!g&&!r.batchId){const last=groups[groups.length-1];if(last&&!last.batchId&&last.by===String(r.importedBy||'')&&at-last.last<=300000)g=last;}
+    if(!g){g={batchId:String(r.batchId||''),by:String(r.importedBy||''),first:at,last:at,ids:[],from:r.date,to:r.date,done:0};groups.push(g);if(g.batchId)byBatch.set(g.batchId,g);}
+    g.ids.push(r.id);g.last=Math.max(g.last,at);
+    if(String(r.date)<String(g.from))g.from=r.date;
+    if(String(r.date)>String(g.to))g.to=r.date;
+    if(canUndo(states.get(r.id)))g.done++;
+  }
+  return groups.reverse();
+}
+function importsPanel(){
+  const groups=importBatches();
+  return '<div class="erp-rec-imports"><div class="erp-rec-form-header"><h4>Importações desta conta</h4><button type="button" class="erp-reconcile-secondary" data-imports-close>Voltar</button></div>'+
+    '<p class="erp-rec-expense-help">Excluir uma importação tira desta tela as movimentações daquele arquivo. Nenhum lançamento do ERP é alterado. Use quando o arquivo foi importado na conta errada e depois importe-o na conta certa.</p>'+
+    (groups.length?groups.map((g,i)=>'<div class="erp-rec-import-row"><span><b>'+esc(g.first?new Date(g.first).toLocaleString('pt-BR'):'—')+'</b> · '+esc(g.by||'—')+' · '+g.ids.length+' movimentaç'+(g.ids.length===1?'ão':'ões')+' de '+esc(dateBR(g.from))+' a '+esc(dateBR(g.to))+
+      (g.done?'<small>'+g.done+' já conciliada(s), classificada(s) ou arquivada(s): desfaça antes de excluir.</small>':'')+'</span>'+
+      '<button type="button" class="erp-reconcile-secondary" data-discard="'+i+'" '+(g.done||workspace.busy?'disabled':'')+'>Excluir importação</button></div>').join(''):'<p class="erp-rec-empty">Nenhum extrato importado nesta conta.</p>')+
+    '</div>';
+}
+async function discardBatch(group){
+  const state=workspace;if(!state||state.busy||!group)return;
+  if(!root.confirm('Excluir a importação de '+group.ids.length+' movimentaç'+(group.ids.length===1?'ão':'ões')+' ('+dateBR(group.from)+' a '+dateBR(group.to)+') desta conciliação?\n\nNenhum lançamento do ERP é alterado. Depois importe o arquivo na conta certa.'))return;
+  state.busy=true;notify('Excluindo a importação...');
+  try{
+    const result=await api({action:'discard-import',importIds:group.ids,confirm:true});
+    if(workspace!==state)return;
+    group.ids.forEach(id=>{delete state.imports[id];state.bulk.delete(id);});
+    await refreshTargets();if(workspace!==state)return;
+    if(!state.imports[state.selected])selectEntry(nextOpenId('')||'',false);
+    notify(result.removed+' movimentaç'+(result.removed===1?'ão excluída':'ões excluídas')+' da conciliação.','ok');
+  }catch(e){notify(e.message,'error');}
+  finally{state.busy=false;if(workspace===state)renderList();}
+}
 function renderDetail(){
   const state=workspace,el=state.el,pane=el.querySelector('[data-detail]'),entry=state.imports[state.selected];
+  if(state.importsOpen){
+    const groups=importBatches();
+    pane.innerHTML=importsPanel();
+    pane.querySelector('[data-imports-close]').addEventListener('click',()=>{state.importsOpen=false;renderDetail();});
+    pane.querySelectorAll('[data-discard]').forEach(b=>b.addEventListener('click',()=>discardBatch(groups[Number(b.dataset.discard)])));
+    return;
+  }
   if(!entry){pane.innerHTML='<p class="erp-rec-empty">Selecione uma movimentação bancária.</p>';return;}
   const d=decisions().get(entry.id),done=isDone(d),partial=d?.status==='partial';
   const history=[...Object.values(state.events||{}),...Object.values(state.state?.audit||{})].filter(e=>e.importId===entry.id).sort((a,b)=>Number(b.createdAt)-Number(a.createdAt));
@@ -395,17 +452,19 @@ async function sha256(input){const bytes=new TextEncoder().encode(input);const r
 function decode(buffer){const bytes=new Uint8Array(buffer),head=new TextDecoder('windows-1252').decode(bytes.slice(0,1024));const latin=/CHARSET\s*:\s*(1252|8859-1)|ENCODING\s*:\s*USASCII/i.test(head);return new TextDecoder(latin?'windows-1252':'utf-8').decode(bytes);}
 async function importOfx(file){
   const state=workspace;if(file.size>ofx.MAX_IMPORT_BYTES)throw Error('Arquivo OFX excede 1 MB');
-  const source=decode(await file.arrayBuffer());const idInFile=ofx.bankAccountId(source),account=origin().banks.find(b=>b.cod===state.code)?.account||'';
-  const digits=s=>String(s||'').replace(/\D/g,'');
-  if(idInFile&&account&&digits(idInFile)&&digits(account)&&!digits(idInFile).endsWith(digits(account))&&!digits(account).endsWith(digits(idInFile))){
-    if(!root.confirm('Conta do OFX difere da selecionada. Importar mesmo assim?'))return;
-  }
+  const source=decode(await file.arrayBuffer());
+  const banks=origin().banks,account=banks.find(b=>b.cod===state.code)||{cod:state.code,name:'',account:''};
+  const problem=ofx.accountProblem(source,account,banks,imported());
+  if(problem.block)throw Error(problem.message);
+  if(problem.message&&!root.confirm(problem.message+'\n\nImportar mesmo assim?'))return;
   const entries=ofx.parseOfx(source),{user,claims}=await identity();
+  const batchId='B'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  const fileOrigin={batchId,ofxBank:problem.fileBank?String(problem.fileBank):'',ofxAccount:String(problem.fileAccount||'').replace(/\D/g,'').slice(0,40)};
   let created=0,duplicate=0;
   for(let i=0;i<entries.length;i+=8){
     const results=await Promise.all(entries.slice(i,i+8).map(async entry=>{
       const id='I'+await sha256(state.code+'|'+entry.fingerprint);
-      const record={...entry,id,bankCode:state.code,importedBy:String(claims.erpUser||'').slice(0,120),uid:user.uid,importedAt:Date.now()};
+      const record={...entry,...fileOrigin,id,bankCode:state.code,importedBy:String(claims.erpUser||'').slice(0,120),uid:user.uid,importedAt:Date.now()};
       delete record.fingerprint;
       const ref=root._fbRawDB.ref('erp/bankReconciliationImports/'+state.code+'/'+id);
       return (await ref.transaction(prev=>prev===null?record:undefined,undefined,false)).committed;
@@ -421,20 +480,21 @@ root.erpReconciliationOpen=async function(bankCode){
     if(!account)throw Error('Conta bancária não encontrada');
     close();const el=document.createElement('div');el.className='erp-reconcile-overlay';
     el.innerHTML='<section class="erp-reconcile-dialog" role="dialog" aria-modal="true" aria-label="Conciliação bancária">'+
-      '<header class="erp-reconcile-heading"><div><h2>Conciliação bancária</h2><p>'+esc(account.name)+' · '+esc(code)+'</p></div><div class="erp-reconcile-heading-actions"><button type="button" class="erp-reconcile-secondary" data-refresh>Atualizar</button><label class="erp-reconcile-upload">Importar OFX<input type="file" accept=".ofx,.OFX" hidden data-import></label><button type="button" class="erp-reconcile-secondary" data-integration-open>Integrações</button><button type="button" class="erp-reconcile-close" data-close>Fechar</button></div></header>'+ 
+      '<header class="erp-reconcile-heading"><div><h2>Conciliação bancária</h2><p>'+esc(account.name)+' · '+esc(code)+'</p></div><div class="erp-reconcile-heading-actions"><button type="button" class="erp-reconcile-secondary" data-refresh>Atualizar</button><label class="erp-reconcile-upload">Importar OFX<input type="file" accept=".ofx,.OFX" hidden data-import></label><button type="button" class="erp-reconcile-secondary" data-imports>Importações</button><button type="button" class="erp-reconcile-secondary" data-integration-open>Integrações</button><button type="button" class="erp-reconcile-close" data-close>Fechar</button></div></header>'+ 
       '<div class="erp-reconcile-metrics"><div><small>Movimentações</small><strong data-stat="total">0</strong></div><div><small>Pendentes</small><strong data-stat="pending">0</strong></div><div><small>Parciais</small><strong data-stat="partial">0</strong></div><div><small>Conciliadas</small><strong data-stat="reconciled">0</strong></div><div><small>Classificadas</small><strong data-stat="classified">0</strong></div><div><small>Arquivadas</small><strong data-stat="archived">0</strong></div></div>'+ 
       '<p class="erp-reconcile-notice" data-notice role="status" aria-live="polite">Selecione movimentos e confira os lançamentos financeiros.</p>'+ 
       '<div class="erp-rec-toolbar"><span data-bulk-count>0 selecionado(s)</span><button data-batch type="button" class="erp-reconcile-secondary" disabled>Conciliar correspondências exatas em lote</button></div>'+ 
       '<div class="erp-reconcile-columns"><div class="erp-reconcile-left"><div class="erp-reconcile-pane-head"><h3>Extrato bancário</h3><div class="erp-reconcile-filters"><input name="search" type="search" placeholder="Descrição, data ou ID" aria-label="Buscar movimentos"><select name="direction" aria-label="Movimentação"><option value="">Entradas e saídas</option><option value="income">Recebimentos</option><option value="expense">Pagamentos</option></select><select name="filter" aria-label="Situação"><option value="all">Todos</option><option value="pending">Pendentes</option><option value="partial">Parciais</option><option value="reconciled">Conciliados</option><option value="classified">Classificados</option><option value="archived">Arquivados</option></select></div></div><div class="erp-reconcile-list" data-list></div></div>'+ 
       '<div class="erp-reconcile-right"><div class="erp-reconcile-pane-head"><h3>Lançamentos do ERP</h3><p>Selecione os títulos, ajuste valores e confirme.</p></div><div class="erp-reconcile-detail" data-detail></div></div></div></section>';
     document.body.appendChild(el);
-    const state={el,code,advancedOpen:false,showAllTargets:false,expenseOpen:false,expense:null,scrollToSelected:false,claims:session.claims,imports:{},events:{},state:{decisions:{},audit:{}},legacyDecisions:null,effectiveDecisions:{},snapshotLoaded:false,snapshotSequence:0,snapshotTimer:null,targets:[],selected:'',allocation:{},bulk:new Set(),meta:{category:'',costCenter:'',notes:'',adjustment:'0'},targetQuery:'',initializedDraft:false,unsubscribe:[],busy:false,listLimit:100,escape:e=>{if(e.key==='Escape')close();}};
+    const state={el,code,advancedOpen:false,showAllTargets:false,expenseOpen:false,expense:null,scrollToSelected:false,importsOpen:false,claims:session.claims,imports:{},events:{},state:{decisions:{},audit:{}},legacyDecisions:null,effectiveDecisions:{},snapshotLoaded:false,snapshotSequence:0,snapshotTimer:null,targets:[],selected:'',allocation:{},bulk:new Set(),meta:{category:'',costCenter:'',notes:'',adjustment:'0'},targetQuery:'',initializedDraft:false,unsubscribe:[],busy:false,listLimit:100,escape:e=>{if(e.key==='Escape')close();}};
     workspace=state;document.addEventListener('keydown',state.escape);
     el.querySelector('[data-close]').addEventListener('click',close);
     el.querySelector('[data-integration-open]').addEventListener('click',()=>{const selected=state.code;close();root.erpBankIntegrationsOpen?.(selected);});
     el.addEventListener('click',e=>{if(e.target===el)close();});
     el.querySelectorAll('[name=search],[name=filter],[name=direction]').forEach(field=>field.addEventListener('input',()=>{state.listLimit=100;renderList();}));
     el.querySelector('[data-batch]').addEventListener('click',runBatch);
+    el.querySelector('[data-imports]').addEventListener('click',()=>{state.importsOpen=!state.importsOpen;notify('');renderDetail();});
     el.querySelector('[data-refresh]').addEventListener('click',async()=>{try{await refreshTargets();renderList();notify('Títulos atualizados.','ok');}catch(e){notify(e.message,'error');}});
     el.querySelector('[data-list]').addEventListener('click',event=>{
       if(event.target.closest('[data-more-list]')){state.listLimit=(state.listLimit||100)+100;renderList();return;}

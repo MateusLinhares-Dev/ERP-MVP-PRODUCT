@@ -33,6 +33,7 @@ export interface ReconciliationTarget {
   amountCents?: string | number | bigint;
   status?: unknown;
   bankCode?: string;
+  paidBanks?: string[];
   direction?: string;
 }
 
@@ -117,7 +118,16 @@ export function targetDirection(imported: ImportedMovement): 'income' | 'expense
   return signedAmount(imported.amountCents) > 0n ? 'income' : 'expense';
 }
 
+export function otherBankOf(imported: ImportedMovement, target: ReconciliationTarget): string {
+  const own = String(imported.bankCode || '');
+  if (!own) return '';
+  if (target.kind === 'bankEntry') return target.bankCode && target.bankCode !== own ? target.bankCode : '';
+  const banks = Array.isArray(target.paidBanks) ? target.paidBanks.filter(Boolean) : [];
+  return banks.length && !banks.includes(own) ? String(banks[0]) : '';
+}
+
 export function compatible(imported: ImportedMovement, target: ReconciliationTarget): boolean {
+  if (otherBankOf(imported, target)) return false;
   const direction = targetDirection(imported);
   if (target.kind === 'bankEntry') return target.direction === direction;
   return direction === 'income' ? target.kind === 'receivable' : target.kind === 'payable';
@@ -211,6 +221,15 @@ export function validatePlan({
     if (!KINDS.includes(kind) || !id || id.length > 120) throw new Error('Referência financeira inválida');
     const key = targetKey(kind, id);
     const target = known.get(key);
+    const elsewhere = target ? otherBankOf(imported, target) : '';
+    if (elsewhere) {
+      throw new Error(
+        (target?.kind === 'bankEntry'
+          ? 'O lançamento ' + id + ' é do extrato da conta ' + elsewhere
+          : 'O título ' + id + ' foi pago ou recebido pela conta ' + elsewhere) +
+          ', não por esta. Concilie no extrato daquela conta ou confira se o arquivo importado é desta conta.',
+      );
+    }
     if (!target || !compatible(imported, target))
       throw new Error('Título incompatível ou sem permissão: ' + key);
     if (seen.has(key)) throw new Error('Título duplicado na seleção');
