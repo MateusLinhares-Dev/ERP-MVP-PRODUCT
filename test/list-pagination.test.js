@@ -82,7 +82,7 @@ test('Múltiplas tabelas mantêm paginação independente e preservam identidade
 });
 
 test('Listas do ERP paginam na origem e não escondem 1.000 linhas de DOM',()=>{
-  const functions=['renderFornDespesa','renderTbFuncionarios','renderVales'];
+  const functions=['renderFornDespesa','renderTbFuncionarios'];
   for(const fun of functions){
     const start=appCore.indexOf('function '+fun+'(');
     assert.ok(start>0, `${fun} não encontrado`);
@@ -90,6 +90,8 @@ test('Listas do ERP paginam na origem e não escondem 1.000 linhas de DOM',()=>{
     const part=appCore.slice(start,end>start?end:start+10000);
     assert.match(part,/_erpPaginarDados\(/, `${fun} deve paginar antes de montar as linhas`);
   }
+  const vouchers=fs.readFileSync(new URL('../web/modules/vouchers/ui/VoucherList.tsx', import.meta.url), 'utf8');
+  assert.match(vouchers,/pageOf\(visible, page, size\)/, 'Vales paginam na tela React depois da busca');
   assert.match(bootstrap,/loadClassic\('\/modules\/phase1\/list-pagination\.js'\).*loadClassic\('\/legacy\/app-core\.js'\)/s);
   assert.doesNotMatch(usability,/tableSearch\('tab-fornecedores'/);
   assert.match(appCore,/FORNECEDORES_DESPESA\.indexOf\(f\)/);

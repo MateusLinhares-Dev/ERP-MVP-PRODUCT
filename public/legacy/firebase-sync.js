@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-17-2100-v345-lista-de-adiantamentos-em-react-e-busca-na-lista-toda';
+  const _APP_BUILD = '2026-12-17-2300-v347-viagens-em-react-baixa-do-acerto';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){

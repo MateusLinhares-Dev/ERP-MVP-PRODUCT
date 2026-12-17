@@ -238,145 +238,7 @@ function redesignTrip(){
   tab.addEventListener('input',refreshTripSummary,true);tab.addEventListener('change',refreshTripSummary,true);
 }
 function refreshTripSummary(){const tab=$('#tab-viagem_motorista');if(!tab)return;let box=$('#phase2-trip-summary');if(!box){box=document.createElement('div');box.id='phase2-trip-summary';box.className='phase2-trip-summary';const obs=$('#vg-obs')?.closest('.fg');obs?.insertAdjacentElement('beforebegin',box);}const meals=parseMoney($('#vg-alim-dia-show')?.textContent),advance=Number($('#vg-dinheiro-alim')?.value)||0,extra=Number($('#vg-gastos-extras')?.value)||0,fuel=Number($('#vg-comb')?.value)||0,daily=parseMoney($('#vg-total-show')?.textContent),settlement=advance-(meals+extra);if(box)box.innerHTML=`<div><small>Diárias</small><b>R$ ${money(daily)}</b></div><div><small>Refeições controladas</small><b>R$ ${money(meals)}</b></div><div><small>Combustível registrado</small><b>R$ ${money(fuel)}</b></div><div><small>Outras despesas</small><b>R$ ${money(extra)}</b></div><div class="${settlement<0?'warn':'ok'}"><small>${settlement>=0?'Motorista devolve':'Empresa reembolsa'}</small><b>R$ ${money(Math.abs(settlement))}</b></div>`;}
-const originalRenderTripsPhase2=global.renderViagens;if(typeof originalRenderTripsPhase2==='function')global.renderViagens=function(){const r=originalRenderTripsPhase2.apply(this,arguments);setTimeout(()=>{renderTripHistoryCards();renderTripDriverCosts();},0);return r;};
-let phase2TripSelectedRef='';
-let phase2TripSearch='';
-function phase2TripRef(trip,index){return trip?.id?'id:'+String(trip.id):'index:'+index;}
-function phase2TripResolve(ref){
-  const records=phase2TripData();
-  if(ref.startsWith('id:'))return records.find(x=>String(x?.id||'')===ref.slice(3))||null;
-  if(ref.startsWith('index:')){const index=Number(ref.slice(6));return Number.isInteger(index)&&index>=0?records[index]||null:null;}
-  return null;
-}
-function phase2TripPrepareHistory(host,tb,card){
-  const controls=host.querySelector('.phase2-trip-archive-controls');
-  const legacy=card.querySelector('#phase2-trip-legacy-table')||document.createElement('div');
-  if(!legacy.id){legacy.id='phase2-trip-legacy-table';legacy.hidden=true;legacy.setAttribute('aria-hidden','true');card.appendChild(legacy);}
-  const wrap=tb.closest('div[style*="overflow"]')||tb.closest('table');
-  const prior=wrap?.closest('details.phase2-trip-details');
-  if(wrap&&!legacy.contains(wrap))legacy.appendChild(wrap);
-  if(prior)prior.remove();
-  legacy.hidden=true;
-  const mot=$('#vg-fil-mot'),mes=$('#vg-fil-mes');
-  if(controls){
-    if(mot&&!host.querySelector('#phase2-trip-filter-driver')){
-      const label=document.createElement('label');label.id='phase2-trip-filter-driver';label.className='phase2-trip-filter-field';
-      const title=document.createElement('span');title.textContent='Motorista';label.appendChild(title);label.appendChild(mot);
-      controls.insertBefore(label,controls.firstChild);
-    }
-    if(mes&&!host.querySelector('#phase2-trip-filter-month')){
-      const label=document.createElement('label');label.id='phase2-trip-filter-month';label.className='phase2-trip-filter-field';
-      const title=document.createElement('span');title.textContent='Mês';label.appendChild(title);label.appendChild(mes);
-      const driver=host.querySelector('#phase2-trip-filter-driver');
-      if(driver)driver.insertAdjacentElement('afterend',label);else controls.insertBefore(label,controls.firstChild);
-    }
-  }
-  const legacyHeader=card.querySelector('.tcard-hdr');
-  if(legacyHeader)legacyHeader.classList.add('phase2-trip-legacy-header');
-}
-function renderTripHistoryCards(){
-  const tb=$('#tb-viagens');if(!tb)return;
-  const card=tb.closest('.tcard');if(!card)return;
-  let host=$('#phase2-trip-history-cards');
-  if(!host){
-    host=document.createElement('section');host.id='phase2-trip-history-cards';host.className='phase2-trip-archive';
-    host.innerHTML='<div class="phase2-trip-archive-list"><div class="phase2-trip-archive-toolbar"><div><h3>Viagens registradas</h3><small id="phase2-trip-archive-count"></small></div><div class="phase2-trip-archive-controls"><label class="phase2-trip-search-label"><span class="phase2-sr-only">Buscar viagens</span><input type="search" id="phase2-trip-archive-search" placeholder="Buscar motorista ou destino" autocomplete="off"></label><button type="button" class="phase2-trip-archive-new" data-trip-new>Nova viagem</button></div></div><div id="phase2-trip-archive-results" class="phase2-trip-archive-results"></div></div><section id="phase2-trip-record" class="phase2-trip-record" hidden aria-label="Consulta da viagem"></section>';
-    const wrap=tb.closest('div[style*="overflow"]')||tb.closest('table');
-    wrap?.insertAdjacentElement('beforebegin',host);
-    const search=host.querySelector('#phase2-trip-archive-search');
-    search?.addEventListener('input',e=>{phase2TripSearch=e.target.value;renderTripHistoryCards();});
-  }
-  phase2TripPrepareHistory(host,tb,card);
-  const mot=$('#vg-fil-mot')?.value||'',mes=$('#vg-fil-mes')?.value||'';
-  const records=phase2TripData();
-  const query=norm(phase2TripSearch);
-  const filtered=records.map((trip,index)=>({trip,index})).filter(({trip})=>trip&&(!mot||trip.motorista===mot)&&(!mes||String(trip.data||'').startsWith(mes))&&(!query||norm([trip.id,trip.motorista,trip.destino,phase2TripDate(trip.data),phase2TripDate(trip.volta)].join(' ')).includes(query)))
-    .sort((a,b)=>String(b.trip.data||'').localeCompare(String(a.trip.data||''))||b.index-a.index);
-  const signature=JSON.stringify(filtered.map(({trip,index})=>[index,trip.id,trip.motorista,trip.data,trip.volta,trip.destino,trip.numDiarias,trip.totalDiarias,trip.total,trip.totalRefeicoes,trip.combustivel,trip.gastosExtras,trip.dinheiroAlim,trip.acertoDevolucao,trip.obs]));
-  const results=host.querySelector('#phase2-trip-archive-results');
-  if(results&&results.__phase2TripArchiveSignature!==signature){
-    results.__phase2TripArchiveSignature=signature;
-    results.innerHTML=filtered.length?'<div class="phase2-trip-list-head" aria-hidden="true"><span>Motorista</span><span>Período</span><span>Destino</span><span>Despesas</span><span>Acerto</span><span>Ações</span></div>'+filtered.map(({trip,index})=>{
-      const cost=phase2TripCostParts(trip), advance=phase2TripAdvance(trip),settlement=phase2TripSettlement(trip,cost,advance);
-      const deleteButton=trip.id?`<button type="button" class="phase2-trip-delete" data-trip-delete="${esc(trip.id)}" data-trip-index="${index}" aria-label="Excluir viagem de ${esc(trip.motorista||'motorista')}" title="Excluir viagem">Excluir</button>`:'';
-      return `<article class="phase2-trip-list-row" data-trip-id="${esc(trip.id||'')}" data-trip-index="${index}">
-        <div class="phase2-trip-list-person"><strong>${esc(trip.motorista||'Motorista não informado')}</strong><small>${esc(trip.id||'Registro '+(index+1))}</small></div>
-        <div class="phase2-trip-list-dates"><span>${esc(phase2TripDate(trip.data))}</span><small>até ${esc(phase2TripDate(trip.volta))} · ${Number(trip.numDiarias)||1} dia(s)</small></div>
-        <div class="phase2-trip-list-destination">${esc(trip.destino||'Não informado')}</div>
-        <div class="phase2-trip-list-money"><strong>R$ ${money(cost.total)}</strong></div>
-        <div class="phase2-trip-list-settlement ${settlement<0?'is-negative':'is-positive'}"><small>${settlement<0?'Reembolsar': 'Devolver'}</small><strong>R$ ${money(Math.abs(settlement))}</strong></div>
-        <div class="phase2-trip-list-action"><button type="button" data-trip-open="${esc(trip.id||'')}" data-trip-index="${index}" aria-label="Ver detalhes da viagem de ${esc(trip.motorista||'motorista')}">Visualizar</button>${deleteButton}</div>
-      </article>`;
-    }).join(''):'<div class="phase2-trip-empty"><strong>Nenhuma viagem encontrada.</strong><span>Altere os filtros ou registre uma nova viagem.</span></div>';
-  }
-  const count=host.querySelector('#phase2-trip-archive-count');
-  const countText=`${filtered.length} ${filtered.length===1?'viagem encontrada':'viagens encontradas'}`;
-  if(count&&count.textContent!==countText)count.textContent=countText;
-  phase2TripShowSelected(host);
-  phase2TripHistoryActions();
-}
-function phase2TripAdvance(v){return phase2TripCostValue(v.dinheiroAlim);}
-function phase2TripSettlement(v,cost,advance){
-  if(v.acertoDevolucao!=null&&v.acertoDevolucao!==''&&Number.isFinite(Number(v.acertoDevolucao)))return Number(v.acertoDevolucao);
-  return advance-(cost.alimentacao+cost.extras);
-}
-function phase2TripFullFinancialDetail(v,parts,advance,settlement){
-  const days=Math.max(1,Number(v.numDiarias)||1);
-  const limit=phase2TripCostValue($('#vg-limite-alim')?.value);
-  const dailyMeal=parts.alimentacao/days;
-  const dailyLimitStatus=limit?dailyMeal<=limit?'Dentro do limite':`Excedeu R$ ${money((dailyMeal-limit)*days)}`:'Não configurado';
-  const field=(label,value)=>`<div class="phase2-trip-financial-row"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
-  const curr=value=>'R$ '+money(value);
-  const rate=Number(v.vlrDia)||(Number(v.diaria||0)+Number(v.pernoite||0));
-  const rateRows=[
-    ['Diária (valor/dia)',curr(v.diaria||0)],['Pernoite (valor/dia)',curr(v.pernoite||0)],
-    ['Valor total por dia',curr(rate)],['Total de diárias pagas',curr(parts.diarias)]
-  ];
-  const mealRows=[
-    ['Café da manhã',curr(v.cafeManha||0)],['Almoço',curr(v.almoco||0)],
-    ['Café da tarde',curr(v.cafeTarde||0)],['Janta',curr(v.janta||0)],
-    ['Total alimentação',curr(parts.alimentacao)],['Alimentação por dia',curr(dailyMeal)],
-    ['Status do limite de alimentação',dailyLimitStatus]
-  ];
-  const reconciliationRows=[
-    ['Combustível',curr(parts.combustivel)],['Gastos extras',curr(parts.extras)],
-    ['Adiantamento entregue',curr(advance)],
-    ['Troco de alimentação registrado',v.trocoAlim==null?'—':curr(v.trocoAlim)],
-    ['Acerto financeiro',`${settlement<0?'Reembolsar':'Devolver'} ${curr(Math.abs(settlement))}`]
-  ];
-  const section=(title,rows)=>`<section class="phase2-trip-financial-group"><h5>${esc(title)}</h5><dl>${rows.map(([name,val])=>field(name,val)).join('')}</dl></section>`;
-  const daily=Array.isArray(v.refeicoesPorDia)?v.refeicoesPorDia.filter(Boolean):[];
-  const daysHtml=daily.length?`<div class="phase2-trip-financial-daily"><h5>Refeições registradas por dia</h5><div class="phase2-trip-financial-scroll"><table><thead><tr><th>Data</th><th>Café manhã</th><th>Almoço</th><th>Café tarde</th><th>Janta</th><th>Total</th></tr></thead><tbody>${daily.map(r=>{
-    const vals=[r.cafeManha,r.almoco,r.cafeTarde,r.janta].map(phase2TripCostValue);
-    return `<tr><td>${esc(phase2TripDate(r.data))}</td>${vals.map(n=>`<td>${curr(n)}</td>`).join('')}<td><strong>${curr(vals.reduce((a,b)=>a+b,0))}</strong></td></tr>`;
-  }).join('')}</tbody></table></div></div>`:'';
-  return `<section class="phase2-trip-record-section phase2-trip-full-financial"><h4>Informações detalhadas da viagem</h4><div class="phase2-trip-financial-grid">${section('Diárias e pernoite registrados',rateRows)}${section('Alimentação',mealRows)}${section('Despesas e acerto',reconciliationRows)}</div>${daysHtml}</section>`;
-}
-function phase2TripShowSelected(host){
-  const list=host.querySelector('.phase2-trip-archive-list');
-  const record=host.querySelector('#phase2-trip-record');
-  const detail=phase2TripSelectedRef?phase2TripResolve(phase2TripSelectedRef):null;
-  if(phase2TripSelectedRef&&!detail)phase2TripSelectedRef='';
-  const selected=!!detail;
-  if(list)list.hidden=selected;
-  if(record)record.hidden=!selected;
-  if(!selected||!record)return;
-  const totals=phase2TripCostParts(detail);
-  const advance=phase2TripAdvance(detail);
-  const settlement=phase2TripSettlement(detail,totals,advance);
-  const signature=JSON.stringify([phase2TripSelectedRef,detail.motorista,detail.data,detail.volta,detail.destino,detail.numDiarias,detail.diaria,detail.pernoite,detail.vlrDia,detail.cafeManha,detail.almoco,detail.cafeTarde,detail.janta,detail.refeicoesPorDia,totals,advance,settlement,detail.obs,$('#vg-limite-alim')?.value]);
-  if(record.__phase2TripDetailSignature===signature)return;
-  record.__phase2TripDetailSignature=signature;
-  record.tabIndex=-1;
-  const costRow=(name,value)=>`<div class="phase2-trip-cost-row"><span>${name}</span><strong>R$ ${money(value)}</strong></div>`;
-  record.innerHTML=`<div class="phase2-trip-record-header"><div class="phase2-trip-record-title"><button type="button" class="phase2-trip-back" data-trip-back>← Voltar às viagens</button><small>Detalhes da viagem</small><h3>${esc(detail.motorista||'Motorista não informado')}</h3><p>${esc(phase2TripDate(detail.data))} até ${esc(phase2TripDate(detail.volta))}${detail.destino?' · '+esc(detail.destino):''}</p></div><button type="button" class="phase2-trip-record-edit" data-trip-edit="${esc(detail.id||'')}" data-trip-index="${phase2TripData().indexOf(detail)}">Editar viagem</button></div>
-    <div class="phase2-trip-record-summary"><div><small>Despesas registradas</small><strong>R$ ${money(totals.total)}</strong></div><div><small>Adiantamento ao motorista</small><strong>R$ ${money(advance)}</strong></div><div class="${settlement<0?'is-negative':'is-positive'}"><small>${settlement<0?'A reembolsar':'A devolver'}</small><strong>R$ ${money(Math.abs(settlement))}</strong></div></div>
-    <div class="phase2-trip-record-columns"><section class="phase2-trip-record-section"><h4>Dados da viagem</h4><dl><div><dt>Motorista</dt><dd>${esc(detail.motorista||'—')}</dd></div><div><dt>Saída</dt><dd>${esc(phase2TripDate(detail.data))}</dd></div><div><dt>Volta</dt><dd>${esc(phase2TripDate(detail.volta))}</dd></div><div><dt>Destino</dt><dd>${esc(detail.destino||'Não informado')}</dd></div><div><dt>Duração</dt><dd>${Number(detail.numDiarias)||1} dia(s)</dd></div></dl></section><section class="phase2-trip-record-section"><h4>Despesas da viagem</h4>${costRow('Alimentação',totals.alimentacao)}${costRow('Combustível',totals.combustivel)}${costRow('Despesas extras',totals.extras)}${totals.diarias?costRow('Diárias registradas',totals.diarias):''}<div class="phase2-trip-cost-total"><span>Total de despesas</span><strong>R$ ${money(totals.total)}</strong></div></section></div>
-    <section class="phase2-trip-record-section phase2-trip-settlement"><h4>Acerto do motorista</h4><div class="phase2-trip-cost-row"><span>Adiantamento entregue</span><strong>R$ ${money(advance)}</strong></div><div class="phase2-trip-cost-row"><span>Alimentação e extras considerados no acerto</span><strong>R$ ${money(totals.alimentacao+totals.extras)}</strong></div><div class="phase2-trip-cost-total ${settlement<0?'is-negative':'is-positive'}"><span>${settlement<0?'Empresa reembolsa':'Motorista devolve'}</span><strong>R$ ${money(Math.abs(settlement))}</strong></div></section>
-    ${phase2TripFullFinancialDetail(detail,totals,advance,settlement)}
-    ${detail.obs?`<section class="phase2-trip-record-section phase2-trip-record-obs"><h4>Observações</h4><p>${esc(detail.obs)}</p></section>`:''}`;
-}
-function phase2TripShowList(){phase2TripSelectedRef='';renderTripHistoryCards();}
+const originalRenderTripsPhase2=global.renderViagens;if(typeof originalRenderTripsPhase2==='function')global.renderViagens=function(){const r=originalRenderTripsPhase2.apply(this,arguments);setTimeout(()=>{renderTripDriverCosts();},0);return r;};
 const phase2TripCostValue=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:0;};
 function phase2TripCostParts(v){
   const diarias=phase2TripCostValue(v.totalDiarias!==undefined?v.totalDiarias:(v.total!==undefined?v.total:(Number(v.diaria||0)+Number(v.pernoite||0))*Number(v.numDiarias||1)));
@@ -420,17 +282,6 @@ function renderTripDriverCosts(){
   host.querySelector('#phase2-trip-month')?.addEventListener('change',e=>phase2SelectTripMonth(e.target.value));
   host.querySelectorAll('[data-driver-index]').forEach(btn=>btn.addEventListener('click',()=>phase2SelectDriver(drivers[Number(btn.dataset.driverIndex)])));
 }
-function phase2TripOpenDetails(id,source){
-  const index=Number(source?.dataset?.tripIndex);
-  const records=phase2TripData();
-  const found=(id?records.find(x=>String(x?.id||'')===String(id)):null)||
-    (Number.isInteger(index)&&index>=0?records[index]:null);
-  if(!found)return false;
-  phase2TripSelectedRef=phase2TripRef(found,records.indexOf(found));
-  renderTripHistoryCards();
-  $('#phase2-trip-record')?.focus({preventScroll:true});
-  return true;
-}
 function phase2TripCompactRates(register){
   if(!register)return;
   const diaria=$('#vg-diaria'),pernoite=$('#vg-pernoite');
@@ -447,43 +298,13 @@ function phase2TripCompactRates(register){
     .filter(el=>/Diária e pernoite/i.test(el.textContent||''))
     .forEach(el=>el.remove());
 }
-function phase2TripHistoryActions(){
-  if(global.__phase2TripHistoryClickReady)return;
-  global.__phase2TripHistoryClickReady=true;
-  document.addEventListener('click',event=>{
-    const button=event.target?.closest?.('[data-trip-open],[data-trip-edit],[data-trip-delete],[data-trip-back],[data-trip-new]');
-    if(!button||!button.closest('#phase2-trip-history-cards'))return;
-    event.preventDefault();event.stopPropagation();
-    if(button.hasAttribute('data-trip-back'))return phase2TripShowList();
-    if(button.hasAttribute('data-trip-new')){
-      $('#erp-tab-viagem_motorista-register-button')?.click();return;
-    }
-    if(button.hasAttribute('data-trip-open'))return phase2TripOpenDetails(button.dataset.tripOpen,button);
-    if(button.hasAttribute('data-trip-delete')){
-      const id=button.dataset.tripDelete;
-      if(!id||typeof global.excluirViagem!=='function')return notify('Não foi possível identificar esta viagem para exclusão.','error');
-      global.excluirViagem(id);
-      if(!phase2TripData().some(v=>String(v?.id||'')===id)){
-        if(phase2TripSelectedRef==='id:'+id)phase2TripSelectedRef='';
-        renderTripHistoryCards();renderTripDriverCosts();
-      }
-      return;
-    }
-    if(button.hasAttribute('data-trip-edit')){
-      const trips=phase2TripData(),index=Number(button.dataset.tripIndex);
-      const trip=(button.dataset.tripEdit&&trips.find(v=>String(v?.id||'')===button.dataset.tripEdit))||
-        (Number.isInteger(index)&&index>=0?trips[index]:null);
-      if(trip?.id&&typeof global.editViagem==='function')global.editViagem(trip.id);
-    }
-  },true);
-}
 const originalSaveTripPhase2=global.salvarViagem;
 if(typeof originalSaveTripPhase2==='function')global.salvarViagem=function(){
   const previous=new Set(phase2TripData().map(v=>String(v.id)));
   const result=originalSaveTripPhase2.apply(this,arguments);
   if(phase2TripData().some(v=>!previous.has(String(v.id))))setTimeout(()=>{
     const history=$('#erp-tab-viagem_motorista-history-button');
-    phase2TripSelectedRef='';history?.click();renderTripHistoryCards();renderTripDriverCosts();
+    global.erpTripListView?.showList?.();history?.click();renderTripDriverCosts();
   },0);
   return result;
 };
@@ -845,7 +666,7 @@ function workspaceTrip(){
   views.cost.panel.appendChild(cost);
   views.cost.panel.appendChild(limit);
   tab.classList.add('erp-workspace-ready');
-  renderTripDriverCosts();phase2TripHistoryActions();
+  renderTripDriverCosts();
 }
 function workspacePoint(){
   const tab=document.getElementById('tab-ponto');
@@ -872,7 +693,7 @@ function workspacePoint(){
   tab.classList.add('erp-workspace-ready');
 }
 function apply(){
-  removeNumberSpinners();fixPartyBanks();rebuildCalendarTools();priceSearches();simplifyPayables();repairDiscreteStocks();ensureUnifiedEpi();redesignTrip();workspaceTrip();workspacePoint();replaceFiscalRegistry();simplifyExpensesGroup();addContractRenameButtons();mergeCasaGloria();restoreCoordTypes();filterCoordEmployees();filterCoordFunctionCards();fixSearchFocus();renderTripHistoryCards();
+  removeNumberSpinners();fixPartyBanks();rebuildCalendarTools();priceSearches();simplifyPayables();repairDiscreteStocks();ensureUnifiedEpi();redesignTrip();workspaceTrip();workspacePoint();replaceFiscalRegistry();simplifyExpensesGroup();addContractRenameButtons();mergeCasaGloria();restoreCoordTypes();filterCoordEmployees();filterCoordFunctionCards();fixSearchFocus();
 }
 if(global.Phase1Dom)global.Phase1Dom.register(apply);else setInterval(apply,1000);
 setTimeout(()=>{apply();ensureOwnerModule();},350);

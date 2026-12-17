@@ -1493,12 +1493,8 @@
           <button type="button" class="btn-vales-print" id="vales-print-lote" onclick="valeGerarTodosRecibosMes()">Imprimir recibos em lote</button>
           <button type="button" class="btn-vales-paper" id="vales-papel-lote" onclick="valeMarcarPapelLote()" hidden>Marcar como assinados no papel</button>
         </div>
-        <div class="vales-toolbar-note">Marque na primeira coluna os vales que quer imprimir. Sem nenhum marcado, imprime todos do filtro de mês, ano ou dia. Dois recibos por folha A4. Depois que o funcionário assinar o recibo impresso, marque os vales e use "Marcar como assinados no papel". O histórico permanece disponível após a inativação.</div>
-        <div id="vales-filtro-count" class="vales-result-count" role="status"></div>
-        <table>
-          <thead><tr><th class="vale-sel-col"><input type="checkbox" id="vales-sel-todos" title="Marcar todos os vales do filtro" aria-label="Marcar todos os vales do filtro" onchange="valeMarcarTodos(this.checked)"></th><th>Matr.</th><th>Data</th><th>Mês Ref.</th><th>Nome</th><th>Valor R$</th><th>Forma</th><th>Obs.</th><th>Recibo</th><th>Ações</th></tr></thead>
-          <tbody id="tb-vales"><tr><td colspan="10" style="color:var(--gray);text-align:center;padding:20px">Nenhum vale lançado ainda</td></tr></tbody>
-        </table>
+        <div class="vales-toolbar-note">Marque na primeira coluna os vales que quer imprimir. Sem nenhum marcado, imprime todos os que aparecem na lista (filtro de mês, ano, dia e pesquisa). Dois recibos por folha A4. Depois que o funcionário assinar o recibo impresso, marque os vales e use "Marcar como assinados no papel". O histórico permanece disponível após a inativação.</div>
+        <div id="vales-lista-app"></div>
       </div>
     </div>
 
@@ -1882,19 +1878,10 @@
         <button class="btn-save" onclick="salvarViagem()" style="margin-top:4px">💾 Registrar Viagem</button>
       </div>
       <div class="tcard">
-        <div class="tcard-hdr">
+        <div class="tcard-hdr phase2-trip-legacy-header">
           <div class="tcard-title">📋 Histórico de Viagens</div>
-          <div style="display:flex;gap:8px">
-            <select id="vg-fil-mot" style="padding:6px 10px;border:1px solid var(--border);border-radius:7px;font-size:.82rem" onchange="renderViagens()"><option value="">Todos os motoristas</option></select>
-            <input type="month" id="vg-fil-mes" style="padding:6px 10px;border:1px solid var(--border);border-radius:7px;font-size:.82rem" onchange="renderViagens()">
-          </div>
         </div>
-        <div style="overflow-x:auto">
-        <table>
-          <thead><tr><th>Saída</th><th>Volta</th><th>Motorista</th><th>Destino</th><th>Dias</th><th>🛏️ Diária</th><th>🌙 Pernoite</th><th>Vlr/dia</th><th style="background:#e8f5e9;color:#1a5e2a">Total Pago</th><th style="background:#fff8e1">☕ Total Alim. <span style="font-size:.72rem;font-weight:400;color:#aaa">(ctrl)</span></th><th style="background:#fff8e1">☕ Alim/dia</th><th>Status Alim.</th><th style="background:#e8f5e9;color:#1a5e2a">💵 Troco</th><th style="color:#aaa;font-weight:400">⛽ Comb.</th><th>Obs.</th><th></th></tr></thead>
-          <tbody id="tb-viagens"></tbody>
-        </table>
-        </div>
+        <div id="viagens-lista-app"></div>
       </div>
     </div>
 

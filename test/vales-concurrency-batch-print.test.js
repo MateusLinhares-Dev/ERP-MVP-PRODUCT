@@ -103,22 +103,20 @@ test('comparação de edições ignora a ordem das propriedades retornadas pelo 
   assert.equal(ctx.cloud.get('erp/vales/VL001').obs,'Corrigido');
 });
 
-test('filtros de vales distinguem dia, mês e ano independentemente',()=>{
-  const start=core.indexOf('function _valeMesChave(');
-  const end=core.indexOf('function _valeReciboHtml(',start);
-  const source=core.slice(start,end);
-  const inputs={};
+test('filtros de vales distinguem dia, mês e ano independentemente',async()=>{
+  const {periodVouchers}=await import('../web/modules/vouchers/domain/vouchers.ts');
   const list=[vale('1','F001'),{...vale('2','F002'),data:'04/11/2026',mes:'2026-11'},{...vale('3','F003'),data:'10/10/2025',mes:'2025-10'}];
-  const context={VALES_DB:list,document:{getElementById:id=>({value:inputs[id]||''})},_erpSituacaoFiltro:()=> 'todos',FUNCIONARIOS:[],_erpFiltroFuncionario:()=>true,renderVales(){}};
+  const filters={mes:'',ano:'',dia:'',situacao:'todos'};
+  assert.equal(periodVouchers(list,[],filters).length,3);
+  assert.equal(periodVouchers(list,[],{...filters,mes:'2026-10'}).length,1);
+  assert.equal(periodVouchers(list,[],{...filters,ano:'2026'}).length,2);
+  assert.equal(periodVouchers(list,[],{...filters,dia:'2026-11-04'}).length,1);
+  assert.equal(periodVouchers(list,[],{...filters,situacao:'ativos'}).length,0,'vale sem funcionário só aparece fora de "Ativos"');
+  const start=core.indexOf('function _valeListaFiltrada(){');
+  const source=core.slice(start,core.indexOf('function valeVerTodos(){',start));
+  const context={window:{erpVoucherListView:{filtered:()=>['visível']}}};
   runInNewContext(source,context);
-  assert.equal(context._valeListaFiltrada().length,3);
-  inputs['vales-filtro-mes']='2026-10';
-  assert.equal(context._valeListaFiltrada().length,1);
-  delete inputs['vales-filtro-mes']; inputs['vales-filtro-ano']='2026';
-  assert.equal(context._valeListaFiltrada().length,2);
-  delete inputs['vales-filtro-ano']; inputs['vales-filtro-dia']='04-11-2026'.split('-').reverse().join('-');
-  inputs['vales-filtro-dia']='2026-11-04';
-  assert.equal(context._valeListaFiltrada().length,1);
+  assert.deepEqual(context._valeListaFiltrada(),['visível']);
 });
 
 test('adiantamento aguarda trava concorrente por tentativas controladas',async()=>{

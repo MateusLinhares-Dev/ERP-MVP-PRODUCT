@@ -1,0 +1,106 @@
+#tab-viagem_motorista .erp-trip-list .phase2-trip-list-head,
+#tab-viagem_motorista .erp-trip-list .phase2-trip-list-row {
+  grid-template-columns:
+    minmax(125px, 1.2fr) minmax(130px, 1.15fr) minmax(80px, 0.75fr) minmax(100px, 0.85fr)
+    minmax(120px, 0.95fr) minmax(250px, auto);
+}
+
+#tab-viagem_motorista .erp-trip-tag {
+  align-self: flex-start;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#tab-viagem_motorista .erp-trip-tag.is-settled {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+#tab-viagem_motorista .erp-trip-tag.is-settled.is-changed {
+  background: #fff3cd;
+  color: #8a6d00;
+}
+
+#tab-viagem_motorista .erp-trip-tag.is-pending {
+  background: #fff3cd;
+  color: #856404;
+}
+
+#tab-viagem_motorista .erp-trip-tag.is-none {
+  background: #f1f4f2;
+  color: #6b7d71;
+}
+
+#tab-viagem_motorista .phase2-trip-list-action .erp-trip-settle,
+#tab-viagem_motorista .erp-trip-baixa .erp-trip-settle {
+  border-color: #2e7d32;
+  background: #2e7d32;
+  color: #fff;
+}
+
+#tab-viagem_motorista .phase2-trip-list-action .erp-trip-settle:hover {
+  background: #256628;
+}
+
+#tab-viagem_motorista .phase2-trip-list-action .erp-trip-undo,
+#tab-viagem_motorista .erp-trip-baixa .erp-trip-undo {
+  border-color: #e0c36a;
+  background: #fff;
+  color: #6d4c00;
+}
+
+#tab-viagem_motorista .erp-trip-baixa button {
+  border: 1px solid;
+  border-radius: 7px;
+  padding: 9px 14px;
+  font-weight: 750;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+#tab-viagem_motorista .erp-trip-baixa p {
+  margin: 0 0 12px;
+  font-size: 0.82rem;
+  color: #3c5845;
+  line-height: 1.5;
+}
+
+#tab-viagem_motorista .erp-trip-baixa.is-settled {
+  background: #f3faf4;
+}
+
+#tab-viagem_motorista .erp-trip-baixa .erp-trip-baixa-done {
+  font-weight: 750;
+  color: #2e7d32;
+}
+
+#tab-viagem_motorista .erp-trip-baixa .erp-trip-baixa-warn {
+  background: #fff3cd;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #6d4c00;
+}
+
+@media (max-width: 1050px) {
+  #tab-viagem_motorista .erp-trip-list .phase2-trip-list-head,
+  #tab-viagem_motorista .erp-trip-list .phase2-trip-list-row {
+    grid-template-columns:
+      minmax(140px, 1.4fr) minmax(130px, 1fr) minmax(100px, 0.8fr) minmax(110px, 0.8fr)
+      minmax(230px, auto);
+  }
+}
+
+@media (max-width: 740px) {
+  #tab-viagem_motorista .erp-trip-list .phase2-trip-list-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+#tab-viagem_motorista .erp-trip-record-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { installVoucherIsland } from './support/voucher-island.mjs';
 
 const src = fs.readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../public/index.template.html', import.meta.url), 'utf8');
@@ -20,7 +21,6 @@ function screen({ confirmAnswer = true, failId = '' } = {}) {
       'vales-filtro-mes': { value: '2026-11' },
       'vales-filtro-ano': { value: '' },
       'vales-filtro-dia': { value: '' },
-      'vales-sel-todos': { checked: false, indeterminate: false },
       'vales-print-lote': { textContent: '' },
       'vales-sel-limpar': { hidden: true },
       'vales-papel-lote': { hidden: true, disabled: false, textContent: '' },
@@ -62,12 +62,12 @@ function screen({ confirmAnswer = true, failId = '' } = {}) {
   };
   vm.runInContext(between('function _valeMesChave(v){', 'function _erpFuncionarioAtivo(f){'), ctx);
   vm.runInContext(between('function _erpFuncionarioAtivo(f){', 'function getFolhaMes(){'), ctx);
-  vm.runInContext(between('function renderVales(){', 'function salvarPontoLancamento(){'), ctx);
+  vm.runInContext(between('function _valeListaSnapshot(){', 'function salvarPontoLancamento(){'), ctx);
   vm.runInContext('this.sel=_VALES_SELECIONADOS;', ctx);
+  installVoucherIsland(ctx, nodes);
   return { ctx, nodes, saved, toasts, printed };
 }
 
-const box = (id, checked) => ({ checked, getAttribute: () => id, closest: () => ({ classList: { toggle() {} } }) });
 const row = (table, id) => table.split('<tr').find((part) => part.includes(`data-vale-id="${id}"`)) || '';
 
 test('vale assinado no papel: botão "📝 Papel" na linha deixa o vale verde, com data e quem marcou, e "↩ Desfazer" volta para Pendente', async () => {
@@ -75,7 +75,7 @@ test('vale assinado no papel: botão "📝 Papel" na linha deixa o vale verde, c
   vm.runInContext('renderVales()', ctx);
   let table = nodes.get('tb-vales').innerHTML;
   assert.match(row(table, 'V1'), /⏳ Pendente/);
-  assert.match(row(table, 'V1'), /valeAssinadoPapelPorId\('V1'\)/);
+  assert.match(row(table, 'V1'), /title="O funcionário assinou o recibo impresso">📝 Papel/);
   assert.match(row(table, 'V3'), /✅ Assinado</);
   assert.doesNotMatch(row(table, 'V3'), /Papel|Desfazer/);
 
@@ -87,8 +87,8 @@ test('vale assinado no papel: botão "📝 Papel" na linha deixa o vale verde, c
   table = nodes.get('tb-vales').innerHTML;
   assert.match(row(table, 'V1'), /✅ Assinado no papel/);
   assert.match(row(table, 'V1'), /title="Marcado em 14\/12\/2026 por Elaine"/);
-  assert.match(row(table, 'V1'), /valeDesfazerPapelPorId\('V1'\)/);
-  assert.doesNotMatch(row(table, 'V1'), /valeAssinarPorId/);
+  assert.match(row(table, 'V1'), /title="Voltar para Pendente">↩ Desfazer/);
+  assert.doesNotMatch(row(table, 'V1'), /Capturar assinatura/);
   assert.match(toasts.at(-1)[0], /assinado no papel/);
 
   await ctx.valeDesfazerPapelPorId('V1');
@@ -102,10 +102,10 @@ test('vales marcados: "Marcar como assinados no papel" só aparece com pendente 
   const { ctx, nodes, saved, toasts } = screen();
   vm.runInContext('renderVales()', ctx);
   assert.equal(nodes.get('vales-papel-lote').hidden, true);
-  ctx.valeAlternarSelecao(box('V3', true));
+  ctx.valeAlternarSelecao('V3', true);
   assert.equal(nodes.get('vales-papel-lote').hidden, true, 'só o já assinado marcado: botão escondido');
-  ctx.valeAlternarSelecao(box('V1', true));
-  ctx.valeAlternarSelecao(box('V2', true));
+  ctx.valeAlternarSelecao('V1', true);
+  ctx.valeAlternarSelecao('V2', true);
   assert.equal(nodes.get('vales-papel-lote').hidden, false);
   assert.equal(nodes.get('vales-papel-lote').textContent, 'Marcar 2 como assinados no papel');
   await ctx.valeMarcarPapelLote();
@@ -121,14 +121,14 @@ test('vales marcados: "Marcar como assinados no papel" só aparece com pendente 
 test('vales marcados: cancelar não grava; falha num vale avisa e mantém ele marcado', async () => {
   const cancel = screen({ confirmAnswer: false });
   vm.runInContext('renderVales()', cancel.ctx);
-  cancel.ctx.valeAlternarSelecao(box('V1', true));
+  cancel.ctx.valeAlternarSelecao('V1', true);
   await cancel.ctx.valeMarcarPapelLote();
   assert.equal(cancel.saved.length, 0);
 
   const fail = screen({ failId: 'V2' });
   vm.runInContext('renderVales()', fail.ctx);
-  fail.ctx.valeAlternarSelecao(box('V1', true));
-  fail.ctx.valeAlternarSelecao(box('V2', true));
+  fail.ctx.valeAlternarSelecao('V1', true);
+  fail.ctx.valeAlternarSelecao('V2', true);
   await fail.ctx.valeMarcarPapelLote();
   assert.deepEqual(fail.saved.map((v) => v.id), ['V1']);
   assert.deepEqual([...fail.ctx.sel], ['V2']);

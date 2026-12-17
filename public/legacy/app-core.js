@@ -6728,18 +6728,8 @@ function _valeFiltrosAtuais(){
 }
 
 function _valeListaFiltrada(){
-  const filtros=_valeFiltrosAtuais();
-  return VALES_DB.filter(function(v){
-    const mes=_valeMesChave(v);
-    if(filtros.mes&&mes!==filtros.mes)return false;
-    if(filtros.ano&&mes.slice(0,4)!==filtros.ano)return false;
-    if(filtros.dia){
-      const diaISO=String(v.data||'').includes('/')?String(v.data).split('/').reverse().join('-'):String(v.data||'');
-      if(diaISO!==filtros.dia)return false;
-    }
-    const funcionario=FUNCIONARIOS.find(f=>f&&f.mat===v.mat);
-    return funcionario?_erpFiltroFuncionario(funcionario,filtros.situacao):filtros.situacao!=='ativos';
-  });
+  const view=typeof window!=='undefined'&&window.erpVoucherListView;
+  return view&&typeof view.filtered==='function'?view.filtered():[];
 }
 
 function valeVerTodos(){
@@ -6791,7 +6781,8 @@ function valeGerarTodosRecibosMes(){
   if(lista.length>300){showToast('Para imprimir mais de 300 recibos, selecione um período menor.','error',7000);return;}
   const win=window.open('','_blank','width=950,height=850');
   if(!win){ showToast('Permita pop-ups no navegador para gerar os recibos.','error',5000); return; }
-  const titulo=(filtros.dia?filtros.dia.split('-').reverse().join('/'):filtros.mes||filtros.ano||'Todos os períodos')+(marcados.length?' · vales marcados':'');
+  const busca=String((window.erpVoucherListView&&typeof window.erpVoucherListView.query==='function'&&window.erpVoucherListView.query())||'').trim();
+  const titulo=(filtros.dia?filtros.dia.split('-').reverse().join('/'):filtros.mes||filtros.ano||'Todos os períodos')+(busca?' · busca: '+busca:'')+(marcados.length?' · vales marcados':'');
   let paginas='';
   for(let i=0;i<lista.length;i+=2){
     paginas+='<div class="folha-recibos">'+_valeReciboHtml(lista[i],true);
@@ -7286,79 +7277,11 @@ function verCustoAnual(){
   document.getElementById('modal-ov').classList.add('open');
 }
 
-function renderVales(){
-  const tb=document.getElementById('tb-vales');
-  if(!tb) return;
-  const valorValido=v=>{const n=Number(v);return Number.isFinite(n)&&n>0&&n<=10000000?Math.round(n*100)/100:0;};
-  const fmt=function(v){return _numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});};
-  const filtroMes=_valeMesFiltroAtual();
-  const listaFiltrada=_valeListaFiltrada();
-  const agora=new Date();
-  const mesKpi=filtroMes||agora.getFullYear()+'-'+String(agora.getMonth()+1).padStart(2,'0');
-  const doMes=VALES_DB.filter(function(v){return _valeMesChave(v)===mesKpi;});
-  const totalMes=doMes.reduce(function(s,v){return s+valorValido(v.valor);},0);
-  const totalGeral=VALES_DB.reduce(function(s,v){return s+valorValido(v.valor);},0);
+function _valeListaSnapshot(){
   const cfgV=(ERP_BUSINESS_CONFIG&&ERP_BUSINESS_CONFIG.employeeBenefits)||{};
-  const diaVale=Math.max(1,Math.min(31,Number(cfgV.voucherPaymentDay)||20));
-  const tituloVales=document.getElementById('vales-titulo');
-  const kMes=document.getElementById('kpi-vales-mes');
-  const kSub=document.getElementById('kpi-vales-mes-sub');
-  const kAberto=document.getElementById('kpi-vales-aberto');
-  const kTotal=document.getElementById('kpi-vales-total');
-  const count=document.getElementById('vales-filtro-count');
-  const [anoK,mnK]=mesKpi.split('-');
-  const nomeMesK=new Date(Number(anoK),Number(mnK)-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
-  if(tituloVales) tituloVales.textContent='💳 Controle de Vales – Pagamento Dia '+diaVale;
-  if(kMes) kMes.textContent='R$ '+fmt(totalMes);
-  if(kSub) kSub.textContent='Dia '+diaVale+' · '+nomeMesK;
-  if(kAberto) kAberto.textContent=String(doMes.length);
-  if(kTotal) kTotal.textContent='R$ '+fmt(totalGeral);
-  if(count) count.textContent='Registros exibidos: '+listaFiltrada.length+' · Histórico geral preservado';
-  if(listaFiltrada.length===0){
-    _erpPaginarDados('vales',[],'tb-vales',renderVales);
-    tb.innerHTML='<tr><td colspan="10" style="color:var(--gray);text-align:center;padding:20px">Nenhum vale encontrado para o período selecionado</td></tr>';
-    _valeAtualizarSelecaoUI();
-    return;
-  }
-  const sorted=listaFiltrada.slice().sort(function(a,b){
-    const pa=String(a&&a.data||'').split('/'), pb=String(b&&b.data||'').split('/');
-    const da=pa.length===3?new Date(Number(pa[2]),Number(pa[1])-1,Number(pa[0])).getTime():Date.parse(a&&a.data||'')||0;
-    const db=pb.length===3?new Date(Number(pb[2]),Number(pb[1])-1,Number(pb[0])).getTime():Date.parse(b&&b.data||'')||0;
-    const createdA=Date.parse(a?.criadoEm||'')||0,createdB=Date.parse(b?.criadoEm||'')||0;
-    return createdB-createdA||db-da||String(b?.id||'').localeCompare(String(a?.id||''));
-  });
-  const pagina=_erpPaginarDados('vales',sorted,'tb-vales',renderVales,{searchable:true,placeholder:'Pesquisar vale, funcionário ou observação...',text:v=>{const f=FUNCIONARIOS.find(x=>x.mat===v.mat);return [v.mat,f?.nome,v.data,v.mes,v.obs,v.forma].join(' ');}});
-  tb.innerHTML=pagina.map(function(v){
-    const vid=encodeURIComponent(String(v.id||'')).replace(/'/g,'%27');
-    const f=FUNCIONARIOS.find(function(x){return x.mat===v.mat;});
-    const nome=f?f.nome:v.mat;
-    const historico=!f||_erpHistoricoSomenteLeitura(f);
-    const assBadge=_valeSeloAssinatura(v,'2px 8px');
-    const papel=_valeAssinadoPapel(v);
-    const botaoPapel=v.assinatura?'':papel
-      ?'<button class="btn-edit" style="font-size:.72rem;background:#fff;color:#6d4c00;border:1px solid #e0c36a" onclick="valeDesfazerPapelPorId(\''+vid+'\')" title="Voltar para Pendente">↩ Desfazer</button>'
-      :'<button class="btn-edit" style="font-size:.72rem;background:#fff8e1;color:#6d4c00;border:1px solid #e0c36a" onclick="valeAssinadoPapelPorId(\''+vid+'\')" title="O funcionário assinou o recibo impresso">📝 Papel</button>';
-    const marcado=_VALES_SELECIONADOS.has(String(v.id||''));
-    return '<tr'+(marcado?' class="vale-marcado"':'')+'>'+ 
-      '<td class="vale-sel-col"><input type="checkbox" class="vale-sel" data-vale-id="'+vid+'"'+(marcado?' checked':'')+(v.id?'':' disabled')+' aria-label="Marcar vale para imprimir" onchange="valeAlternarSelecao(this)"></td>'+ 
-      '<td>'+esc(v.mat||'—')+'</td>'+ 
-      '<td>'+esc(_fmtDataBR(v.data)||'—')+'</td>'+ 
-      '<td>'+esc(v.mes||'—')+'</td>'+ 
-      '<td><b>'+esc(nome||'—')+'</b>'+(historico?' <small style="color:#7b5792">(Inativo / histórico)</small>':'')+'</td>'+ 
-      '<td style="font-weight:700">'+(valorValido(v.valor)?'R$ '+fmt(v.valor):'<span style="color:#b42318">Valor inválido — revisar</span>')+'</td>'+ 
-      '<td>'+esc(v.forma||'—')+'</td>'+ 
-      '<td style="font-size:.78rem">'+esc(v.obs||'—')+'</td>'+ 
-      '<td style="white-space:nowrap;text-align:center">'+assBadge+
-        '<br><div style="margin-top:4px;display:flex;gap:4px;justify-content:center">'+
-        (papel?'':'<button class="btn-edit" style="font-size:.72rem;background:#1565c0;color:#fff" onclick="valeAssinarPorId(\''+vid+'\')" title="Capturar assinatura">✍️ Assinar</button>')+
-        botaoPapel+
-        '<button class="btn-edit" style="font-size:.72rem;background:#2e7d32;color:#fff" onclick="valeGerarReciboPorId(\''+vid+'\')" title="Gerar recibo">📄 Recibo</button>'+ 
-        '</div></td>'+ 
-      '<td style="white-space:nowrap">'+(historico?'<span style="color:#66756e;font-size:.78rem">Somente leitura</span>':'<button class="btn-edit" onclick="editValePorId(\''+vid+'\')" title="Editar" style="margin-right:4px">✏️</button><button class="btn-edit-danger" onclick="excluirValePorId(\''+vid+'\')" title="Excluir">🗑️</button>')+'</td>'+ 
-      '</tr>';
-  }).join('');
-  _valeAtualizarSelecaoUI();
+  return {vouchers:VALES_DB,employees:FUNCIONARIOS,filters:_valeFiltrosAtuais(),selected:Array.from(_VALES_SELECIONADOS),paymentDay:cfgV.voucherPaymentDay};
 }
+function renderVales(){}
 
 const _VALES_SELECIONADOS=new Set();
 function _valeSelecionadosNoFiltro(lista){
@@ -7367,8 +7290,6 @@ function _valeSelecionadosNoFiltro(lista){
 function _valeAtualizarSelecaoUI(){
   const lista=_valeListaFiltrada();
   const marcados=_valeSelecionadosNoFiltro(lista).length;
-  const todos=document.getElementById('vales-sel-todos');
-  if(todos){ todos.checked=lista.length>0&&marcados===lista.length; todos.indeterminate=marcados>0&&marcados<lista.length; }
   const imprimir=document.getElementById('vales-print-lote');
   if(imprimir) imprimir.textContent=marcados?'Imprimir '+marcados+(marcados>1?' marcados':' marcado'):'Imprimir recibos em lote';
   const limpar=document.getElementById('vales-sel-limpar');
@@ -7380,13 +7301,11 @@ function _valeAtualizarSelecaoUI(){
     papel.textContent='Marcar '+pendentes+(pendentes>1?' como assinados':' como assinado')+' no papel';
   }
 }
-function valeAlternarSelecao(el){
-  const id=decodeURIComponent(String(el&&el.getAttribute('data-vale-id')||''));
+function valeAlternarSelecao(id,marcado){
+  id=String(id||'');
   if(!id) return;
-  if(el.checked) _VALES_SELECIONADOS.add(id); else _VALES_SELECIONADOS.delete(id);
-  const linha=el.closest&&el.closest('tr');
-  if(linha) linha.classList.toggle('vale-marcado',!!el.checked);
-  _valeAtualizarSelecaoUI();
+  if(marcado) _VALES_SELECIONADOS.add(id); else _VALES_SELECIONADOS.delete(id);
+  renderVales();
 }
 function valeMarcarTodos(marcar){
   _valeListaFiltrada().forEach(function(v){
@@ -7400,6 +7319,8 @@ function valeLimparSelecao(){
   _VALES_SELECIONADOS.clear();
   renderVales();
 }
+
+window.erpVoucherListBridge={snapshot:_valeListaSnapshot,toolbar:_valeAtualizarSelecaoUI};
 
 function valeIndicePorId(encoded){
   const id=decodeURIComponent(String(encoded||''));
@@ -17917,11 +17838,10 @@ function initDespesas(){
 
       function populateViagemSelects(){
         const motSel=document.getElementById('vg-motorista');
-        const filSel=document.getElementById('vg-fil-mot');
-        if(!motSel||!filSel) return;
+        if(!motSel) return;
         
         const funs=(FUNCIONARIOS||[]).filter(f=>f.status!=='Inativo');
-        [motSel,filSel].forEach((sel,i)=>{
+        [motSel].forEach((sel,i)=>{
           const curVal=sel.value;
           while(sel.options.length>1) sel.remove(1);
           funs.forEach(fn=>{
@@ -19174,6 +19094,79 @@ function initDespesas(){
         setTimeout(function(){ var tel=String((forn&&(forn.wpp||forn.tel))||'').replace(/\D/g,''); window.open('https://wa.me/'+(tel?'55'+tel:''),'_blank'); },800);
       }
 
+      function _viagemListaSnapshot(){
+        const limite=document.getElementById('vg-limite-alim');
+        return {trips:VIAGEM_DB,employees:FUNCIONARIOS,mealLimit:limite?limite.value:''};
+      }
+      window.erpTripListBridge={snapshot:_viagemListaSnapshot};
+
+      function _viagemAcerto(v){
+        const pos=x=>{ const n=Number(x); return Number.isFinite(n)&&n>0?n:0; };
+        if(!v) return 0;
+        if(v.acertoDevolucao!=null&&v.acertoDevolucao!==''&&Number.isFinite(Number(v.acertoDevolucao))) return Number(v.acertoDevolucao);
+        const alim=pos(v.totalRefeicoes!==undefined?v.totalRefeicoes:Number(v.cafeManha||0)+Number(v.almoco||0)+Number(v.cafeTarde||0)+Number(v.janta||0));
+        return pos(v.dinheiroAlim)-(alim+pos(v.gastosExtras));
+      }
+
+      function _viagemRef(id){
+        if(!window._fbDB||!firebase?.auth?.().currentUser) throw new Error('Firebase indisponível ou sessão expirada.');
+        if(!/^[a-zA-Z0-9_-]+$/.test(String(id||''))) throw new Error('Identificador da viagem inválido.');
+        return window._fbDB.ref('erp/viagem/'+id);
+      }
+
+      async function _viagemGravarBaixa(id,alterar){
+        let motivo='';
+        const result=await _rtdbTransacao(_viagemRef(id),function(atual){
+          if(!atual||typeof atual!=='object'){ motivo='A viagem não foi encontrada no Firebase. Atualize a tela.'; return undefined; }
+          const r=alterar(atual);
+          if(typeof r==='string'){ motivo=r; return undefined; }
+          motivo='';
+          return r;
+        });
+        if(!result.committed) throw new Error(motivo||'A gravação não foi confirmada pelo Firebase.');
+        const salvo=result.snapshot&&typeof result.snapshot.val==='function'?result.snapshot.val():null;
+        const idx=VIAGEM_DB.findIndex(v=>v&&v.id===id);
+        if(idx>=0&&salvo) VIAGEM_DB[idx]=salvo;
+        saveDB();
+        renderViagens();
+      }
+
+      async function viagemDarBaixa(id){
+        const v=VIAGEM_DB.find(x=>x&&x.id===id);
+        if(!v){ showToast('Viagem não encontrada. Atualize a tela.','error'); return false; }
+        if(v.acertoQuitado===true){ showToast('O acerto desta viagem já tem baixa.','info'); return false; }
+        const valor=Math.round(_viagemAcerto(v)*100)/100;
+        if(Math.abs(valor)<0.005){ showToast('Esta viagem não tem acerto a fazer.','info'); return false; }
+        const periodo=(v.data?v.data.split('-').reverse().join('/'):'—')+' a '+(v.volta?v.volta.split('-').reverse().join('/'):'—');
+        const texto=valor>0?'O motorista devolveu R$ '+fmt(valor):'A empresa reembolsou R$ '+fmt(Math.abs(valor));
+        if(!confirm('Dar baixa no acerto da viagem de '+(v.motorista||'motorista')+' ('+periodo+')?\n'+texto+'.')) return false;
+        try{
+          await _viagemGravarBaixa(id,function(atual){
+            if(atual.acertoQuitado===true) return 'O acerto desta viagem já recebeu baixa em outro computador.';
+            if(Math.abs(_viagemAcerto(atual)-valor)>=0.005) return 'O acerto desta viagem mudou em outro computador. Atualize a tela e confira o valor.';
+            return Object.assign({},atual,{acertoQuitado:true,acertoQuitadoEm:_hojeISO(),acertoQuitadoPor:(typeof cu!=='undefined'&&cu&&cu.name)||'',acertoQuitadoValor:valor});
+          });
+          showToast('Baixa do acerto registrada.','success');
+          return true;
+        }catch(error){ showToast('Não foi possível dar baixa: '+error.message,'error',8000); return false; }
+      }
+
+      async function viagemDesfazerBaixa(id){
+        const v=VIAGEM_DB.find(x=>x&&x.id===id);
+        if(!v||v.acertoQuitado!==true){ showToast('Esta viagem não tem baixa para desfazer.','info'); return false; }
+        if(!confirm('Voltar o acerto da viagem de '+(v.motorista||'motorista')+' para pendente?')) return false;
+        try{
+          await _viagemGravarBaixa(id,function(atual){
+            if(atual.acertoQuitado!==true) return 'A baixa desta viagem já foi desfeita em outro computador.';
+            const novo=Object.assign({},atual);
+            delete novo.acertoQuitado; delete novo.acertoQuitadoEm; delete novo.acertoQuitadoPor; delete novo.acertoQuitadoValor;
+            return novo;
+          });
+          showToast('O acerto voltou para pendente.','success');
+          return true;
+        }catch(error){ showToast('Não foi possível desfazer a baixa: '+error.message,'error',8000); return false; }
+      }
+
       function excluirViagem(id){
         if(!confirm('Excluir esta viagem?')) return;
         const idx=VIAGEM_DB.findIndex(v=>v.id===id);
@@ -19183,59 +19176,7 @@ function initDespesas(){
       function renderViagens(){
         populateViagemSelects();
         loadViagemLimite();
-        const filMot=(document.getElementById('vg-fil-mot')||{}).value||'';
-        const filMes=(document.getElementById('vg-fil-mes')||{}).value||'';
-        let list=VIAGEM_DB.filter(v=>{
-          if(filMot && v.motorista!==filMot) return false;
-          if(filMes && !v.data.startsWith(filMes)) return false;
-          return true;
-        }).sort((a,b)=>b.data.localeCompare(a.data));
-        const tb=document.getElementById('tb-viagens');
-        if(!tb) return;
-        if(!list.length){
-          tb.innerHTML='<tr><td colspan="13" style="text-align:center;color:#aaa;padding:20px">Nenhuma viagem registrada.</td></tr>';
-        } else {
-          const limiteAlimEl=document.getElementById('vg-limite-alim');
-          const limiteAlim=limiteAlimEl?parseFloat(limiteAlimEl.value)||0:0;
-          tb.innerHTML=list.map(v=>{
-            const dt=v.data?v.data.split('-').reverse().join('/'):'';
-            const dv=v.volta?v.volta.split('-').reverse().join('/'):'—';
-            const nd=v.numDiarias||1;
-            const alim=v.totalRefeicoes!==undefined?v.totalRefeicoes:(v.cafeManha||0)+(v.almoco||0)+(v.cafeTarde||0)+(v.janta||0);
-            const alimDia=nd>0?alim/nd:alim;
-            const totalDiar=v.totalDiarias!==undefined?v.totalDiarias:(v.diaria||0)*nd;
-            const limTotal=limiteAlim*nd;
-            let statusAlim='';
-            if(limiteAlim>0){
-              if(alim<=limTotal){
-                statusAlim='<span style="color:#27ae60;font-weight:700">✅ OK</span>';
-              } else {
-                const excesso=alim-limTotal;
-                statusAlim='<span style="color:#e74c3c;font-weight:700">⚠️ +R\$ '+fmt(excesso)+'</span>';
-              }
-            } else {
-              statusAlim='<span style="color:#aaa;font-size:.8rem">—</span>';
-            }
-            return '<tr>'
-              +'<td>'+dt+'</td>'
-              +'<td>'+dv+'</td>'
-              +'<td>'+v.motorista+'</td>'
-              +'<td>'+(v.destino||'')+'</td>'
-              +'<td style="text-align:center;font-weight:600">'+nd+'</td>'
-              +'<td style="text-align:right">R\$ '+fmt(v.diaria||0)+'</td>'
-              +'<td style="text-align:right">R\$ '+fmt(v.pernoite||0)+'</td>'
-              +'<td style="text-align:right;font-weight:600;color:#6a0dad">R\$ '+fmt(v.vlrDia||(v.diaria||0)+(v.pernoite||0))+'</td>'
-              +'<td style="text-align:right;font-weight:700;color:var(--primary);background:#e8f5e9">R\$ '+fmt(totalDiar)+'</td>'
-              +'<td style="text-align:right;font-weight:700;background:#fff8e1" title="☕Café M: R$'+fmt(v.cafeManha||0)+' | 🍽️Almoço: R$'+fmt(v.almoco||0)+' | ☕Café T: R$'+fmt(v.cafeTarde||0)+' | 🍴Janta: R$'+fmt(v.janta||0)+'">R\$ '+fmt(alim)+'</td>'
-              +'<td style="text-align:right;font-weight:700;color:'+(limiteAlim>0&&alimDia>limiteAlim?'#e74c3c':'#e67e22')+';background:#fff8e1">R\$ '+fmt(alimDia)+'/dia</td>'
-              +'<td>'+statusAlim+'</td>'
-              +(v.dinheiroAlim>0?(v.trocoAlim>=0?'<td style="text-align:right;font-weight:700;color:#1a5e2a">🔄 R$ '+fmt(v.trocoAlim)+'</td>':'<td style="text-align:right;font-weight:700;color:#c0392b">⚠️ -R$ '+fmt(Math.abs(v.trocoAlim))+'</td>'):'<td style="text-align:right;color:#aaa;font-size:.8rem">—</td>')
-              +'<td style="text-align:right;color:#aaa;font-size:.85rem">R\$ '+fmt(v.combustivel||0)+'</td>'
-              +'<td style="font-size:.8rem;color:#888">'+(v.obs||'')+'</td>'
-              +'<td style="white-space:nowrap"><button class="btn-edit" data-id="'+v.id+'" onclick="editViagem(this.dataset.id)" title="Editar" style="margin-right:4px">✏️</button><button class="btn-excluir" data-id="'+v.id+'" onclick="excluirViagem(this.dataset.id)" title="Excluir">🗑️</button></td>'
-              +'</tr>';
-          }).join('');
-        }
+        if(window.erpTripListView&&typeof window.erpTripListView.render==='function') window.erpTripListView.render();
         
         const totDiarPago=VIAGEM_DB.reduce((s,v)=>s+(v.totalDiarias!==undefined?v.totalDiarias:(v.diaria||0)*(v.numDiarias||1)),0);
         const totAlim=VIAGEM_DB.reduce((s,v)=>s+(v.cafeManha||0)+(v.almoco||0)+(v.cafeTarde||0)+(v.janta||0),0);
@@ -19371,6 +19312,10 @@ function initDespesas(){
           totCm+=cm; totAl+=al; totCt+=ct; totJa+=ja;
         });}
         const totalRefeicoes=totCm+totAl+totCt+totJa;
+        const extraEl=document.getElementById('p3-vg-edit-extra');
+        const gastosExtras=extraEl?Math.max(0,_parseValorBR(extraEl.value)||0):Math.max(0,Number(VIAGEM_DB[idx].gastosExtras)||0);
+        const dinheiroAlimEdit=parseFloat((document.getElementById('vg-edit-dinheiro-alim')||{}).value)||0;
+        const totalDespesasAprovadas=Math.round((totalRefeicoes+gastosExtras)*100)/100;
         VIAGEM_DB[idx]={
           ...VIAGEM_DB[idx],
           motorista:document.getElementById('vg-edit-motorista').value,
@@ -19381,6 +19326,8 @@ function initDespesas(){
           combustivel:parseFloat(document.getElementById('vg-edit-comb').value)||0,
           dinheiroAlim:parseFloat((document.getElementById('vg-edit-dinheiro-alim')||{}).value)||0,
           trocoAlim:(()=>{ const d=parseFloat((document.getElementById('vg-edit-dinheiro-alim')||{}).value)||0; return d>0?d-totalRefeicoes:null; })(),
+          gastosExtras, totalDespesasAprovadas,
+          acertoDevolucao:Math.round((dinheiroAlimEdit-totalDespesasAprovadas)*100)/100,
           obs:document.getElementById('vg-edit-obs').value,
           total:totalDiarias
         };

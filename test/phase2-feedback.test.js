@@ -59,7 +59,7 @@ test('EPI mostra somente histórico do funcionário selecionado e permite editar
 });
 
 test('Frota e viagens recebem visual orientado a histórico e etapas',()=>{
-  has('p2-frota-timeline','Todos os status','phase2DateKey','phase2-step','phase2-trip-history-cards','phase2-trip-legacy-table','Informações detalhadas da viagem','data-trip-delete','v.totalRefeicoes','v.totalDiarias','v.acertoDevolucao');
+  has('p2-frota-timeline','Todos os status','phase2DateKey','phase2-step','v.totalRefeicoes','v.totalDiarias');
 });
 
 test('Fiscal possui cadastro independente completo e lançamento usa somente cadastro fiscal',()=>{
@@ -81,7 +81,9 @@ test('Contas da Dona não depende da permissão de uma tab inexistente no legado
 });
 
 test('viagem usa os campos reais persistidos pelo legado e pela Fase 1',()=>{
-  has('v.totalRefeicoes','v.gastosExtras','v.dinheiroAlim','v.totalDiarias','v.acertoDevolucao');
+  has('v.totalRefeicoes','v.gastosExtras','v.totalDiarias');
+  const trips=fs.readFileSync(path.join(root,'web/modules/trips/domain/trips.ts'),'utf8');
+  for(const field of ['trip.totalRefeicoes','trip.gastosExtras','trip.dinheiroAlim','trip.totalDiarias','trip.acertoDevolucao'])assert.ok(trips.includes(field),field);
   assert.ok(css.includes('.phase2-trip-history-item .settle.warn b'));
 });
 
