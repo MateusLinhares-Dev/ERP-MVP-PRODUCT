@@ -224,6 +224,50 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
 
+## Agenda de entregas em React; busca de nome com Enter escolhe o nome digitado (18/12/2026, v356)
+
+A Agenda é usada todo dia: 373 agendamentos na cópia da produção de 18/12 (132 em dezembro), 371 de fornecedor e 2 de cliente. A tela era montada pelo `public/legacy/app-agenda.js` e remendada pelo `public/modules/phase1/phase1-agenda.js` (serviços, cadastro rápido de cliente, forma de pagamento, WhatsApp guardado).
+
+**O que mudou para quem usa:**
+- O visual e os botões são os mesmos: modo do WhatsApp, quadros do dia, linha do tempo de 30 em 30 minutos (06:00 a 18:30), semana, calendário do mês e a janela de detalhes com WHATS, CHEGOU, CANCELAR/VOLTAR e DELETAR.
+- "Agendar entrega" abre numa janela, com o dia e o horário do clique já preenchidos e começando em Fornecedor.
+- A busca de nome filtra sem acento e aceita as setas, Enter e Esc. O Esc fecha só a lista de nomes; o segundo Esc fecha a janela.
+- Ao clicar num dia do calendário, a linha do tempo mostra esse dia.
+
+**Defeito corrigido na nova busca (achado no teste, antes de publicar):** quando o texto digitado ficava igual a um cadastro, a lista voltava a mostrar todos os nomes e o Enter escolhia o primeiro da lista inteira. Agora a lista é sempre filtrada e o nome igual ao digitado vem primeiro (`nameMatches`).
+
+**Gravação (as mesmas regras de antes):**
+- Novo agendamento e repetição entram em `erp/agendaEntregas` pela sincronia por chave (`_syncAgenda.novoId()`), com uma gravação para todas as repetições.
+- A situação é gravada campo a campo (`agendaStatus`, sem mudança).
+- O WhatsApp digitado também é gravado campo a campo (`agendaEntregas/<id>/whats`). Antes ia no lote do `saveDB`. Se a nuvem recusar, a tela volta o número e avisa.
+- A exclusão pergunta uma vez só, na janela de detalhes. Antes, a pergunta ficava dentro do `agendaExcluir`.
+- Serviços continuam em `/api/agenda/services`. Clientes de quem não tem a permissão "Clientes" continuam vindo de `/api/master-data/customers`, e o cadastro rápido continua em `erpCustomerRequest` com `source: 'agenda'`.
+
+**Código:**
+- Regras: [web/modules/agenda/domain/agenda.ts](../web/modules/agenda/domain/agenda.ts).
+- Linha do tempo e calendário: `ui/AgendaBoard.tsx`.
+- Janelas e tela: `ui/Agenda.tsx`, ligada em `web/erp/agenda.tsx`.
+- O `app-agenda.js` ficou só com a gravação (`agendaCriar`, `agendaStatus`, `agendaExcluir`, `agendaGuardarWhats`) e a ponte `erpAgendaBridge`. `agendaRender` chama `erpAgendaView`.
+- Saíram `public/modules/phase1/phase1-agenda.js` e `.css`.
+
+Testes:
+- `test/agenda-web.test.js`, `test/agenda-status.test.js` e `test/agenda-timeline-scroll.test.js`;
+- ajustes em `agenda-quick-customer`, `agenda-searchable-select`, `erp-critical-integrations`, `catalog-sync-and-help-publication`, `help-article-edit-and-agenda-services`, `phase1-requirements` e `supplier-ledger-permissions`.
+
+Na tela, com a cópia da produção de 18/12 e dois computadores (a segunda pessoa sem a permissão "Clientes"), passaram 27 verificações:
+- agendar com serviço, pagamento e situação;
+- o outro computador vê sem F5, e a rolagem não mexe;
+- WhatsApp pede o número, guarda e não pergunta de novo;
+- CHEGOU;
+- cadastro rápido de cliente;
+- serviço novo e excluído;
+- repetição semanal por um mês (5 entregas);
+- excluir com cancelar e confirmar, e a exclusão chega no outro computador;
+- modo WhatsApp Web;
+- F5 mantém tudo.
+
+Na varredura de cliques de todas as abas, nenhum problema.
+
 ## Conciliação: o quadradinho abre a movimentação marcada; parcial sem mudança não é regravada (18/12/2026, v355)
 
 **Queixa (18/12, 10h23):** "a tarifa eu já lancei, daí não sai dali e não aparece no extrato". Era a conciliação do Sicredi (BC-001, as 269 movimentações importadas em 17/12).

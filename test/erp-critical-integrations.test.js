@@ -4,47 +4,29 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-const agendaSrc = read('public/modules/phase1/phase1-agenda.js');
+const agendaScreen = read('web/modules/agenda/ui/Agenda.tsx');
+const agendaDomain = read('web/modules/agenda/domain/agenda.ts');
 const supplierSrc = read('public/legacy/supplier-compat.js');
 const bankSrc = read('public/modules/phase3/phase3-homologation.js');
 const matrixSrc = read('public/modules/final-ops/final-ops.js');
 const apiSrc = read('server/modules/training/application/training-matrix.ts');
 const endpointSrc = read('api/training/matrix.ts');
 
-function agendaFixture(remote={}) {
-  const begin=agendaSrc.indexOf('const agendaRemoteParties=');
-  const end=agendaSrc.indexOf('function esc(v)',begin);
-  assert.ok(begin>=0&&end>begin,'Agenda utiliza o código de atualização real');
-  const refresh=[];
-  const select={value:'',options:[],replaceChildren(){this.options=[];},append(item){this.options.push(item);}};
-  const type={value:'Cliente'},status={textContent:''};
-  const document={getElementById(id){return id==='agd-novo-nome'?select:id==='agd-novo-tipo'?type:id==='phase1-agenda-party-status'?status:null;},createElement(){return {value:'',textContent:''};}};
-  const context={document,console,CLIENTES:[{nome:'Cliente cadastrado localmente',status:'Ativo'}],FORNECEDORES:[],
-    global:{ERPRefreshSearchableSelect(id){refresh.push(id);},__businessRepository:{async read(k){return remote[k]||{};}}}};
-  vm.createContext(context);
-  vm.runInContext(agendaSrc.slice(begin,end) + '\nglobal.__testAgenda={refresh:agendaRefreshParties,render:agendaRenderPartyOptions};',context);
-  return {select,type,status,refresh,api:context.global.__testAgenda};
-}
-
 test('Agenda: mostra clientes recém-salvos no Firebase sem F5 e mantém a seleção',async()=>{
-  const fixture=agendaFixture({clientes:{'cli-1':{nome:'DANIELA EXEMPLO',status:'Ativo'},'cli-2':{nome:'DANIELA INATIVA',status:'Inativo'}}});
-  await fixture.api.refresh('Cliente');
-  assert.ok(fixture.select.options.some(x=>x.value==='DANIELA EXEMPLO'));
-  assert.ok(fixture.select.options.some(x=>x.value==='Cliente cadastrado localmente'));
-  assert.equal(fixture.select.options.some(x=>x.value==='DANIELA INATIVA'),false);
-  fixture.select.value='DANIELA EXEMPLO';
-  await fixture.api.refresh('Cliente');
-  assert.equal(fixture.select.value,'DANIELA EXEMPLO');
-  assert.ok(fixture.refresh.length>0);
+  const {partyNames}=await import('../web/modules/agenda/domain/agenda.ts');
+  const local=[{nome:'Cliente cadastrado localmente',status:'Ativo'}];
+  const remote=Object.values({'cli-1':{nome:'DANIELA EXEMPLO',status:'Ativo'},'cli-2':{nome:'DANIELA INATIVA',status:'Inativo'},'cli-3':{nome:'daniela exemplo',status:'Ativo'}});
+  const names=partyNames([local,remote]);
+  assert.deepEqual(names,['Cliente cadastrado localmente','DANIELA EXEMPLO']);
+  assert.match(agendaScreen,/partyNames\(\[customers, remote\.Cliente\]\)/);
+  assert.match(agendaScreen,/if \(value !== shownValue\) \{\s*setShownValue\(value\);\s*setQuery\(value\);/);
 });
 
 test('Agenda: busca fornecedores ativos remotamente e não mantém seleção de cliente',async()=>{
-  const fixture=agendaFixture({fornecedores:{'f-1':{nome:'FORNECEDOR NOVO',status:'Ativo'}}});
-  fixture.type.value='Fornecedor';
-  fixture.select.value='Cliente cadastrado localmente';
-  await fixture.api.refresh('Fornecedor');
-  assert.ok(fixture.select.options.some(x=>x.value==='FORNECEDOR NOVO'));
-  assert.equal(fixture.select.value,'');
+  const {partyNames}=await import('../web/modules/agenda/domain/agenda.ts');
+  assert.deepEqual(partyNames([[],[{nome:'FORNECEDOR NOVO',status:'Ativo'},{nome:'APAGADO',status:'Excluído'}]]),['FORNECEDOR NOVO']);
+  assert.match(agendaScreen,/kind: e\.target\.value === 'Cliente' \? 'Cliente' : 'Fornecedor',\s*name: '',/);
+  assert.match(agendaScreen,/useEffect\(\(\) => \{\s*loadRemote\(form\.kind\);\s*\}, \[form\.kind, loadRemote\]\);/);
 });
 
 test('PIX: mensagem contém titular específico da conta, país e tipo',()=>{
@@ -83,27 +65,22 @@ test('Clientes: abertura de contas reutiliza editor multibanco completo',()=>{
 });
 
 test('Agenda: fornecedor excluído (BM SUCATAS, THIAGO HANSEN) não aparece de novo pela leitura direta do Firebase',async()=>{
-  const begin=agendaSrc.indexOf('const agendaRemoteParties=');
-  const end=agendaSrc.indexOf('function esc(v)',begin);
-  const select={value:'',options:[],replaceChildren(){this.options=[];},append(item){this.options.push(item);}};
-  const type={value:'Fornecedor'},status={textContent:''};
-  const document={getElementById(id){return id==='agd-novo-nome'?select:id==='agd-novo-tipo'?type:id==='phase1-agenda-party-status'?status:null;},createElement(){return {value:'',textContent:''};}};
-  const remote={fornecedores:{a:{id:'a',cod:'F617',nome:'BM SUCATA'},b:{id:'b',cod:'F510',nome:'BM SUCATAS'},c:{id:'c',cod:'F042',nome:'THIAGO HANSEN'},d:{id:'d',cod:'F202',nome:'THIAGO LEANDRO HANSEN OLIVEIRA'}}};
-  const context={document,console,CLIENTES:[],FORNECEDORES:[],FORN_DELETED:new Set(['F510','F042']),
-    global:{ERPRefreshSearchableSelect(){},__businessRepository:{async read(k){return remote[k]||{};}}}};
-  vm.createContext(context);
-  vm.runInContext(agendaSrc.slice(begin,end)+'\nglobal.__t={refresh:agendaRefreshParties};',context);
-  await context.global.__t.refresh('Fornecedor');
-  const names=select.options.map(x=>x.value).filter(Boolean);
-  assert.deepEqual(names,['BM SUCATA','THIAGO LEANDRO HANSEN OLIVEIRA']);
+  const {partyNames,withoutDeleted}=await import('../web/modules/agenda/domain/agenda.ts');
+  const remote=Object.values({a:{id:'a',cod:'F617',nome:'BM SUCATA'},b:{id:'b',cod:'F510',nome:'BM SUCATAS'},c:{id:'c',cod:'F042',nome:'THIAGO HANSEN'},d:{id:'d',cod:'F202',nome:'THIAGO LEANDRO HANSEN OLIVEIRA'}});
+  assert.deepEqual(partyNames([[],withoutDeleted(remote,new Set(['F510','F042']))]),['BM SUCATA','THIAGO LEANDRO HANSEN OLIVEIRA']);
+  assert.deepEqual(withoutDeleted(remote,['b']).map(r=>r.cod),['F617','F042','F202']);
+  assert.match(agendaScreen,/kind === 'Fornecedor' \? withoutDeleted\(rows, latest\.current\.deleted\) : rows/);
 });
 
-test('Agenda: lembrete usa o WhatsApp do cadastro (campo wpp), guarda o número digitado e começa em Fornecedor',()=>{
-  assert.match(agendaSrc,/p\?\.wpp\|\|p\?\.whatsapp\|\|p\?\.tel/);
-  assert.match(agendaSrc,/rememberPhone\(a,phone\)/);
-  assert.match(agendaSrc,/phone\.length<10/);
-  assert.match(agendaSrc,/type\.value='Fornecedor'/);
-  assert.doesNotMatch(agendaSrc,/type\.value='Cliente';\n/);
+test('Agenda: lembrete usa o WhatsApp do cadastro (campo wpp), guarda o número digitado e começa em Fornecedor',async()=>{
+  const {appointments,phoneFor}=await import('../web/modules/agenda/domain/agenda.ts');
+  assert.match(agendaDomain,/digits\(row\.wpp \|\| row\.whatsapp \|\| row\.tel \|\| row\.telefone \|\| row\.celular\)/);
+  assert.equal(phoneFor('LUCAS','Cliente',[],[{nome:'Lucas',wpp:'(47) 98888-7777',tel:'47 3333-0000'}],[]),'47988887777');
+  const saved=appointments([{id:'1',nome:'SEM CADASTRO',whats:'47911112222',_upd:1},{id:'2',nome:'SEM CADASTRO',whats:'47933334444',_upd:2},{id:'3',nome:'SEM CADASTRO',whats:'123',_upd:3}]);
+  assert.equal(phoneFor('sem cadastro','Fornecedor',[],[],saved),'47933334444');
+  assert.match(agendaScreen,/port\.rememberPhone\(item\.id, typed\);/);
+  assert.match(agendaScreen,/typed\.length < 10/);
+  assert.match(agendaScreen,/kind: 'Fornecedor' as Kind,/);
   const ficha=read('web/erp/customer-statement.tsx');
   assert.match(ficha,/entry\.wpp \|\| entry\.whatsapp \|\| entry\.tel/);
 });

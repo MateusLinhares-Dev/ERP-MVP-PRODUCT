@@ -6,7 +6,7 @@ import { supplierLedger } from '../web/modules/supplier-ledger/domain/ledger.ts'
 
 const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
 const forms = readFileSync(new URL('../public/modules/master-data/master-data-forms.js', import.meta.url), 'utf8');
-const agenda = readFileSync(new URL('../public/legacy/app-agenda.js', import.meta.url), 'utf8');
+const agenda = readFileSync(new URL('../web/modules/agenda/ui/AgendaBoard.tsx', import.meta.url), 'utf8');
 const homologation = readFileSync(new URL('../public/modules/phase3/phase3-homologation.js', import.meta.url), 'utf8');
 
 const tickets = {
@@ -68,7 +68,7 @@ test('cadastros: o botão de ir para Clientes ou Fornecedores some para quem nã
 test('entrar no sistema não tenta ler calendário nem contas da dona sem permissão', () => {
   assert.match(homologation, /calendarClaims\.canCalendar!==true\)\)return false;/);
   assert.match(homologation, /ownerClaims\.canOwnerBills!==true\)return;/);
-  assert.match(agenda, /if\(mesmoDia\)\{ try\{ el\.scrollTop=rolagem; \}catch\(e\)\{\} \}/);
+  assert.match(agenda, /if \(!element \|\| view\.first < 0 \|\| shown\.current === day\) return;/);
 });
 
 test('funcionários, cheques e lista de compras: botão e escutas respeitam a permissão', () => {

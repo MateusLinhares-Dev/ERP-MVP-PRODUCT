@@ -67,11 +67,12 @@ test('agenda: sem "Clientes" continua sem poder editar, excluir ou criar fora da
 });
 
 test('tela da agenda: usa a lista do servidor sem a permissão Clientes e não cadastra em dobro', () => {
-  const agenda = readFileSync(new URL('../public/modules/phase1/phase1-agenda.js', import.meta.url), 'utf8');
+  const island = readFileSync(new URL('../web/erp/agenda.tsx', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../web/modules/agenda/ui/Agenda.tsx', import.meta.url), 'utf8');
   const route = readFileSync(new URL('../api/master-data/customers.ts', import.meta.url), 'utf8');
-  assert.match(agenda, /const viaServer=kind==='Cliente'&&!agendaReadsCustomersDirectly\(\);/);
-  assert.match(agenda, /fetch\('\/api\/master-data\/customers',\{method:'GET'/);
-  assert.match(agenda, /if\(agendaQuickSaving\)return;/);
-  assert.match(agenda, /action:'create',source:'agenda'/);
+  assert.match(island, /if \(kind === 'Cliente' && claims && claims\.canCustomers !== true\) \{\s*const data = await request\('\/api\/master-data\/customers', \{ method: 'GET' \}\);/);
+  assert.match(island, /return send\(\{ action: 'create', source: 'agenda', customer \}\)|await send\(\{ action: 'create', source: 'agenda', customer \}\)/);
+  assert.match(screen, /if \(saving\.current\) return;/);
+  assert.match(screen, /const existing = known\.find\(\(item\) => item\.trim\(\)\.toUpperCase\(\) === name\.toUpperCase\(\)\);\s*if \(existing\) \{\s*onSaved\(existing, null\);\s*return;/);
   assert.match(route, /GET: \{ access: 'user', handle: \(\{ identity \}\) => listAgendaCustomers\(identity\) \}/);
 });

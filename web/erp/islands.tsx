@@ -33,6 +33,7 @@ import { installStockList } from './stock.js';
 import { installCustomerStatement } from './customer-statement.js';
 import { installCashFlow } from './cash-flow.js';
 import { installSupplierPrices } from './supplier-prices.js';
+import { installAgenda } from './agenda.js';
 
 const CHEQUE_REPORT = 'adt-cheques-report';
 const roots = new Map<string, Root>();
@@ -270,3 +271,4 @@ installStockList();
 installCustomerStatement();
 installCashFlow();
 installSupplierPrices();
+installAgenda();
