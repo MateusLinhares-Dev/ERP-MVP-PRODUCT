@@ -115,18 +115,21 @@ test('API de ajuda usa ETag; serviço exige permissão e regras privadas',()=>{
  const endpoint=source('api/agenda/services.ts');assert.match(endpoint,/POST: \{/);assert.doesNotMatch(endpoint,/sameOrigin: 'optional'/);
  const rules=JSON.parse(source('database.rules.json')).rules.erpAgendaServices;
  assert.equal(rules['.read'],false);assert.equal(rules['.write'],false);
- const front=source('public/modules/phase1/phase1-agenda.js');
- assert.match(front,/Gerenciar/);assert.match(front,/api\/agenda\/services/);
+ const screen=source('web/modules/agenda/ui/Agenda.tsx');const island=source('web/erp/agenda.tsx');
+ assert.match(screen,/Gerenciar/);assert.match(island,/api\/agenda\/services/);
 });
 
-test('resposta de mutação da API de serviços corresponde ao contrato consumido pela interface',()=>{
+test('resposta de mutação da API de serviços corresponde ao contrato consumido pela interface',async()=>{
  const api=source('server/modules/agenda/application/agenda-services.ts');
- const front=source('public/modules/phase1/phase1-agenda.js');
+ const screen=source('web/modules/agenda/ui/Agenda.tsx');
+ const {servicesFrom}=await import('../web/modules/agenda/domain/agenda.ts');
  assert.match(api,/return \{ ok: true, changed: result\.changed, services: result\.items \}/);
  assert.match(api,/return \{ services: agendaServiceCatalog/);
- assert.match(front,/function servicesFromResponse\(data\)/);
- assert.match(front,/serviceCatalog=servicesFromResponse\(data\)/);
- assert.match(front,/serviceCatalog=servicesFromResponse\(result\)/);
- assert.match(front,/name\.length<3\|\|name\.length>80/);
- assert.match(front,/const services=Array\.isArray\(serviceCatalog\)\?serviceCatalog:\[\]/);
+ const list=[{id:'s1',name:'ENTREGA DE MATERIAL'},{id:'s2',name:'COLETA'}];
+ assert.deepEqual(servicesFrom({ok:true,changed:true,services:list}),list);
+ assert.deepEqual(servicesFrom({services:list}),list);
+ assert.throws(()=>servicesFrom({ok:true}),/lista de serviços inválida/);
+ assert.throws(()=>servicesFrom({services:[{id:1,name:'X'}]}),/lista de serviços inválida/);
+ assert.match(screen,/const list = servicesFrom\(data\);/);
+ assert.match(screen,/clean\.length < 3 \|\| clean\.length > 80/);
 });

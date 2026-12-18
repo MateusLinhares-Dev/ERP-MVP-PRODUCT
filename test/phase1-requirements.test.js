@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const root=path.resolve(import.meta.dirname,'..');
 const read=(p)=>fs.readFileSync(path.join(root,p),'utf8');
 const exists=(p)=>fs.existsSync(path.join(root,p));
-const modules=['phase1-requirements','phase1-store','phase1-dom','phase1-purchase','phase1-agenda','phase1-alerts','phase1-commercial','phase1-usability','phase1-finance','phase1-operations','phase1-fiscal-admin'];
+const modules=['phase1-requirements','phase1-store','phase1-dom','phase1-purchase','phase1-alerts','phase1-commercial','phase1-usability','phase1-finance','phase1-operations','phase1-fiscal-admin'];
 
 test('bootstrap carrega os módulos da Fase 1 depois do legado e da Prioridade 1',()=>{
   const bootstrap=read('public/app/bootstrap.js');
@@ -46,11 +46,13 @@ test('Compra de Sucata contém observação por item, peso bruto/líquido, desco
 });
 
 test('Agenda usa fluxo simples, cadastro rápido e template homologado do WhatsApp',()=>{
-  const s=read('public/modules/phase1/phase1-agenda.js');
-  for(const token of ['agd-novo-servico','agd-novo-pagamento','agd-novo-status','Cadastro rápido','Mais campos'])assert.match(s,new RegExp(token));
-  assert.match(s,/Oi \$\{a\.nome\}, tudo bem\?/);
-  assert.match(s,/PODENDO HAVER ATRASOS DEVIDO A DEMANDA\./);
-  assert.match(s,/Obrigada    🤝/);
+  const s=read('web/modules/agenda/ui/Agenda.tsx');
+  for(const token of ['id="ag-service"','id="ag-payment"','id="ag-status"','Cadastro rápido','Mais campos'])assert.match(s,new RegExp(token));
+  const domain=read('web/modules/agenda/domain/agenda.ts');
+  assert.match(domain,/Oi \$\{item\.name\}, tudo bem\?/);
+  assert.match(domain,/PODENDO HAVER ATRASOS DEVIDO A DEMANDA\./);
+  assert.match(domain,/Obrigada    🤝/);
+  assert.equal(exists('public/modules/phase1/phase1-agenda.js'),false);
 });
 
 test('Comercial simplifica Ficha Financeira; a venda (com recebimento no ato) está na tela React',()=>{

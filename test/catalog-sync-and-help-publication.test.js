@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url),'utf8');
 test('Agenda admite tanto cliente quanto fornecedor e consulta nomes atuais na abertura',()=>{
-  const agenda=read('modules/phase1/phase1-agenda.js');
-  assert.match(agenda,/ERPEnhanceSearchableSelect/);
+  const agenda=readFileSync(new URL('../web/modules/agenda/ui/Agenda.tsx',import.meta.url),'utf8');
+  const island=readFileSync(new URL('../web/erp/agenda.tsx',import.meta.url),'utf8');
+  const domain=readFileSync(new URL('../web/modules/agenda/domain/agenda.ts',import.meta.url),'utf8');
   assert.match(agenda,/TIPO DE CADASTRO/);
-  assert.doesNotMatch(agenda,/wrap\.style\.display='none'/);
-  assert.match(agenda,/erp:catalog-updated/);
-  assert.match(agenda,/ENTREGA DE MATERIAL/);
-  assert.match(agenda,/<select id="agd-novo-servico">/);
+  assert.match(agenda,/<option>Fornecedor<\/option>\s*<option>Cliente<\/option>/);
+  assert.match(island,/erp:catalog-updated/);
+  assert.match(domain,/ENTREGA DE MATERIAL/);
+  assert.match(agenda,/id="ag-service"/);
 });
 test('Fornecedores gravam pelo servidor e publicam atualizações entre módulos',()=>{
   const app=read('legacy/app-core.js');

@@ -241,6 +241,11 @@ O ERP antigo continua sendo a "casca" (menu, abas, login, sincronização). Cada
     - busca de fornecedor, busca de material, tabela com edição na linha, WhatsApp, impressão e imagem em `#precos-forn-app` (com `phase1-no-arrow-nav`, para as setas do phase1 não brigarem com as da tabela);
     - os dados vêm de `erpSupplierPricesBridge.snapshot()` e a gravação vai por `erpSupplierPricesBridge.save` (`_precoFornSalvarManual`); `renderPrecosFornTab` chama `erpSupplierPricesView`;
     - saíram `public/modules/pricing/purchase-price-table.*`; o `enhancePriceTables` do phase1 e o `ensurePriceSearch` do phase2 pulam a aba.
+  - Agenda de entregas (`web/modules/agenda/domain/agenda.ts`, `ui/AgendaBoard.tsx` e `ui/Agenda.tsx`, ligada em `web/erp/agenda.tsx`), 18/12/2026, v356:
+    - modo do WhatsApp, quadros, linha do tempo, semana, calendário e as janelas de novo agendamento e de detalhes em `#agenda-app`; `agendaRender` chama `erpAgendaView`;
+    - os dados vêm de `erpAgendaBridge.snapshot()` (`AGENDA_DB`, `getFornAtivos()`, `CLIENTES`, `FORN_DELETED`); a gravação continua no legado (`agendaCriar`, `agendaStatus`, `agendaExcluir`, `agendaGuardarWhats`);
+    - serviços (`/api/agenda/services`), lista de clientes pelo servidor sem a permissão "Clientes" e cadastro rápido (`erpCustomerRequest`) ficam na porta da `web/erp/agenda.tsx`;
+    - saíram `public/modules/phase1/phase1-agenda.js` e `.css`.
   - **`precosForn` só por transação:** a tabela de cada fornecedor (`erp/precosForn/<código>`) é gravada só por `_precoFornTransacao` (tela, lançamento e edição da compra pela `window.erpSupplierPriceUpdate`, troca de nome de material). O `saveDB` não envia `precosForn`; a leitura troca a tabela inteira de cada fornecedor pela da nuvem (`_fbPrecosFornDaNuvem`). Compra com data anterior à da tabela não troca o preço daquele material.
   - **Gravação direta no Firebase avisa os outros computadores:** quem grava por transação ou `ref().update()` sem passar pelo `saveDB` não muda `erp/_ts`, e os outros computadores não se atualizam. Depois dessas gravações, chame `_avisarOutrosComputadores()` (`app-core.js`, junta avisos seguidos em 300 ms) ou `window.__erpAvisarOutrosComputadores()` (`firebase-sync.js`). Já usam: vales e importação do cartão de ponto (v348). Não precisam: nós com ouvinte próprio (`tickets`, `chequesControle`, `listaCompras`, `alertState`) e gravações seguidas de `saveDB` com dado novo (baixa da viagem, almoxarifado).
   - **Aba aberta redesenha quando outro computador grava:** depois de mesclar os dados que chegaram, `_fbAtualizarAbaAtivaSilenciosamente` chama o desenho da aba ativa pelo mapa `_FB_RENDER_ABA` (`firebase-sync.js`). A chave é o id da aba sem `tab-` (ex.: `caminhoes`, não `frota`). Aba nova com dado compartilhado precisa entrar no mapa. Use o desenho que só refaz a lista, nunca a função que abre a aba: ela troca de subaba e refaz seletores de formulário. `test/sync-open-tab-refresh.test.js` reprova chave que não é aba e função que não existe.
@@ -273,7 +278,7 @@ O ERP antigo continua sendo a "casca" (menu, abas, login, sincronização). Cada
   2. Compra sucata (hoje metade navegador, metade servidor).
   3. Balança rodoviária.
   4. Painel (o Fluxo de caixa foi na v353).
-  5. Cartão de ponto, Agenda de entregas e Almoxarifado, as abas antigas mais usadas depois de Preços Forn. (v354).
+  5. Almoxarifado e Cartão de ponto, as abas antigas mais usadas depois da Agenda de entregas (v356). Na produção, em dezembro, o Cartão de ponto teve só uma importação do RH iD e nenhum lançamento manual.
 - **Limpeza feita na etapa 5:**
   - scripts avulsos de incidentes já resolvidos (fornecedor de teste F675, ticket T284, adiantamento excluído);
   - migrações únicas já aplicadas (`migrate:auth`, `migrate:storage`);
