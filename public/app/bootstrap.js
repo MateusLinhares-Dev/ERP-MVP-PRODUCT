@@ -175,7 +175,6 @@ async function main() {
   loadStyle('/modules/finance/advance-cheque-report.css');
   loadStyle('/modules/finance/advance-review.css');
   loadStyle('/modules/weighing/road-weighing-flow.css');
-  loadStyle('/modules/pricing/purchase-price-table.css');
   loadStyle('/modules/phase1/phase1-purchase.css');
   loadStyle('/modules/phase1/phase1-agenda.css');
   loadStyle('/modules/phase1/phase1-searchable-select.css');
@@ -213,7 +212,6 @@ async function main() {
     loadClassic('/modules/weighing/road-weighing-domain.js'),
     loadClassic('/modules/weighing/road-weighing-view.js'),
     loadClassic('/modules/weighing/road-weighing-flow.js'),
-    loadClassic('/modules/pricing/purchase-price-table.js'),
     loadClassic('/modules/phase1/phase1-requirements.js'),
     loadClassic('/modules/phase1/phase1-store.js'),
     loadClassic('/modules/phase1/phase1-dom.js'),

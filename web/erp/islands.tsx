@@ -31,6 +31,8 @@ import { installVoucherList } from './vouchers.js';
 import { installTripList } from './trips.js';
 import { installStockList } from './stock.js';
 import { installCustomerStatement } from './customer-statement.js';
+import { installCashFlow } from './cash-flow.js';
+import { installSupplierPrices } from './supplier-prices.js';
 
 const CHEQUE_REPORT = 'adt-cheques-report';
 const roots = new Map<string, Root>();
@@ -266,3 +268,5 @@ installVoucherList();
 installTripList();
 installStockList();
 installCustomerStatement();
+installCashFlow();
+installSupplierPrices();

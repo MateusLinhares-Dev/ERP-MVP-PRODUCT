@@ -2,7 +2,7 @@
 
 ## Fluxo de caixa
 
-O fluxo agora conta o dinheiro **na data em que ele saiu ou entrou**. A função é `_fluxoTotaisAno` em `public/legacy/app-core.js`.
+O fluxo agora conta o dinheiro **na data em que ele saiu ou entrou**. Desde a v353 o cálculo é `yearTotals` em [web/modules/cash-flow/domain/cash-flow.ts](../web/modules/cash-flow/domain/cash-flow.ts) (antes, `_fluxoTotaisAno` em `public/legacy/app-core.js`).
 
 | Situação | Antes | Agora |
 |---|---|---|
@@ -11,6 +11,7 @@ O fluxo agora conta o dinheiro **na data em que ele saiu ou entrou**. A função
 | Adiantamento compensado em parte numa compra ou conta | A parte usada mudava para o mês da compra | Fica no mês em que o adiantamento foi pago |
 | Conta paga sem histórico de pagamentos (registro antigo) | — | Igual a antes: o valor entra na data de pagamento |
 | Adiantamento usado em parte no fechamento da compra (v292) | A parte usada no fechamento não entrava; se o adiantamento terminava no fechamento depois de uma compensação, a compensação contava duas vezes | Entra o valor pago ao fornecedor (`valorOriginal`), no mês do adiantamento |
+| Parcela de venda recebida em permuta (v353) | Entrava em "Vendas de Metais" como se fosse dinheiro | Não entra, igual ao pagamento de compra em permuta, que já não entrava nas saídas |
 
 O cálculo é feito em uma passada só, e não mais 48 passadas por ano.
 
@@ -222,6 +223,99 @@ A cliente escrevia nas observações "descontado adiantamento de 9.999,48, fican
 - depois, como antes: abatido no fechamento, pagamentos posteriores, saldo a pagar e saldo devedor do fornecedor.
 
 A coluna do detalhe passou a se chamar "Valor total do adiantamento". Compras antigas sem recibo usam o `valorOriginal` do próprio adiantamento.
+
+## Conciliação: o quadradinho abre a movimentação marcada; parcial sem mudança não é regravada (18/12/2026, v355)
+
+**Queixa (18/12, 10h23):** "a tarifa eu já lancei, daí não sai dali e não aparece no extrato". Era a conciliação do Sicredi (BC-001, as 269 movimentações importadas em 17/12).
+
+**O que aconteceu, pelos registros da produção:**
+- A tela abre na primeira movimentação em aberto da lista. Aqui era o PIX de R$ 75.400,00 de 30/11 (RZ METAIS), que estava "Parcial" desde 17/12, ligado por engano a dois lançamentos do CRIZAN.
+- Na lista, o quadradinho de cada linha só serve para o lote ("Conciliar correspondências exatas em lote"). Marcar o quadradinho da tarifa de R$ 1,55 de 25/11 não abria a tarifa: o painel da direita continuava no RZ METAIS.
+- Numa movimentação parcial, o painel já vem com os lançamentos antigos marcados e com o botão "Conciliar seleção" ligado. Às 10h21 o clique regravou a mesma ligação parcial do RZ METAIS. O mesmo aconteceu três vezes em 17/12 (9h51, 9h53 e 9h59).
+- A tarifa nunca foi conciliada nem lançada: `bankReconciliationExpenses` está vazio e não existe saída de tarifa no extrato do Sicredi.
+
+**Correções:**
+- Marcar o quadradinho de uma linha também abre essa movimentação no painel. Ela continua marcada para o lote.
+- Movimentação parcial sem mudança: "Conciliar seleção" fica desligado, com o aviso "Já conciliada em parte com os lançamentos marcados. Marque mais lançamentos para completar o valor ou use "Mais ações" → "Desfazer parcial"". O botão liga ao marcar outro lançamento, mudar um valor ou digitar ajuste.
+- Movimentação parcial não mostra "Lançar despesa", que o servidor sempre recusa nesse caso. O painel diz para desfazer a parcial antes.
+
+**Dados da produção que o escritório precisa acertar (sem mudança de código):**
+- **RZ METAIS, R$ 75.400,00, 30/11 (Sicredi):** desfazer a parcial e conciliar com "Adiantamento: GAUCHO", 30/11, R$ 75.400,00 (`LB-1796121800092-ab2920b5`).
+- **Entrada de R$ 800.000,00 no extrato do Itaú (BC-003):** "RECEBIMENTO PIX-PIX_CRED … COPPER MATRIZ", 30/11, `LBR-1ca89906b1989dca60f2632023`. Foi criada em 17/12 às 9h21 por "Registrar movimento no ERP", com o arquivo do Sicredi importado no Itaú. O dinheiro entrou no Sicredi. Excluir pelo extrato do Itaú e, na conciliação do Sicredi, ligar a linha ao recebimento da venda.
+- **Conta a pagar pendente de R$ 1,55 no Itaú:** "TARIFA … ZINCO SUL", `CPR-f03105abdb76e2b7ae92fa290c`, criada por "Criar título financeiro" pelo mesmo arquivo. Excluir em Contas a Pagar e lançar a tarifa de 30/11 pelo "Lançar despesa" na conciliação do Sicredi.
+
+Teste: `test/reconciliation-reopen-ui.test.js`. Na tela, com a cópia da produção de 18/12 (13 verificações):
+- abre no RZ METAIS com o botão desligado;
+- clicar no botão desligado não grava;
+- marcar a tarifa abre a tarifa;
+- "Lançar despesa" cria a conta paga de R$ 1,55 em "Tarifa bancária" e a saída de 25/11 no Sicredi, concilia, e a tarifa aparece no extrato do Sicredi;
+- o RZ METAIS não é regravado.
+
+## Preços de fornecedores em React; preço da compra não se perde entre computadores e a edição da compra atualiza a tabela (18/12/2026, v354)
+
+A tabela de preços de cada fornecedor (`erp/precosForn/<código>`) é atualizada pela compra e pela aba "Preços Forn.". Em dezembro foi o nó mais gravado pelo navegador (1.107 gravações no `erpAudit`). Na cópia da produção de 17/12 há 1.539 pares fornecedor/material com preço. Em 25 deles a tabela tem data anterior à última compra do material e mostra outro preço.
+
+**Defeitos corrigidos:**
+- **Editar a compra não mudava a tabela.** Isso valia também antes da v342. São 12 dos 25 pares. Exemplo: na T4218 (F618, 16/12), a edição passou o COBRE MISTO para 60, mas a tabela ainda mostra 67, de 20/11. Agora a edição grava os preços como o lançamento.
+- **Compra inteira sem preço na tabela.** Exemplos: T2258 (F324, 02/12, 13 materiais, a tabela ficou toda em 17/11), T3030, T2116, T2327.
+  - A tabela do fornecedor era gravada inteira pelo salvamento geral.
+  - Um computador com a aba "Preços Forn." aberta e o cursor num campo adia a recarga. Ao mudar outro material do mesmo fornecedor, ele gravava a tabela velha por cima e apagava o preço que a compra do outro computador tinha acabado de gravar.
+  - A recarga completa também trocava a tabela local pela da nuvem e podia perder uma mudança ainda não enviada.
+  - No simulador com dois computadores, a v352 falhou nesse caso. A v354 passou nas 9 verificações.
+- **Mudança de preço na tela e na compra agora vai só pela tabela daquele fornecedor, numa transação** (`_precoFornTransacao`, `erp/precosForn/<código>`). Ela relê a tabela da nuvem, muda só o material pedido e avisa os outros computadores. O salvamento geral não grava mais `precosForn`. A recarga troca a tabela inteira de cada fornecedor pela da nuvem (`_fbPrecosFornDaNuvem`).
+- **Compra com data anterior não troca preço mais novo.** Com a edição atualizando a tabela, editar uma compra de 20/11 trocaria um preço digitado em 16/12. Agora o material só muda se a data da compra for igual ou posterior à data que está na tabela. A data gravada continua a data da compra, como antes.
+- **Falha na gravação da tabela avisa.** A compra fica salva e aparece o aviso: "A compra foi salva, mas a tabela de preços do fornecedor não foi atualizada: … Confira os preços na aba Preços Forn.". Antes, a falha passava sem aviso.
+- **Renomear material na tabela** (por exemplo MEDALHA → GRANA GROSSA) também grava por transação, fornecedor por fornecedor.
+
+**Dados da produção:** não corrigi pela nuvem. Depois da publicação, a próxima compra de cada material, ou a edição e o novo salvamento da compra, deixa a tabela certa. Na T4218, abrir "Editar" e salvar já põe o COBRE MISTO em 60.
+
+**Migração:** a aba "Preços Forn." passou para React ([web/modules/supplier-prices/](../web/modules/supplier-prices/), ligada em [web/erp/supplier-prices.tsx](../web/erp/supplier-prices.tsx)), na mesma aparência de antes:
+- busca de fornecedor e de material;
+- edição na linha, com Enter e setas;
+- caixa "EDITANDO linha X de Y";
+- WhatsApp, WhatsApp para um número, impressão e imagem.
+
+Saíram do legado `renderPrecosFornTab` (virou chamada da tela nova), `salvarPrecoForn`, `salvarPrecoFornInline`, `getPrecosFornMsg` e as funções de compartilhar e imprimir. Também saíram `public/modules/pricing/purchase-price-table.js` e `.css`. A aba de preços de cliente continua no legado. `precosCli` está vazio na produção e continua no salvamento geral.
+
+**Também nesta versão (segurança do repositório):** `scripts/dev-business-data.json`, `scripts/dev-users.json` e `test/supplier-pix-canonical.test.js` passaram a ter só dados fictícios. Antes tinham CPF, conta e nome reais de funcionários, sócios e fornecedor. Nenhum CPF ou CNPJ deles confere com a produção. Atualizei as bibliotecas `websocket-driver`, `zod`, `fast-xml-parser`, `gaxios`, `semver` e `@tootallnate/once` (`npm audit`: de 13 para 10 avisos, sem o crítico).
+
+Testes: `test/supplier-prices.test.js` (novo, 9 testes, inclusive a transação que mantém o preço gravado por outro computador). Foram ajustados `test/regressions-v30.test.js`, `test/price-table-order-and-tabs.test.js` e `test/client-transactions-sdk.test.js`, e saiu `test/purchase-price-table.test.js`. Na tela, com a cópia da produção, 25 verificações de uso (busca, edição, Enter e setas, preço inválido, compartilhar, imprimir e edição de compra) e 9 com dois computadores.
+
+## Fluxo de caixa em React; parcela de venda em permuta não conta como dinheiro (17/12/2026, v353)
+
+**Defeito corrigido:** a parcela de venda recebida em permuta (troca por mercadoria, `forma: 'Permuta'`) entrava em "Vendas de Metais" como dinheiro recebido. O pagamento de compra em permuta já ficava fora das saídas, porque não sai dinheiro, então o Fluxo inflava as entradas. Na produção há uma parcela assim: V0019, R$ 13.612,50, 27/11/2026. Em 2026:
+- Vendas de Metais de novembro: de R$ 825.835,11 para R$ 812.222,61;
+- Total Entradas: de R$ 2.354.112,92 para R$ 2.340.500,42;
+- Resultado: de R$ -25.056.888,47 para R$ -25.070.500,97.
+
+O dinheiro de verdade da venda (PIX, depósito, dinheiro) continua entrando normalmente.
+
+**Migração:** a aba Fluxo de Caixa passou para React ([web/modules/cash-flow/](../web/modules/cash-flow/), ligada em [web/erp/cash-flow.tsx](../web/erp/cash-flow.tsx)). O cálculo saiu do `app-core.js` (`_fluxoTotaisAno`) e foi para `domain/cash-flow.ts`. O código antigo só entrega os dados (`window.erpCashFlowBridge`) e chama a tela nova pelo mesmo nome de antes (`renderFluxo`), que as gravações de compra, conta, venda e adiantamento já chamam.
+
+Conferência com a cópia da produção de 17/12, versão antiga e nova lado a lado, em 2025, 2026 e 2027: todas as linhas, colunas e quadros iguais, menos as 8 células que mudam por causa da permuta (as três listadas acima, nas colunas de novembro e do total).
+
+**O que mudou na tela:**
+- **Ano:** a tela guarda o ano escolhido. Se outro computador lança algo com a aba aberta, ela se atualiza sozinha e continua no ano escolhido. Ano digitado pela metade ("20") mostra o ano atual em vez de uma tela zerada.
+- **Atualizar:** continua relendo os dados e o repasse a fornecedores.
+
+Testes: `test/cash-flow-web.test.js` (novo), `test/cash-flow.test.js` e `test/payable-barter-payment.test.js` (refeitos sobre `cash-flow.ts`), `test/year-turnover-defaults.test.js` (ano atual vem da ponte). Na tela: 13 verificações de uso, inclusive lançamento de outro computador e repasse.
+
+## Frota: troca de placa, placa excluída e cadastrada de novo, Editar pela ficha aberta (17/12/2026, v352)
+
+Na Frota, a chave do veículo na nuvem é a própria placa ("Placa / ID"). Nas outras listas a chave é um código gerado pelo sistema. Com uma cópia da produção de 17/12, no simulador com um e com dois computadores, a versão v351 falhou em 11 de 18 verificações. A v352 passou em todas.
+
+**Defeitos corrigidos:**
+- **Trocar a placa em "Editar":** a placa antiga continuava gravada na nuvem. Depois do F5 (ou no outro computador) o veículo aparecia duas vezes. A manutenção lançada ficava na placa antiga, e a ficha da placa nova vinha vazia. Os anexos (CRLV, fotos) ficam guardados pela placa e não abriam mais. Agora a troca apaga a placa antiga, leva as manutenções para a placa nova e o veículo continua achando os anexos onde foram guardados (`docsKey`).
+- **Placa repetida:** "Editar" aceitava a placa de outro veículo, por exemplo "mbk7702" com "MBK7702" já cadastrado, e criava um segundo veículo. Agora recusa, como o cadastro novo já fazia.
+- **Excluir e cadastrar de novo com a mesma placa:** o computador que excluiu escondia o veículo recadastrado, até no outro dia. Na gravação seguinte, apagava o veículo da nuvem para todo mundo. Agora o veículo cadastrado depois da exclusão aparece e continua gravado. Só a cópia antiga do excluído continua escondida.
+- **"Editar" e "Docs/Fotos" da ficha do veículo:** os botões guardavam a posição do veículo na lista. Com a ficha aberta, se outro computador cadastrasse um veículo, a lista mudava de ordem e o "Editar" abria e gravava outro veículo (no teste, RYB0C21 no lugar de RYG5G50). Agora os botões da lista e da ficha procuram o veículo pela placa, e a manutenção pelo código dela.
+- **Placa com barra, ponto, #, $, [ ou ]:** a nuvem não aceita esses caracteres na chave. "GARRA/01" virava um veículo vazio. Agora o cadastro e a edição recusam e explicam (use traço, por exemplo GARRA-01).
+
+**Sem defeito na produção hoje:** são 14 veículos e 16 manutenções, nenhuma placa repetida, nenhum veículo trocou de placa e toda manutenção aponta para um veículo que existe. Em 17/12 a Elaine lançou 4 manutenções e apagou 1 sem problema.
+
+**Observação técnica (sem mudança de comportamento):** a lista de excluídos das listas gravadas pelo navegador (`frotaDeletedV2`, `manutencaoDeletedV2`, `valesDeletedV2` etc.) não está na política de nós do navegador (`rtdb-collection-policy.json`). Por isso nunca chega à nuvem. A exclusão vale pela chave apagada (`null`) e pela recarga dos outros computadores, que é o que funciona hoje. Não mexi nisso: publicar essas listas faria cada computador esconder para sempre o que outro excluiu, e mudaria o comportamento de vales, ponto, EPI e almoxarifado.
+
+Testes: `test/fleet-plate-sync.test.js` (novo, 8 testes). `test/cash-flow.test.js` e `test/server-owned-sync-deletions.test.js` passaram a achar a função de sincronia sem depender da lista de parâmetros. Na tela: 12 verificações com um computador e 18 com dois, e a varredura de cliques em todas as abas sem problema.
 
 ## Ficha do cliente em React; ficha aberta mostra o que outro computador lançou (17/12/2026, v351)
 
@@ -452,7 +546,7 @@ Testado na tela (20 itens): busca por nome, sem acento, por banco e as duas junt
   - a impressão ("Imprimir / PDF") não leva mais os botões Editar/Excluir numa sexta coluna sem título.
 - Testado na tela: Editar do adiantamento abre a janela oficial e a ficha volta ao fechar; Excluir, Devolvido, Desfazer e "Levar para Contas a Pagar" perguntam antes; o filtro Pendentes continua depois de redesenhar; impressão e imagem do WhatsApp com os 4 totais e todas as linhas; quem não tem permissão de compras carrega pelo servidor, sem Editar/Excluir na compra; falha do servidor mostra "Tentar de novo", que carrega.
 
-**Conciliação no Sicredi depois da troca de conta (17/12, uso, sem mudança no sistema):** a Elaine desfez a conciliação da ANELIZE no Itaú, excluiu a importação errada e importou o arquivo no Sicredi às 9h48. Foi o caminho certo. Às 9h59, porém, conciliou a linha de R$ 75.400,00 de 30/11 ("RZ METAIS", CNPJ 62.086.726/0001-46, o do cadastro do GAUCHO) com os dois lançamentos do CRIZAN (R$ 18.163,65 e R$ 20.006,55), e a linha ficou "parcial". O par certo é "Adiantamento: GAUCHO" de 30/11, R$ 75.400,00. O CRIZAN tem linhas próprias no extrato (12/11 e 26/11). Passo a passo enviado: desfazer a conciliação da linha de 75.400 e refazer as três.
+**Conciliação no Sicredi depois da troca de conta (17/12, uso, sem mudança no sistema):** a Elaine desfez a conciliação da ANELIZE no Itaú, excluiu a importação errada e importou o arquivo no Sicredi às 9h48. Foi o caminho certo. Às 9h59, porém, conciliou a linha de R$ 75.400,00 de 30/11 ("RZ METAIS", com o CNPJ do cadastro do GAUCHO) com os dois lançamentos do CRIZAN (R$ 18.163,65 e R$ 20.006,55), e a linha ficou "parcial". O par certo é "Adiantamento: GAUCHO" de 30/11, R$ 75.400,00. O CRIZAN tem linhas próprias no extrato (12/11 e 26/11). Passo a passo enviado: desfazer a conciliação da linha de 75.400 e refazer as três.
 
 ## Formulário do pedido de compra em React; conciliação diz em qual conta está o lançamento (17/12/2026, v343)
 

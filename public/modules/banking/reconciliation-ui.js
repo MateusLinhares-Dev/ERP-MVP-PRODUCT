@@ -106,6 +106,13 @@ function draft(){
   workspace.meta={category:field('category'),costCenter:field('costCenter'),notes:field('notes'),adjustment:field('adjustment')};
 }
 function adjustCents(){return money.toCents(workspace.meta?.adjustment||'0');}
+function unchangedPartial(d){
+  if(d?.status!=='partial')return false;
+  const saved=new Map((d.allocations||[]).map(a=>[targetKey(a),String(a.amountCents)]));
+  const now=Object.entries(workspace.allocation);
+  let adjustment=0n;try{adjustment=adjustCents();}catch(e){return false;}
+  return now.length===saved.size&&now.every(([key,a])=>saved.get(key)===String(a.amountCents))&&adjustment===cents(d.adjustmentCents||'0');
+}
 function setAllocation(target,amount){
   const id=targetKey(target);
   if(!amount||cents(amount)<=0n)delete workspace.allocation[id];
@@ -289,11 +296,12 @@ function renderDetail(){
   const visibleTargets=state.showAllTargets?candidates.slice(0,60):[...candidates.slice(0,5),...candidates.slice(5).filter(t=>state.allocation[targetKey(t)])].filter((t,i,arr)=>arr.findIndex(x=>targetKey(x)===targetKey(t))===i);
   const typeLabel={bankEntry:'Movimento no ERP',payable:'Conta a pagar',receivable:'Conta a receber'};
   const outgoing=cents(entry.amountCents)<0n;
+  const unsaved=!unchangedPartial(d);
   const away=ofx.elsewhere({...entry,bankCode:workspace.code},state.targets||[],q);
   const awayList=list=>list.map(t=>'<b>'+esc(t.description||t.id)+'</b> ('+esc(bankName(t.account))+', '+esc(dateBR(t.date))+')').join('; ');
   const awayNote=(!state.expenseOpen&&away.sameValue.length?'<p class="erp-rec-expense-warning" data-other-account>Este valor está no ERP em outra conta: '+awayList(away.sameValue)+'. Lançamento de outra conta não aparece aqui para conciliar. Se este extrato for daquela conta, clique em "Importações", exclua a importação e importe o arquivo na conta certa. Não lance de novo.</p>':'')+
     (q&&!candidates.length&&away.byName.length?'<p class="erp-rec-expense-warning" data-other-account-search>Nesta conta não há lançamento com "'+esc(state.targetQuery.trim())+'" para conciliar. Em outra conta: '+awayList(away.byName)+'. Lançamento de outra conta não aparece aqui; confira em "Importações" se o extrato é mesmo desta conta.</p>':'');
-  const expenseBlock=outgoing?'<div class="erp-rec-expense-bar"><span>Pagamento que ainda não está no ERP?</span><button type="button" class="erp-reconcile-secondary" data-expense-open>'+(state.expenseOpen?'Fechar':'Lançar despesa')+'</button></div>'+(state.expenseOpen?expenseForm(entry):''):'';
+  const expenseBlock=outgoing&&partial?'<div class="erp-rec-expense-bar" data-expense-partial><span>Esta movimentação está conciliada em parte. Para lançar como despesa, clique em "Mais ações" → "Desfazer parcial" antes.</span></div>':outgoing?'<div class="erp-rec-expense-bar"><span>Pagamento que ainda não está no ERP?</span><button type="button" class="erp-reconcile-secondary" data-expense-open>'+(state.expenseOpen?'Fechar':'Lançar despesa')+'</button></div>'+(state.expenseOpen?expenseForm(entry):''):'';
   pane.innerHTML=head+expenseBlock+
     awayNote+
     (d?.status==='reversed'?'<p class="erp-rec-reopened">Conciliação anterior já desfeita. Selecione um ou mais lançamentos abaixo e confirme a nova conciliação.</p>':'')+
@@ -315,7 +323,7 @@ function renderDetail(){
     '<div class="erp-rec-title-form" data-title-form hidden></div>'+
     '<div class="erp-rec-actions"><details class="erp-rec-more-actions"><summary>Mais ações</summary><div class="erp-rec-secondary-actions"><button type="button" class="erp-reconcile-secondary" data-create>Registrar movimento no ERP</button><button type="button" class="erp-reconcile-secondary" data-title>Criar título financeiro</button><button type="button" class="erp-reconcile-secondary" data-archive>Arquivar sem conciliar</button><button type="button" class="erp-reconcile-secondary" data-classify>Classificar sem vínculo</button>'+ 
     (partial?'<button type="button" class="erp-reconcile-secondary" data-undo-partial>Desfazer parcial</button>':'')+
-    '</div></details><div class="erp-rec-primary-cta"><span>'+ (due()===0n?'Marque ao menos um lançamento no ERP para conciliar.':'Confira a diferença antes de confirmar.') +'</span><button type="button" class="erp-reconcile-primary" data-confirm '+(due()===0n?'disabled':'')+'>Conciliar seleção</button></div></div>'+audit;
+    '</div></details><div class="erp-rec-primary-cta"><span data-cta-help>'+ (due()===0n?'Marque ao menos um lançamento no ERP para conciliar.':unsaved?'Confira a diferença antes de confirmar.':'Já conciliada em parte com os lançamentos marcados. Marque mais lançamentos para completar o valor ou use "Mais ações" → "Desfazer parcial".') +'</span><button type="button" class="erp-reconcile-primary" data-confirm '+(due()===0n||!unsaved?'disabled':'')+'>Conciliar seleção</button></div></div>'+audit;
   pane.querySelector('[data-show-targets]')?.addEventListener('click',()=>{draft();state.showAllTargets=!state.showAllTargets;renderDetail();});
   pane.querySelector('[data-expense-open]')?.addEventListener('click',()=>{draft();state.expenseOpen=!state.expenseOpen;renderDetail();if(state.expenseOpen)pane.querySelector('[name=expCategory]')?.focus();});
   const expenseFields={expDescription:'description',expCategory:'category',expParty:'party',expCompany:'company'};
@@ -339,6 +347,7 @@ function renderDetail(){
   }));
   pane.querySelectorAll('[name=adjustment]').forEach(field=>field.addEventListener('input',()=>{
     state.meta.adjustment=field.value;pane.querySelector('[data-balance]').innerHTML=sumFields();
+    const button=pane.querySelector('[data-confirm]');if(button)button.disabled=due()===0n||unchangedPartial(d);
   }));
   pane.querySelector('[data-archive]').addEventListener('click',()=>runAction({action:'archive',importId:entry.id},true));
   pane.querySelector('[data-classify]').addEventListener('click',()=>{draft();if(!state.meta.category){state.advancedOpen=true;renderDetail();notify('Informe a categoria antes de classificar.','error');return;}runAction({action:'classify',importId:entry.id,category:state.meta.category,costCenter:state.meta.costCenter,notes:state.meta.notes,allocations:[]});});
@@ -513,7 +522,7 @@ root.erpReconciliationOpen=async function(bankCode){
         return;
       }
       const check=event.target.closest('[data-bulk]');
-      if(check){if(check.checked)state.bulk.add(check.dataset.bulk);else state.bulk.delete(check.dataset.bulk);renderList();return;}
+      if(check){if(check.checked){state.bulk.add(check.dataset.bulk);if(state.selected!==check.dataset.bulk){notify('');selectEntry(check.dataset.bulk,false);}}else state.bulk.delete(check.dataset.bulk);renderList();return;}
       const open=event.target.closest('[data-open]');if(open){notify('');selectEntry(open.dataset.open,false);renderList();}
     });
     el.querySelector('[data-import]').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;e.target.disabled=true;try{await importOfx(file);}catch(error){notify(error.message,'error');}finally{e.target.disabled=false;e.target.value='';}});

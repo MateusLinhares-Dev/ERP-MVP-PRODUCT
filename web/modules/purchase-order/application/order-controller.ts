@@ -631,6 +631,7 @@ export function createOrderController(bridge: OrderBridge, ui: OrderUi): OrderCo
         bridge.release(key);
       }
       bridge.registerMaterials(confirmed);
+      bridge.syncPrices(state.supplierCode, validItems(state.items), state.purchaseDate);
       bridge.log('Pedido editado', String(confirmed.ticket || key), confirmed, {
         ticket: confirmed.ticket || key,
       });

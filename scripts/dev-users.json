@@ -1,8 +1,8 @@
 {
-  "elaine": {
-    "name": "Elaine",
+  "dona": {
+    "name": "Dona Exemplo",
     "role": "Dona / Financeiro",
-    "descricao": "Administração",
+    "descricao": "Perfil de exemplo",
     "admin": true,
     "tabs": [
       "dashboard",
@@ -49,8 +49,8 @@
       "afazeres"
     ]
   },
-  "thais": {
-    "name": "Thais",
+  "pesagem": {
+    "name": "Secretária Exemplo",
     "role": "Secretária / Pesagem",
     "descricao": "",
     "admin": false,
@@ -66,8 +66,8 @@
       "agenda_entregas"
     ]
   },
-  "rafael": {
-    "name": "Rafael",
+  "precos": {
+    "name": "Preços Exemplo",
     "role": "Tabelas de Preço",
     "descricao": "",
     "admin": false,
@@ -81,8 +81,8 @@
       "chat"
     ]
   },
-  "derick": {
-    "name": "Derick",
+  "operacional": {
+    "name": "Operacional Exemplo",
     "role": "Operacional",
     "descricao": "",
     "admin": false,
@@ -116,7 +116,7 @@
     ]
   },
   "rh": {
-    "name": "RH",
+    "name": "RH Exemplo",
     "role": "Recursos Humanos",
     "descricao": "",
     "admin": false,
@@ -126,8 +126,8 @@
       "chat"
     ]
   },
-  "balanceiro": {
-    "name": "Balanceiro",
+  "balanca": {
+    "name": "Balança Exemplo",
     "role": "Operador de Balança",
     "descricao": "",
     "admin": false,
@@ -138,8 +138,8 @@
       "agenda_entregas"
     ]
   },
-  "rodbalanca": {
-    "name": "Balancão Rodoviário",
+  "rodoviaria": {
+    "name": "Rodoviária Exemplo",
     "role": "Operador Balança Rodoviária",
     "descricao": "",
     "admin": false,
@@ -151,8 +151,8 @@
       "agenda_entregas"
     ]
   },
-  "coordenador": {
-    "name": "Coordenador",
+  "coordenacao": {
+    "name": "Coordenação Exemplo",
     "role": "Coordenador / Almoxarifado",
     "descricao": "",
     "admin": false,
@@ -163,8 +163,8 @@
       "chat"
     ]
   },
-  "carlos": {
-    "name": "Carlos",
+  "escritorio": {
+    "name": "Escritório Exemplo",
     "role": "Auxiliar de Escritório",
     "descricao": "",
     "admin": false,
@@ -204,10 +204,10 @@
       "coordenacao"
     ]
   },
-  "evelin": {
-    "name": "Evelin",
+  "fiscal": {
+    "name": "Fiscal Exemplo",
     "role": "Fiscal / Contabilidade",
-    "descricao": "Acesso Fiscal",
+    "descricao": "Perfil de exemplo",
     "admin": false,
     "tabs": [
       "fiscal",

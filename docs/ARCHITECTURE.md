@@ -233,6 +233,15 @@ O ERP antigo continua sendo a "casca" (menu, abas, login, sincronização). Cada
     - os botões das linhas chamam as janelas da `customer-ledger.tsx` (`erpClientPaymentOpen`, `erpClientPaymentEdit`, `erpClientPaymentReverse`);
     - saíram o filtro do `operations-polish.js` para `fc-extrato` e a faixa de período, PDF e WhatsApp que o `phase1-commercial.js` enxertava no cartão do extrato;
     - a janela da ficha aberta pela tela Clientes (`fcRenderFicha`, `modal-ficha-cli`) continua no legado, com os auxiliares `_fcPagamentosCliente`, `_fcVendaAberta` e `_fcPagamentoTexto`. O cálculo da aba é cópia deles em TypeScript: mudança de regra precisa ir nos dois até a janela migrar.
+  - Fluxo de Caixa (`web/modules/cash-flow/domain/cash-flow.ts` e `ui/CashFlow.tsx`, ligada em `web/erp/cash-flow.tsx`), 17/12/2026, v353:
+    - ano, quadros e demonstrativo em `#fluxo-app`; o ano escolhido fica no estado da tela e sobrevive ao redesenho; `renderFluxo` chama `erpCashFlowView`;
+    - os dados vêm de `erpCashFlowBridge.snapshot()` (contas a pagar, contas a receber, `ADT_CLI`, `ADT_POR_FORN`, `_ffClosingAdvanceUses()` e o ano atual); o repasse vem de `window.SupplierCashRepasse.flowTotal`;
+    - `_fluxoTotaisAno` saiu do `app-core.js`; o cálculo é `yearTotals` (mesmas regras, mais: parcela de venda em permuta não é dinheiro).
+  - Preços de fornecedores (`web/modules/supplier-prices/domain/supplier-prices.ts` e `ui/SupplierPrices.tsx`, ligada em `web/erp/supplier-prices.tsx`), 18/12/2026, v354:
+    - busca de fornecedor, busca de material, tabela com edição na linha, WhatsApp, impressão e imagem em `#precos-forn-app` (com `phase1-no-arrow-nav`, para as setas do phase1 não brigarem com as da tabela);
+    - os dados vêm de `erpSupplierPricesBridge.snapshot()` e a gravação vai por `erpSupplierPricesBridge.save` (`_precoFornSalvarManual`); `renderPrecosFornTab` chama `erpSupplierPricesView`;
+    - saíram `public/modules/pricing/purchase-price-table.*`; o `enhancePriceTables` do phase1 e o `ensurePriceSearch` do phase2 pulam a aba.
+  - **`precosForn` só por transação:** a tabela de cada fornecedor (`erp/precosForn/<código>`) é gravada só por `_precoFornTransacao` (tela, lançamento e edição da compra pela `window.erpSupplierPriceUpdate`, troca de nome de material). O `saveDB` não envia `precosForn`; a leitura troca a tabela inteira de cada fornecedor pela da nuvem (`_fbPrecosFornDaNuvem`). Compra com data anterior à da tabela não troca o preço daquele material.
   - **Gravação direta no Firebase avisa os outros computadores:** quem grava por transação ou `ref().update()` sem passar pelo `saveDB` não muda `erp/_ts`, e os outros computadores não se atualizam. Depois dessas gravações, chame `_avisarOutrosComputadores()` (`app-core.js`, junta avisos seguidos em 300 ms) ou `window.__erpAvisarOutrosComputadores()` (`firebase-sync.js`). Já usam: vales e importação do cartão de ponto (v348). Não precisam: nós com ouvinte próprio (`tickets`, `chequesControle`, `listaCompras`, `alertState`) e gravações seguidas de `saveDB` com dado novo (baixa da viagem, almoxarifado).
   - **Aba aberta redesenha quando outro computador grava:** depois de mesclar os dados que chegaram, `_fbAtualizarAbaAtivaSilenciosamente` chama o desenho da aba ativa pelo mapa `_FB_RENDER_ABA` (`firebase-sync.js`). A chave é o id da aba sem `tab-` (ex.: `caminhoes`, não `frota`). Aba nova com dado compartilhado precisa entrar no mapa. Use o desenho que só refaz a lista, nunca a função que abre a aba: ela troca de subaba e refaz seletores de formulário. `test/sync-open-tab-refresh.test.js` reprova chave que não é aba e função que não existe.
   - **Dado lido pela mesclagem precisa ser aplicado antes de virar base:** `_fbRegistrarBaseConfirmada(d)` marca tudo o que veio na leitura como "já está na nuvem". Nó que entra em `_ERP_NOS_SINCRONIZADOS`, é enviado pelo `saveDB` e não é aplicado na mesclagem do `_ts` fica com a cópia velha diferente da base, e o próximo salvamento regrava o velho por cima (foi o Custo da Casa até a v350). Aplique o nó na mesclagem (ver `_fbMesclarSemDonoNoServidor`) ou tire-o do envio.
@@ -263,7 +272,8 @@ O ERP antigo continua sendo a "casca" (menu, abas, login, sincronização). Cada
   1. Compra sucata em React, com as pesagens no servidor.
   2. Compra sucata (hoje metade navegador, metade servidor).
   3. Balança rodoviária.
-  4. Painel e Fluxo de caixa.
+  4. Painel (o Fluxo de caixa foi na v353).
+  5. Cartão de ponto, Agenda de entregas e Almoxarifado, as abas antigas mais usadas depois de Preços Forn. (v354).
 - **Limpeza feita na etapa 5:**
   - scripts avulsos de incidentes já resolvidos (fornecedor de teste F675, ticket T284, adiantamento excluído);
   - migrações únicas já aplicadas (`migrate:auth`, `migrate:storage`);
@@ -403,6 +413,8 @@ Desde a v235:
 - **`_ts` desfeito**: quando o Firebase recusa uma gravação, ele desfaz o `_ts` local antes de rejeitar. O ouvinte de `_ts` ignora o valor que o servidor tinha antes do envio; antes disso, cada recusa causava recarga e nova gravação, num laço sem fim.
 
 O banco simulado dos testes (`test/support/fake-rtdb-server.mjs`) aceita `denyWrites(regra)` para imitar recusas.
+
+**Listas por chave (`_criarSincroniaPorChave` em `app-core.js`).** O item excluído entra na lista de excluídos deste navegador (`localStorage.mm_<nó>_deletados`). Ela não sobe para a nuvem, porque os nós `<nó>DeletedV2` não estão na política do navegador. A exclusão chega aos outros computadores pela chave gravada como `null` e pela recarga. Na Frota a chave é a placa digitada, por isso a sincronia é criada com `{idDigitado:true}` (v352): guarda a hora da exclusão (`mm_frota_deletados_em`), e um veículo com `_criadoEm` mais novo que a exclusão volta a aparecer em vez de ser apagado de novo. Troca de placa: `liberar(novaPlaca)` + `remover(posição)` + item novo com `docsKey` (onde os anexos foram guardados) e as manutenções (`veiId`) levadas para a placa nova. Outra lista com chave escolhida pela pessoa precisa da mesma opção.
 
 ## Login
 

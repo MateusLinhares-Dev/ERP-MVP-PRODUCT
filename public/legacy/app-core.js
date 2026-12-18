@@ -631,13 +631,18 @@ function _cpDeletedCarregarDeRemoto(remotoBruto){
   }
 }
 
-function _criarSincroniaPorChave(nome, lista, prefixoId){
+function _criarSincroniaPorChave(nome, lista, prefixoId, opcoes){
   const deletedSet = new Set();
   const lsKey = 'mm_'+nome+'_deletados';
   try{
     const raw = localStorage.getItem(lsKey);
     if(raw) JSON.parse(raw).forEach(function(id){ deletedSet.add(id); });
   }catch(e){}
+  const idDigitado=!!(opcoes&&opcoes.idDigitado);
+  const lsKeyEm=lsKey+'_em';
+  const excluidoEm={};
+  if(idDigitado){ try{ Object.assign(excluidoEm, JSON.parse(localStorage.getItem(lsKeyEm)||'{}')||{}); }catch(e){} }
+  function agora(){ return Date.now()+(Number(window.__ERP_SERVER_TIME_OFFSET__)||0); }
   let migracaoEmAndamento=false;
   const doServidor=['fornecedores','clientes','contasReceber','vendas','bancos','lancBanco'].indexOf(nome)>=0;
   const excluidosNaNuvem=new Set();
@@ -647,6 +652,15 @@ function _criarSincroniaPorChave(nome, lista, prefixoId){
     if(excluidosNaNuvem.has(id)) return true;
     const quando=excluidosAgora.get(id);
     return !!quando&&Date.now()-quando<120000;
+  }
+  function liberar(id){
+    const k=String(id==null?'':id);
+    if(!k) return;
+    deletedSet.delete(k); excluidosAgora.delete(k); excluidosNaNuvem.delete(k); delete excluidoEm[k];
+    try{ localStorage.setItem(lsKey, JSON.stringify([...deletedSet])); if(idDigitado) localStorage.setItem(lsKeyEm, JSON.stringify(excluidoEm)); }catch(e){}
+  }
+  function recriado(item){
+    return idDigitado && !!item && deletedSet.has(item.id) && Number(item._criadoEm||0)>Number(excluidoEm[item.id]||0);
   }
   const confirmados=new Map();
   function marcarConfirmado(id){if(nome==='vales')confirmados.set(String(id),Date.now());}
@@ -707,7 +721,8 @@ function _criarSincroniaPorChave(nome, lista, prefixoId){
     if(item && item.id){
       deletedSet.add(item.id);
       excluidosAgora.set(item.id, Date.now());
-      try{ localStorage.setItem(lsKey, JSON.stringify([...deletedSet])); }catch(e){}
+      if(idDigitado) excluidoEm[item.id]=agora();
+      try{ localStorage.setItem(lsKey, JSON.stringify([...deletedSet])); if(idDigitado) localStorage.setItem(lsKeyEm, JSON.stringify(excluidoEm)); }catch(e){}
     }
     if(idx>=0) lista.splice(idx,1);
   }
@@ -742,6 +757,7 @@ function _criarSincroniaPorChave(nome, lista, prefixoId){
       vals.forEach(function(item){
         if(!item) return;
         if(!item.id) item.id=_idDeterministico(item);
+        if(recriado(item)) liberar(item.id);
         if(oculto(item.id)) return;
         lista.push(item);
       });
@@ -759,6 +775,7 @@ function _criarSincroniaPorChave(nome, lista, prefixoId){
     vals.forEach(function(item){
       if(!item) return;
       if(!item.id) item.id=_idDeterministico(item);
+      if(recriado(item)) liberar(item.id);
       if(oculto(item.id)) return;
       const atual=porIdLocal[item.id];
       if(!atual){ lista.push(item); porIdLocal[item.id]=item; }
@@ -779,6 +796,7 @@ function _criarSincroniaPorChave(nome, lista, prefixoId){
     try{ localStorage.setItem(lsKey, JSON.stringify([...deletedSet])); }catch(e){}
     for(let i=lista.length-1;i>=0;i--){
       const it=lista[i];
+      if(it && it.id && recriado(it)){ liberar(it.id); continue; }
       if(it && it.id && oculto(it.id)) lista.splice(i,1);
     }
   }
@@ -797,7 +815,7 @@ function _criarSincroniaPorChave(nome, lista, prefixoId){
       aplicarTombstonesRemotos(remotoDelV2);
     }catch(e){ console.warn('buscarTombstonesRemotosEAplicar('+nome+') falhou:', e); }
   }
-  return { deletedSet:deletedSet, paraObjeto:paraObjeto, remover:remover, migrar:migrar, carregarDeRemoto:carregarDeRemoto, aplicarTombstonesRemotos:aplicarTombstonesRemotos, buscarTombstonesRemotosEAplicar:buscarTombstonesRemotosEAplicar, novoId:novoId, limparDuplicatasExatas:limparDuplicatasExatas, marcarConfirmado:marcarConfirmado };
+  return { deletedSet:deletedSet, paraObjeto:paraObjeto, remover:remover, liberar:liberar, agora:agora, migrar:migrar, carregarDeRemoto:carregarDeRemoto, aplicarTombstonesRemotos:aplicarTombstonesRemotos, buscarTombstonesRemotosEAplicar:buscarTombstonesRemotosEAplicar, novoId:novoId, limparDuplicatasExatas:limparDuplicatasExatas, marcarConfirmado:marcarConfirmado };
 }
 
 function _cpIdxPorId(id){ return id ? CONTAS_PAGAR.findIndex(c=>c && c.id===id) : -1; }
@@ -816,7 +834,7 @@ function populateFornSelects(){
     const ativos=getFornAtivos().slice().filter(f=>f&&String(f.nome||'').trim()).sort((a,b)=>(a.nome||'').localeCompare(b.nome||'','pt-BR'));
     const opt='<option value="">— Selecione —</option>'+ativos.map(f=>'<option value="'+f.cod+'">'+f.nome+'</option>').join('');
 
-    ['pf-forn-sel','c-forn','cs-lanc-forn'].forEach(function(id){
+    ['c-forn','cs-lanc-forn'].forEach(function(id){
       const s=document.getElementById(id); if(!s) return;
       const valorAtual=s.value;
       s.innerHTML=opt;
@@ -1598,7 +1616,7 @@ function switchTab(tid){
     else if(tid==='fornecedores') renderFornInativos();
     else if(tid==='compra_sucata'){ populateFornSelects(); csTab(_csSubTabAtiva||'pesagens'); }
     else if(tid==='canhoto_compra'){ populateFornSelects(); }
-    else if(tid==='precos_fornecedores'){ populateFornSelects(); }
+    else if(tid==='precos_fornecedores'){ populateFornSelects(); renderPrecosFornTab(); }
     else if(tid==='estoque') renderEstoque();
     else if(tid==='balanceiro'){
       try{ refreshMetaisGlobals(); }catch(e){}
@@ -1838,11 +1856,6 @@ function populateAll(){
 
   renderFrota();
 
-  const pfSel=document.getElementById('pf-forn-sel');
-  if(pfSel){
-    pfSel.innerHTML='<option value="">— Selecione —</option>'+
-      getFornAtivos().map(f=>`<option value="${f.cod}">${f.nome}</option>`).join('');
-  }
   const cfSel=document.getElementById('canhoto-forn-sel');
   if(cfSel){
     cfSel.innerHTML='<option value="">— Selecione —</option>'+
@@ -6880,153 +6893,21 @@ function setFolhaValor(mat,campo,val){
   renderFolha();
 }
 
-function _fluxoTotaisAno(ano, fontes){
-  const meses=()=>Array.from({length:12},()=>0);
-  const totais={vendas:meses(),adiantamentos:meses(),sucata:meses(),folha:meses(),outros:meses()};
-  const mesDe=function(data){
-    const texto=String(data||'').trim();
-    let m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(texto);
-    if(m) return Number(m[3])===ano?Number(m[2]):0;
-    m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(texto);
-    return m&&Number(m[1])===ano?Number(m[2]):0;
-  };
-  const somar=function(lista,data,valor){
-    const mes=mesDe(data),v=Number(valor);
-    if(mes>=1&&mes<=12&&Number.isFinite(v)&&v) lista[mes-1]=Math.round((lista[mes-1]+v)*100)/100;
-  };
-  const listaDe=function(v){ return Array.isArray(v)?v.filter(Boolean):Object.values(v||{}).filter(Boolean); };
-  listaDe(fontes&&fontes.contasPagar).forEach(function(c){
-    const categoria=String(c.cat||'').toLowerCase();
-    const destino=categoria.includes('folha')?totais.folha:categoria.includes('sucata')?totais.sucata:totais.outros;
-    const pagamentos=listaDe(c.pagamentos);
-    if(pagamentos.length){
-      pagamentos.forEach(function(pg){ if(pg&&pg.permuta===true) return; somar(destino,pg.data||c.dataPgto||c.lancto,pg.valor); });
-      return;
-    }
-    if(c.status==='Pago') somar(destino,c.dataPgto||c.lancto,c.valor);
-  });
-  const sobrasPagamento=new Set();
-  Object.values((fontes&&fontes.adtCli)||{}).forEach(function(bruto){
-    listaDe(bruto).forEach(function(a){
-      if(!a.clientPaymentId) return;
-      somar(totais.vendas,a.data,Number(a.valorOriginal)>0?a.valorOriginal:a.valor);
-      if(a.cod) sobrasPagamento.add(String(a.cod));
-    });
-  });
-  listaDe(fontes&&fontes.contasReceber).forEach(function(c){
-    const usoSobra=c.forma==='Adiantamento'?/(ADTC\d+)/.exec(String(c.obs||'')):null;
-    if(usoSobra&&sobrasPagamento.has(usoSobra[1])) return;
-    if(c.status==='Recebido'||c.status==='Pago') somar(totais.vendas,c.dataReceb||c.data,c.valor);
-  });
-  const closingUses=(fontes&&fontes.closingUses)||{};
-  Object.values((fontes&&fontes.adiantamentos)||{}).forEach(function(bruto){
-    const lista=listaDe(bruto);
-    const porCod=new Map(lista.filter(function(a){ return a.cod; }).map(function(a){ return [String(a.cod),a]; }));
-    const originOf=function(a){
-      const parcial=/^Quita[cç][aã]o parcial de (\S+)/i.exec(String(a.obs||''));
-      const origemCod=String(a.adiantamentoOrigem||(parcial?parcial[1]:'')||'');
-      return origemCod&&origemCod!==String(a.cod||'')?porCod.get(origemCod)||null:null;
+window.erpCashFlowBridge={
+  snapshot:function(){
+    let closingUses={};
+    try{ closingUses=_ffClosingAdvanceUses(); }catch(e){}
+    return {
+      payables:typeof CONTAS_PAGAR!=='undefined'&&CONTAS_PAGAR?CONTAS_PAGAR:[],
+      receivables:typeof CONTAS_RECEBER!=='undefined'&&CONTAS_RECEBER?CONTAS_RECEBER:[],
+      customerAdvances:typeof ADT_CLI!=='undefined'&&ADT_CLI?ADT_CLI:{},
+      advances:typeof ADT_POR_FORN!=='undefined'&&ADT_POR_FORN?ADT_POR_FORN:{},
+      closingUses:closingUses,
+      currentYear:Number(_anoAtual())
     };
-    const partsByRoot=new Map();
-    lista.forEach(function(a){
-      const origem=a.forma==='Crédito'?null:originOf(a);
-      if(origem) partsByRoot.set(origem,(partsByRoot.get(origem)||0)+Number(a.valor||0));
-    });
-    const rootAmount=function(a){
-      const uses=closingUses[String(a.cod||'')]||[];
-      const original=Number(a.valorOriginal||0);
-      if(!(original>0)||(!uses.length&&!(Number(a.valorCompensado||0)>0))) return a.valor;
-      const parts=partsByRoot.get(a)||0;
-      const used=uses.reduce(function(sum,use){ return sum+Number(use&&use.valor||0); },0);
-      if(Math.round((original-parts-used)*100)<-0.5) return a.valor;
-      return Math.round((original-parts)*100)/100;
-    };
-    lista.forEach(function(a){
-      if(a.forma==='Crédito') return;
-      const origem=originOf(a);
-      somar(totais.adiantamentos,origem&&origem.data?origem.data:a.data,origem?a.valor:rootAmount(a));
-      if(Number(a.valorDevolvido)>0) somar(totais.adiantamentos,a.dataDevolucao||a.data,-Number(a.valorDevolvido));
-    });
-  });
-  return totais;
-}
-
-function renderFluxo(){
-  const fluxoAnoEl=document.getElementById('fluxo-ano'); if(fluxoAnoEl&&!fluxoAnoEl.value) fluxoAnoEl.value=_anoAtual();
-  const tbody=document.getElementById('tb-fluxo-body');
-  if(!tbody) return;
-  const ano=parseInt(document.getElementById('fluxo-ano')?.value)||new Date().getFullYear();
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const mNomes=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-
-  const totaisAno=_fluxoTotaisAno(ano,{contasPagar:CONTAS_PAGAR,contasReceber:CONTAS_RECEBER,adtCli:ADT_CLI,adiantamentos:ADT_POR_FORN,closingUses:_ffClosingAdvanceUses()});
-  const cats=[
-    {key:'vendas',   lbl:'Vendas de Metais',        tipo:'entrada', fn:(m)=>totaisAno.vendas[m-1]},
-    {key:'receb-repasse',lbl:'Dinheiro recebido para repasse',tipo:'entrada',fn:(m,y)=>window.SupplierCashRepasse?.flowTotal(m,y,'entradas')||0},
-    {key:'pag-repasse',lbl:'PIX de repasse a fornecedores',tipo:'saida',fn:(m,y)=>window.SupplierCashRepasse?.flowTotal(m,y,'saidas')||0},
-    {key:'sucata',   lbl:'Adiantamentos Forn.',      tipo:'saida',   fn:(m)=>totaisAno.adiantamentos[m-1]},
-    {key:'saldo',    lbl:'Saldo Compra Sucata',       tipo:'saida',   fn:(m)=>totaisAno.sucata[m-1]},
-    {key:'folha',    lbl:'Folha de Pagamento',        tipo:'saida',   fn:(m)=>totaisAno.folha[m-1]},
-    {key:'outros',   lbl:'Outras Despesas',           tipo:'saida',   fn:(m)=>totaisAno.outros[m-1]},
-  ];
-
-  const data=cats.map(cat=>{
-    const vals=Array.from({length:12},(_,i)=>cat.fn(i+1,ano));
-    const total=vals.reduce((s,v)=>s+v,0);
-    return{...cat,vals,total};
-  });
-
-  const entradas=data.filter(d=>d.tipo==='entrada');
-  const saidas=data.filter(d=>d.tipo==='saida');
-
-  const totEnt=Array.from({length:12},(_,i)=>entradas.reduce((s,d)=>s+d.vals[i],0));
-  const totSai=Array.from({length:12},(_,i)=>saidas.reduce((s,d)=>s+d.vals[i],0));
-  const result=Array.from({length:12},(_,i)=>totEnt[i]-totSai[i]);
-  const totEntG=totEnt.reduce((s,v)=>s+v,0);
-  const totSaiG=totSai.reduce((s,v)=>s+v,0);
-  const resultG=totEntG-totSaiG;
-
-  function fmtCell(v,tipo){
-    if(v===0) return '<span style="color:#bbb">—</span>';
-    const color=tipo==='entrada'?'#1a5e2a':tipo==='saida'?'#c0392b':'';
-    return '<span style="color:'+color+';font-weight:'+(v!==0?'600':'400')+'">'+fmt(v)+'</span>';
   }
-  function dataRow(d){
-    const cells=d.vals.map(v=>'<td style="text-align:right;font-size:.82rem">'+fmtCell(v,d.tipo)+'</td>').join('');
-    const tot='<td style="text-align:right;font-weight:700;font-size:.82rem">'+fmtCell(d.total,d.tipo)+'</td>';
-    return '<tr><td style="padding-left:16px;font-size:.83rem">'+d.lbl+'</td>'+cells+tot+'</tr>';
-  }
-  function sumRow(lbl,vals,total,bg,color){
-    const cells=vals.map(v=>'<td style="text-align:right;font-weight:700;font-size:.82rem">'+
-      (v===0?'<span style="color:#bbb">0</span>':fmt(v))+'</td>').join('');
-    return '<tr style="background:'+bg+';font-weight:800"><td style="color:'+color+'">'+lbl+'</td>'+
-      cells+'<td style="text-align:right;color:'+color+';font-size:.9rem">'+fmt(total)+'</td></tr>';
-  }
-
-  let html='';
-  html+='<tr style="background:#e8f5e9"><td colspan="14"><b>📥 ENTRADAS</b></td></tr>';
-  entradas.forEach(d=>{ html+=dataRow(d); });
-  html+=sumRow('TOTAL ENTRADAS',totEnt,totEntG,'#d5f0e0','#1a5e2a');
-  html+='<tr style="background:#fde8e8"><td colspan="14"><b>📤 SAÍDAS</b></td></tr>';
-  saidas.forEach(d=>{ html+=dataRow(d); });
-  html+=sumRow('TOTAL SAÍDAS',totSai,totSaiG,'#fde8e8','#c0392b');
-  
-  const resRows=result.map(v=>{
-    const col=v>=0?'#1a5e2a':'#c0392b';
-    return '<td style="text-align:right;font-weight:900;color:'+col+'">'+fmt(v)+'</td>';
-  }).join('');
-  const resCol=resultG>=0?'#1a5e2a':'#c0392b';
-  html+='<tr style="background:#fff3cd;font-weight:900"><td>RESULTADO</td>'+resRows+
-    '<td style="text-align:right;font-weight:900;font-size:.95rem;color:'+resCol+'">'+fmt(resultG)+'</td></tr>';
-
-  tbody.innerHTML=html;
-
-  const kpis=document.getElementById('fluxo-kpis');
-  if(kpis) kpis.innerHTML=
-    '<div class="kpi g"><div class="kpi-lbl">Total Entradas '+ano+'</div><div class="kpi-val">R$ '+fmt(totEntG)+'</div><div class="kpi-sub">Recebimentos</div></div>'+
-    '<div class="kpi r"><div class="kpi-lbl">Total Saídas '+ano+'</div><div class="kpi-val">R$ '+fmt(totSaiG)+'</div><div class="kpi-sub">Pagamentos</div></div>'+
-    '<div class="kpi '+(resultG>=0?'g':'r')+'"><div class="kpi-lbl">Resultado '+ano+'</div><div class="kpi-val">R$ '+fmt(resultG)+'</div><div class="kpi-sub">'+(resultG>=0?'Superávit':'Déficit')+'</div></div>';
-}
+};
+function renderFluxo(){ const v=window.erpCashFlowView; if(v&&typeof v.render==='function') v.render(); }
 
 function _valeMesReferencia(v){
   const ref=String(v&&v.mes||'').trim();
@@ -9570,151 +9451,6 @@ function _precosOrdenados(precos){
     .sort(function(a,b){ return String(a[0]).localeCompare(String(b[0]),'pt-BR',{sensitivity:'base',numeric:true}); });
 }
 window.erpPrecosOrdenados=_precosOrdenados;
-function getPrecosFornMsg(){
-  const cod=document.getElementById('pf-forn-sel')?.value;
-  if(!cod) return null;
-  const precos=PRECOS_FORN_DATA[cod]||{};
-  const forn=FORNECEDORES.find(f=>f.cod===cod);
-  const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const hoje=new Date().toLocaleDateString('pt-BR');
-  const div='━━━━━━━━━━━━━━━━━━━━━━━━━';
-  const itens=_precosOrdenados(precos);
-  if(itens.length===0){alert('Nenhum preço definido para este fornecedor.');return null;}
-  let msg=`🏷️ *TABELA DE PREÇOS DE COMPRA*
-`;
-  msg+=`${div}
-`;
-  msg+=`👤 *Fornecedor:* ${fornNome}
-`;
-  msg+=`📅 *Emitida em:* ${hoje}
-`;
-  msg+=`${div}
-`;
-  itens.forEach(([mat,val])=>{
-    msg+=`▸ ${mat}: *R$ ${fmt(val)}/kg*
-`;
-  });
-  msg+=`${div}
-`;
-  msg+=`_Preços sujeitos a alteração sem aviso prévio._`;
-  return msg;
-}
-
-function compartilharPrecosFornWpp(){
-  const msg=getPrecosFornMsg();
-  if(!msg) return;
-  window.open('https://wa.me/?text='+encodeURIComponent(_erpWhatsFormat(msg)),'_blank');
-}
-
-function compartilharPrecosFornNumero(){
-  const msg=getPrecosFornMsg();
-  if(!msg) return;
-  const num=prompt('Número WhatsApp do fornecedor (com DDD, só números):');
-  if(!num) return;
-  window.open('https://wa.me/55'+num.replace(/\D/g,'')+'?text='+encodeURIComponent(_erpWhatsFormat(msg)),'_blank');
-}
-
-async function compartilharImagemPrecosForn(){
-  const cod=document.getElementById('pf-forn-sel')?.value;
-  if(!cod){alert('Selecione um fornecedor primeiro.');return;}
-  const precos=PRECOS_FORN_DATA[cod]||{};
-  const itens=_precosOrdenados(precos);
-  if(itens.length===0){alert('Nenhum preço definido para este fornecedor.');return;}
-  const forn=FORNECEDORES.find(f=>f.cod===cod);
-  const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const hoje=new Date().toLocaleDateString('pt-BR');
-
-  const box=document.getElementById('pf-img-box');
-  box.style.display='block';
-  box.innerHTML=`
-    <div style="margin-bottom:14px;border-bottom:2px solid #1a3a2a;padding-bottom:12px">
-      <div style="font-size:16px;font-weight:800;color:#1a3a2a">🏷️ TABELA DE PREÇOS DE COMPRA</div>
-      <div style="font-size:12px;color:#444;margin-top:4px">Fornecedor: <b>${fornNome}</b> &nbsp;·&nbsp; Emitida em: ${hoje}</div>
-    </div>
-    <table style="width:100%;border-collapse:collapse;font-size:13px">
-      <thead><tr style="background:#1a3a2a;color:#fff">
-        <th style="padding:8px 12px;text-align:left">Material</th>
-        <th style="padding:8px 12px;text-align:right">Preço R$/kg</th>
-      </tr></thead>
-      <tbody>${itens.map(([mat,val],i)=>`
-        <tr style="background:${i%2===0?'#f9f9f9':'#fff'}">
-          <td style="padding:7px 12px;border-bottom:1px solid #eee">${mat}</td>
-          <td style="padding:7px 12px;border-bottom:1px solid #eee;text-align:right;font-weight:700;color:#1a3a2a">R$ ${fmt(val)}/kg</td>
-        </tr>`).join('')}
-      </tbody>
-    </table>
-    <div style="margin-top:10px;font-size:11px;color:#888;text-align:center">
-      <i>Preços sujeitos a alteração sem aviso prévio.</i>
-    </div>`;
-
-  const btn=document.getElementById('pf-img-btn');
-  btn.textContent='⏳ Gerando...';
-  btn.disabled=true;
-  try{
-    const canvas=await html2canvas(box,{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false});
-    box.style.display='none';
-    canvas.toBlob(async(blob)=>{
-      const fileName=`precos-${fornNome.replace(/[^a-zA-Z0-9]/g,'-').toLowerCase()}.png`;
-      const file=new File([blob],fileName,{type:'image/png'});
-      if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
-        try{await navigator.share({files:[file],title:`Tabela de Preços – ${fornNome}`});}catch(e){}
-      } else {
-        const url=URL.createObjectURL(blob);
-        const a=document.createElement('a');
-        a.href=url; a.download=fileName; a.click();
-        URL.revokeObjectURL(url);
-        alert('✅ Imagem salva! Envie o arquivo via WhatsApp.');
-      }
-      btn.innerHTML='📷 Imagem WhatsApp';
-      btn.disabled=false;
-    },'image/png');
-  }catch(e){
-    box.style.display='none';
-    btn.innerHTML='📷 Imagem WhatsApp';
-    btn.disabled=false;
-    alert('Erro ao gerar imagem: '+e.message);
-  }
-}
-
-function imprimirPrecosForn(){
-  const cod=document.getElementById('pf-forn-sel')?.value;
-  if(!cod) return;
-  const precos=PRECOS_FORN_DATA[cod]||{};
-  const forn=FORNECEDORES.find(f=>f.cod===cod);
-  const fornNome=forn?forn.nome:cod;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const hoje=new Date().toLocaleDateString('pt-BR');
-  const itens=_precosOrdenados(precos);
-  if(itens.length===0){alert('Nenhum preço definido.');return;}
-  const linhas=itens.map((([mat,val],i)=>`
-    <tr style="${i%2===0?'background:#f9f9f9':''}">
-      <td style="padding:8px 12px;border-bottom:1px solid #eee">${mat}</td>
-      <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:right;font-weight:700">R$ ${fmt(val)}/kg</td>
-    </tr>`)).join('');
-  const win=window.open('','_blank');
-  if(!win){ _avisarPopupBloqueado(); return; }
-  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
-    <title>Tabela de Preços – ${fornNome}</title>
-    <style>body{font-family:Arial,sans-serif;max-width:600px;margin:30px auto;color:#222}
-    table{width:100%;border-collapse:collapse}th{background:#1a3a2a;color:#fff;padding:8px 12px;text-align:left}
-    .footer{margin-top:20px;font-size:11px;color:#666;text-align:center;border-top:1px solid #ccc;padding-top:10px}
-    @media print{button{display:none}}</style></head><body>
-    <div style="margin-bottom:16px;border-bottom:2px solid #1a3a2a;padding-bottom:10px">
-      <strong style="font-size:16px">🏷️ TABELA DE PREÇOS DE COMPRA</strong><br>
-      <span style="font-size:13px">Fornecedor: <b>${fornNome}</b> &nbsp;|&nbsp; Emitida em: ${hoje}</span>
-    </div>
-    <table><thead><tr><th>Material</th><th style="text-align:right">Preço R$/kg</th></tr></thead>
-    <tbody>${linhas}</tbody></table>
-    <div class="footer">Preços sujeitos a alteração sem aviso prévio.</div>
-    <div style="text-align:center;margin-top:16px">
-      <button onclick="window.print()" style="background:#1a3a2a;color:#fff;border:none;padding:9px 22px;border-radius:6px;font-size:13px;cursor:pointer">🖨️ Imprimir / Salvar PDF</button>
-    </div>
-  </body></html>`);
-  win.document.close();
-}
-
 function precoNavKey(e, el, prefix){
   if(e.key==='Enter'||e.key==='ArrowDown'){
     e.preventDefault();
@@ -9799,96 +9535,107 @@ function precoDesativarLinha(el,prefix){
   },0);
 }
 
-function renderPrecosFornTab(){
-  const div=document.getElementById('precos-forn-container');
-  if(!div)return;
-  const fmt=v=>_numFinito(v,0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const cod=document.getElementById('pf-forn-sel')?.value;
-  const shareBar=document.getElementById('pf-share-btns');
-  if(!cod){
-    div.innerHTML='<p style="color:var(--gray);text-align:center;padding:20px">Selecione um fornecedor acima.</p>';
-    if(shareBar) shareBar.style.display='none';
-    return;
-  }
-  const precos=PRECOS_FORN_DATA[cod]||{};
-  const datas=precos._datas||{};
-  const forn=FORNECEDORES.find(f=>f.cod===cod);
-  const comPreco=Object.keys(precos).filter(k=>k!=='_datas'&&precos[k]>0).length;
-  if(shareBar && comPreco>0) shareBar.style.display='flex';
-  else if(shareBar) shareBar.style.display='none';
-  div.innerHTML=`
-    <div id="pf-edit-context" class="price-edit-context" role="status" aria-live="polite">
-      Clique em um preço ou use Tab, Enter, ↑ e ↓. A linha em edição ficará destacada.
-    </div>
-    <table class="price-edit-table" style="width:100%;border-collapse:collapse;font-size:.85rem">
-      <thead><tr style="background:var(--primary);color:#fff">
-        <th style="padding:8px 12px;text-align:left">Material</th>
-        <th style="padding:8px 12px;text-align:center;width:160px">Preço R$/kg</th>
-        <th style="padding:8px 12px;text-align:center;width:130px">Última Atualização</th>
-      </tr></thead>
-      <tbody>
-        ${METAIS.map((m,idx)=>{
-          const val=precos[m]||'';
-          const dataAt=datas[m]||'';
-          const idKey=m.replace(/[^a-zA-Z0-9]/g,'_');
-          return `<tr class="price-edit-row" data-material="${esc(m)}" data-row-index="${idx}" style="border-bottom:1px solid var(--border)">
-            <td class="price-edit-material" style="padding:6px 12px">
-              <span class="price-edit-material-name">${esc(m)}</span>
-              <span class="price-edit-badge">EDITANDO</span>
-            </td>
-            <td style="padding:4px 8px">
-              <input type="number" min="0" step="0.01" value="${val}" placeholder="0,00"
-                id="pf_${cod}_${idKey}"
-                class="price-edit-input"
-                data-precoprefix="pf" data-idx="${idx}" data-cod="${esc(cod)}" data-material="${esc(m)}"
-                aria-label="Preço de compra de ${esc(m)}"
-                onfocus="precoAtivarLinha(this,'pf')"
-                oninput="precoAtualizarContexto(this,'pf')"
-                onblur="precoDesativarLinha(this,'pf')"
-                onkeydown="precoNavKey(event,this,'pf')"
-                onchange="salvarPrecoFornInline(this.dataset.cod,this.dataset.material,this)">
-            </td>
-            <td style="padding:4px 8px;text-align:center" id="pf_data_${cod}_${idKey}">
-              ${dataAt
-                ? `<span style="font-size:.75rem;color:#1a5c35;font-weight:700">📅 ${dataAt}</span>`
-                : `<span style="font-size:.73rem;color:var(--gray)">—</span>`}
-            </td>
-          </tr>`;
-        }).join('')}
-      </tbody>
-    </table>
-    <div style="margin-top:12px;padding:10px 14px;background:#e8f5e9;border-radius:8px;font-size:.8rem;color:#2e7d32">
-      ✅ Preços salvos automaticamente ao concluir a edição do campo. ${comPreco} material(is) com preço definido para ${forn?forn.nome:cod}. Datas atualizam a cada edição ou compra.
-    </div>`;
-}
+window.erpSupplierPricesBridge={
+  snapshot:function(){
+    let fornecedores=[];
+    try{ fornecedores=getFornAtivos(); }catch(e){ fornecedores=Array.isArray(FORNECEDORES)?FORNECEDORES:[]; }
+    return {suppliers:fornecedores,materials:Array.isArray(METAIS)?METAIS.slice():[],tables:PRECOS_FORN_DATA};
+  },
+  save:function(cod,mat,valor){ return _precoFornSalvarManual(cod,mat,valor); }
+};
+function renderPrecosFornTab(){ const v=window.erpSupplierPricesView; if(v&&typeof v.render==='function') v.render(); }
 
 function _hojeFormatado(){
   const d=new Date();
   return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
 }
-function salvarPrecoForn(cod,mat,val){
-  if(!PRECOS_FORN_DATA[cod]) PRECOS_FORN_DATA[cod]={};
-  if(!PRECOS_FORN_DATA[cod]._datas) PRECOS_FORN_DATA[cod]._datas={};
-  const n=parseFloat(val)||0;
-  if(n>0){ PRECOS_FORN_DATA[cod][mat]=n; PRECOS_FORN_DATA[cod]._datas[mat]=_hojeFormatado(); }
-  else { delete PRECOS_FORN_DATA[cod][mat]; delete PRECOS_FORN_DATA[cod]._datas[mat]; }
-  saveDB();
-  renderPrecosFornTab();
+function _precoDataOrd(valor){
+  const s=String(valor==null?'':valor).trim();
+  let m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if(m) return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return m?m[1]+'-'+m[2]+'-'+m[3]:'';
 }
-function salvarPrecoFornInline(cod,mat,el){
-  if(!PRECOS_FORN_DATA[cod]) PRECOS_FORN_DATA[cod]={};
-  if(!PRECOS_FORN_DATA[cod]._datas) PRECOS_FORN_DATA[cod]._datas={};
-  const n=parseFloat(el.value)||0;
-  const hoje=_hojeFormatado();
-  if(n>0){ PRECOS_FORN_DATA[cod][mat]=n; PRECOS_FORN_DATA[cod]._datas[mat]=hoje; }
-  else { delete PRECOS_FORN_DATA[cod][mat]; delete PRECOS_FORN_DATA[cod]._datas[mat]; }
-  saveDB();
-  const idKey=mat.replace(/[^a-zA-Z0-9]/g,'_');
-  const dataSpan=document.getElementById('pf_data_'+cod+'_'+idKey);
-  if(dataSpan) dataSpan.innerHTML=n>0
-    ?`<span style="font-size:.75rem;color:#1a5c35;font-weight:700">📅 ${hoje}</span>`
-    :`<span style="font-size:.73rem;color:var(--gray)">—</span>`;
+function _precoChaveValida(chave){ return Boolean(chave)&&!/[.#$\[\]\/]/.test(chave); }
+function _precoFornComManual(atual,mat,valor,hoje){
+  const chave=String(mat==null?'':mat).trim();
+  if(!_precoChaveValida(chave)||chave==='_datas') return null;
+  const tabela=Object.assign({},atual&&typeof atual==='object'?atual:{});
+  const datas=Object.assign({},tabela._datas&&typeof tabela._datas==='object'?tabela._datas:{});
+  const n=Number(valor);
+  if(Number.isFinite(n)&&n>0){
+    if(Number(tabela[chave])===n&&datas[chave]===hoje) return null;
+    tabela[chave]=n; datas[chave]=hoje;
+  } else {
+    if(!(chave in tabela)&&!(chave in datas)) return null;
+    delete tabela[chave]; delete datas[chave];
+  }
+  if(Object.keys(datas).length) tabela._datas=datas; else delete tabela._datas;
+  return tabela;
 }
+function _precoFornComCompra(atual,itens,dataCompra){
+  const tabela=Object.assign({},atual&&typeof atual==='object'?atual:{});
+  const datas=Object.assign({},tabela._datas&&typeof tabela._datas==='object'?tabela._datas:{});
+  const ord=_precoDataOrd(dataCompra);
+  const dataBr=ord?ord.split('-').reverse().join('/'):_hojeFormatado();
+  let mudou=false;
+  (Array.isArray(itens)?itens:[]).forEach(function(it){
+    const mat=String(it&&it.mat||'').trim().toUpperCase();
+    const preco=Number(it&&it.preco);
+    if(!_precoChaveValida(mat)||mat==='_DATAS'||!Number.isFinite(preco)||!(preco>0)) return;
+    const atualOrd=_precoDataOrd(datas[mat]);
+    if(ord&&atualOrd&&ord<atualOrd) return;
+    if(Number(tabela[mat])===preco&&datas[mat]===dataBr) return;
+    tabela[mat]=preco; datas[mat]=dataBr; mudou=true;
+  });
+  if(!mudou) return null;
+  tabela._datas=datas;
+  return tabela;
+}
+function _precoFornComRenomeado(atual,antigo,novo){
+  if(!atual||typeof atual!=='object'||!Object.prototype.hasOwnProperty.call(atual,antigo)||!_precoChaveValida(novo)) return null;
+  const tabela=Object.assign({},atual);
+  if(!(Number(tabela[novo])>0)) tabela[novo]=tabela[antigo];
+  delete tabela[antigo];
+  if(tabela._datas&&typeof tabela._datas==='object'&&tabela._datas[antigo]!=null){
+    tabela._datas=Object.assign({},tabela._datas);
+    if(tabela._datas[novo]==null) tabela._datas[novo]=tabela._datas[antigo];
+    delete tabela._datas[antigo];
+  }
+  return tabela;
+}
+async function _precoFornTransacao(cod,mudar){
+  const chave=String(cod==null?'':cod).trim();
+  if(!_precoChaveValida(chave)) throw new Error('Fornecedor inválido.');
+  if(!window._fbDB||!(typeof firebase!=='undefined'&&firebase.auth&&firebase.auth().currentUser)) throw new Error('Sem conexão com o Firebase. Confira a internet e tente de novo.');
+  const ref=window._fbDB.ref('erp/precosForn/'+chave);
+  const result=await _rtdbTransacao(ref,function(atual){
+    const novo=mudar(atual&&typeof atual==='object'?atual:{});
+    return novo===null?undefined:novo;
+  });
+  const snap=result&&result.snapshot;
+  const valor=snap&&typeof snap.val==='function'?snap.val():null;
+  PRECOS_FORN_DATA[chave]=valor&&typeof valor==='object'?valor:{};
+  try{ if(typeof window.__erpConfirmarNaNuvem==='function') window.__erpConfirmarNaNuvem('precosForn/'+chave,valor); }catch(e){}
+  try{ localStorage.setItem('mm_precos_forn',JSON.stringify(PRECOS_FORN_DATA)); }catch(e){}
+  if(result&&result.committed) _avisarOutrosComputadores();
+  return {committed:Boolean(result&&result.committed),table:PRECOS_FORN_DATA[chave]};
+}
+function _precoFornSalvarManual(cod,mat,valor){
+  return _precoFornTransacao(cod,function(atual){ return _precoFornComManual(atual,mat,valor,_hojeFormatado()); });
+}
+async function _precoFornAtualizarPelaCompra(cod,itens,dataCompra){
+  try{
+    const r=await _precoFornTransacao(cod,function(atual){ return _precoFornComCompra(atual,itens,dataCompra); });
+    try{ renderPrecosFornTab(); }catch(e){}
+    return r;
+  }catch(e){
+    console.warn('[preços] tabela do fornecedor',e);
+    try{ showToast('A compra foi salva, mas a tabela de preços do fornecedor não foi atualizada: '+(e&&e.message||e)+'. Confira os preços na aba Preços Forn.','error',10000); }catch(_){}
+    return null;
+  }
+}
+window.erpSupplierPriceUpdate=_precoFornAtualizarPelaCompra;
 
 function _acharCompraSimilar(fornCod, dataFmt, totalGeral, ticketAtual){
   if(!fornCod || !dataFmt || !(totalGeral>0)) return null;
@@ -10103,19 +9850,7 @@ function salvarCompra(forcar, ignorarFaltantes){
     if(_cBags>0){ bagsRegistrarEntradaForn(fornNome, _cBags, ticket); document.getElementById('c-bags').value=''; }
   }catch(e){}
 
-  try{
-    if(!PRECOS_FORN_DATA[fornCod]) PRECOS_FORN_DATA[fornCod]={};
-    if(!PRECOS_FORN_DATA[fornCod]._datas) PRECOS_FORN_DATA[fornCod]._datas={};
-    let precoAtualizado=false;
-    itens.forEach(it=>{
-      if(it.preco>0){
-        PRECOS_FORN_DATA[fornCod][it.mat]=it.preco;
-        PRECOS_FORN_DATA[fornCod]._datas[it.mat]=dataFmt;
-        precoAtualizado=true;
-      }
-    });
-    if(precoAtualizado) localStorage.setItem('mm_precos_forn', JSON.stringify(PRECOS_FORN_DATA));
-  }catch(e){ console.warn('auto-preco',e); }
+  _precoFornAtualizarPelaCompra(fornCod,itens,dataFmt);
 
   if(saldoPagar > 0){
     const jaExiste=CONTAS_PAGAR.find(cp=>cp.ticket===ticket);
@@ -10876,6 +10611,7 @@ function _renomearMaterialNosPrecos(antigo,novo){
   let mudou=false;
   [typeof PRECOS_FORN_DATA!=='undefined'?PRECOS_FORN_DATA:null,typeof PRECOS_CLI_DATA!=='undefined'?PRECOS_CLI_DATA:null].forEach(function(base){
     if(!base) return;
+    const fornecedor=typeof PRECOS_FORN_DATA!=='undefined'&&base===PRECOS_FORN_DATA;
     Object.keys(base).forEach(function(dono){
       const t=base[dono];
       if(!t||typeof t!=='object'||!Object.prototype.hasOwnProperty.call(t,antigo)) return;
@@ -10883,6 +10619,10 @@ function _renomearMaterialNosPrecos(antigo,novo){
       delete t[antigo];
       if(t._datas&&t._datas[antigo]!=null){ if(t._datas[novo]==null) t._datas[novo]=t._datas[antigo]; delete t._datas[antigo]; }
       mudou=true;
+      if(!fornecedor||typeof _precoFornTransacao!=='function') return;
+      _precoFornTransacao(dono,function(atual){ return _precoFornComRenomeado(atual,antigo,novo); }).catch(function(e){
+        try{ showToast('O material "'+antigo+'" não foi renomeado na tabela de preços de '+dono+': '+(e&&e.message||e),'error',9000); }catch(_){}
+      });
     });
   });
   if(mudou){
@@ -14598,7 +14338,7 @@ async function supImportarBackup(event){
 }
 
 let FROTA_DB = [];
-const _syncFrota = _criarSincroniaPorChave('frota', FROTA_DB, 'VE');
+const _syncFrota = _criarSincroniaPorChave('frota', FROTA_DB, 'VE', {idDigitado:true});
 function saveFrota(){ localStorage.setItem('mm_frota', JSON.stringify(FROTA_DB)); try{fbSalvar();}catch(e){} }
 function loadFrota(){
   try{
@@ -14766,10 +14506,10 @@ function renderFrota(){
       '<td>'+esc(v.local)+'</td>'+
       '<td style="white-space:nowrap">'+
       '<button class="btn-save" onclick="frotaFicha('+_jsArg(v.id)+')" style="margin-right:4px;padding:5px 12px">📂 Abrir</button>'+
-      '<button class="btn-edit" onclick="editVeiculo('+i+')" style="margin-right:4px">✏️ Editar</button>'+
-      '<button class="btn-edit" style="background:#e3f2fd;border-color:#0277bd;color:#01579b;margin-right:4px" onclick="frotaDocsModal('+i+')" title="Documentos e fotos do veículo">📎 Docs/Fotos'+((v.docs&&v.docs.length)?' ('+v.docs.length+')':'')+'</button>'+
+      '<button class="btn-edit" onclick="editVeiculo('+_jsArg(v.id)+')" style="margin-right:4px">✏️ Editar</button>'+
+      '<button class="btn-edit" style="background:#e3f2fd;border-color:#0277bd;color:#01579b;margin-right:4px" onclick="frotaDocsModal('+_jsArg(v.id)+')" title="Documentos e fotos do veículo">📎 Docs/Fotos'+((v.docs&&v.docs.length)?' ('+v.docs.length+')':'')+'</button>'+
       '<button class="btn-edit" style="background:#fff8e1;border-color:#f0a500;color:#856404;margin-right:4px" onclick="frotaAbrirManutencoes('+_jsArg(v.id)+')">🔧 Manutenção</button>'+
-      '<button class="btn-edit-danger" onclick="excluirVeiculo('+i+')" title="Excluir da frota">🗑️</button>'+
+      '<button class="btn-edit-danger" onclick="excluirVeiculo('+_jsArg(v.id)+')" title="Excluir da frota">🗑️</button>'+
       '</td>'+
     '</tr>';
   }).join('');
@@ -14792,7 +14532,22 @@ function _frotaTipoOpts(atual){
   }).join('');
 }
 
-function excluirVeiculo(idx){
+function _frotaIdx(ref){
+  if(typeof ref==='number') return FROTA_DB[ref]?ref:-1;
+  const id=String(ref==null?'':ref);
+  return FROTA_DB.findIndex(function(x){ return x&&x.id===id; });
+}
+function _frotaPlacaInvalida(id){
+  if(!id) return 'Informe a placa ou um nome de identificação!';
+  if(/[.#$\[\]\/]/.test(id)) return 'A placa/ID não pode ter ponto, barra, #, $, [ ou ]. Use letras, números, espaço ou traço (ex.: GARRA-01).';
+  return '';
+}
+function _frotaPlacaEmUso(id, exceto){
+  const alvo=String(id||'').trim().toUpperCase();
+  return FROTA_DB.find(function(v){ return v&&v!==exceto&&String(v.id||'').trim().toUpperCase()===alvo; })||null;
+}
+function excluirVeiculo(ref){
+  const idx=_frotaIdx(ref);
   const v=FROTA_DB[idx];
   if(!v){ alert('Veículo não encontrado.'); return; }
   if(!confirm('Excluir "'+(v.id||'')+'" ('+(v.tipo||'')+') da frota?\nO histórico de manutenção lançado continua guardado, mas o item some da lista.')) return;
@@ -14804,9 +14559,12 @@ function excluirVeiculo(idx){
 window['excluirVeiculo']=excluirVeiculo;
 
 function _frSafeKey(id){ return String(id||'').replace(/[.#$\[\]\/\s]+/g,'_'); }
-function frotaDocsModal(idx){
+function _frDocsKey(v){ return (v&&v.docsKey)||_frSafeKey(v&&v.id); }
+function frotaDocsModal(ref){
+  const idx=_frotaIdx(ref);
   const v=FROTA_DB[idx];
   if(!v) return;
+  const vid=_jsArg(v.id);
   if(!v.docs) v.docs=[];
   const body=document.getElementById('modal-body');
   body.className='modal';
@@ -14829,13 +14587,13 @@ function frotaDocsModal(idx){
     '</div>'+
     '<div class="modal-ft">'+
       '<button class="btn-cancel" onclick="cm()">Fechar</button>'+
-      '<button class="btn-save" onclick="frDocAdd('+idx+')">💾 Adicionar</button>'+
+      '<button class="btn-save" onclick="frDocAdd('+vid+')">💾 Adicionar</button>'+
     '</div>';
   document.getElementById('modal-ov').classList.add('open');
-  _frRenderDocsList(idx);
+  _frRenderDocsList(v.id);
 }
-function _frRenderDocsList(idx){
-  const v=FROTA_DB[idx];
+function _frRenderDocsList(ref){
+  const v=FROTA_DB[_frotaIdx(ref)];
   const lst=document.getElementById('fr-doc-lista');
   if(!lst||!v) return;
   if(!v.docs||!v.docs.length){
@@ -14848,15 +14606,16 @@ function _frRenderDocsList(idx){
       +'<span style="font-size:1.4rem">'+icone+'</span>'
       +'<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(d.nomeArq)+'</div>'
       +'<div style="font-size:.72rem;color:#888">'+esc(d.categoria)+' · '+(d.data||'—')+'</div></div>'
-      +'<button onclick="frDocVer('+idx+','+i+')" title="Visualizar" style="padding:5px 9px;border:none;border-radius:6px;background:#1a3a2a;color:#fff;cursor:pointer">👁️</button>'
-      +'<button onclick="frDocExcluir('+idx+','+i+')" title="Excluir" style="padding:5px 9px;border:none;border-radius:6px;background:#c0392b;color:#fff;cursor:pointer">🗑️</button>'
+      +'<button onclick="frDocVer('+_jsArg(v.id)+','+i+')" title="Visualizar" style="padding:5px 9px;border:none;border-radius:6px;background:#1a3a2a;color:#fff;cursor:pointer">👁️</button>'
+      +'<button onclick="frDocExcluir('+_jsArg(v.id)+','+i+')" title="Excluir" style="padding:5px 9px;border:none;border-radius:6px;background:#c0392b;color:#fff;cursor:pointer">🗑️</button>'
       +'</div>';
   }).join('');
 }
-function frDocAdd(idx){
-  const v=FROTA_DB[idx];
+function frDocAdd(ref){
+  const v=FROTA_DB[_frotaIdx(ref)];
   if(!v) return;
   if(!v.docs) v.docs=[];
+  const vidAtual=v.id;
   const cat=document.getElementById('fr-doc-cat')?.value||'Outros';
   const data=document.getElementById('fr-doc-data')?.value||_hojeISO();
   const fileEl=document.getElementById('fr-doc-file');
@@ -14867,7 +14626,7 @@ function frDocAdd(idx){
   if(!ehImagem && file.size>20*1024*1024){ alert('PDF muito grande (máximo 20 MB).\n\nDica: tire uma FOTO do documento e anexe a foto — fotos o sistema encolhe sozinho.'); return; }
   if(!window._fbDB){ alert('Sem conexão com a nuvem agora. Aguarde alguns segundos e tente de novo.'); return; }
   if(statusEl) statusEl.textContent=ehImagem&&file.size>1500000?'Encolhendo a foto...':'Enviando para a nuvem...';
-  const key=_frSafeKey(v.id);
+  const key=_frDocsKey(v);
   
   function _frComprimirImg(dataUrl, cb){
     try{
@@ -14911,11 +14670,14 @@ function frDocAdd(idx){
     }
     window._fbDB.ref('erp/frotaDocs/'+key+'/'+docId).set(_payload)
       .then(function(){
-        v.docs.push({ id:docId, nomeArq:file.name, categoria:cat, data:data, venc:(document.getElementById('fr-doc-venc')?.value||''), mimeType:file.type||'application/octet-stream', _nuvem:true });
+        const alvo=FROTA_DB[_frotaIdx(vidAtual)]||v;
+        if(!alvo.docs) alvo.docs=[];
+        alvo.docs.push({ id:docId, nomeArq:file.name, categoria:cat, data:data, venc:(document.getElementById('fr-doc-venc')?.value||''), mimeType:file.type||'application/octet-stream', _nuvem:true });
+        alvo._upd=Date.now();
         saveFrota(); renderFrota();
         if(statusEl) statusEl.textContent='';
         if(fileEl) fileEl.value='';
-        frotaDocsModal(idx);
+        frotaDocsModal(alvo.id);
         showToast('✅ Anexo adicionado: '+file.name,'success',4000);
       })
       .catch(function(err){
@@ -14926,14 +14688,14 @@ function frDocAdd(idx){
   reader.onerror=function(){ if(statusEl) statusEl.textContent='Erro ao ler arquivo.'; };
   reader.readAsDataURL(file);
 }
-function frDocVer(idx,i){
-  const v=FROTA_DB[idx];
+function frDocVer(ref,i){
+  const v=FROTA_DB[_frotaIdx(ref)];
   const d=v&&v.docs?v.docs[i]:null;
   if(!d){ showToast('Anexo não encontrado.','error'); return; }
   if(d.base64){ _fdAbrirDataUrl(d, d.base64); return; }
   if(!window._fbDB){ showToast('Sem conexão com a nuvem agora — tente de novo em instantes.','error'); return; }
   showToast('Carregando...','info',2500);
-  window._fbDB.ref('erp/frotaDocs/'+_frSafeKey(v.id)+'/'+d.id).once('value')
+  window._fbDB.ref('erp/frotaDocs/'+_frDocsKey(v)+'/'+d.id).once('value')
     .then(function(snap){
       let val=snap.val();
       if(val && typeof val==='object' && val._partes){
@@ -14945,19 +14707,21 @@ function frDocVer(idx,i){
     })
     .catch(function(){ showToast('Erro ao carregar da nuvem.','error'); });
 }
-function frDocExcluir(idx,i){
-  const v=FROTA_DB[idx];
+function frDocExcluir(ref,i){
+  const v=FROTA_DB[_frotaIdx(ref)];
   if(!v||!v.docs||!v.docs[i]) return;
   const d=v.docs[i];
   if(!confirm('Excluir "'+d.nomeArq+'"?')) return;
   v.docs.splice(i,1);
+  v._upd=Date.now();
   saveFrota(); renderFrota();
-  try{ if(window._fbDB && d.id) window._fbDB.ref('erp/frotaDocs/'+_frSafeKey(v.id)+'/'+d.id).remove(); }catch(e){}
-  frotaDocsModal(idx);
+  try{ if(window._fbDB && d.id) window._fbDB.ref('erp/frotaDocs/'+_frDocsKey(v)+'/'+d.id).remove(); }catch(e){}
+  frotaDocsModal(v.id);
   showToast('Anexo excluído.','success');
 }
 
-function editVeiculo(idx){
+function editVeiculo(ref){
+  const idx=_frotaIdx(ref);
   const v=FROTA_DB[idx];
   if(!v) return;
   const body=document.getElementById('modal-body');
@@ -14966,6 +14730,7 @@ function editVeiculo(idx){
   body.innerHTML=
     '<h3>✏️ Editar Veículo – '+esc(v.id)+'</h3>'+
     '<input type="hidden" id="ev-idx" value="'+idx+'">'+
+    '<input type="hidden" id="ev-orig" value="'+esc(v.id)+'">'+
     '<div class="fg"><label>ID / Placa</label><input id="ev-id" value="'+esc(v.id)+'"></div>'+
     '<div class="fg"><label>Tipo / Categoria</label><select id="ev-tipo">'+_frotaTipoOpts(v.tipo)+'</select></div>'+
     '<div class="fg"><label>Descrição / Modelo</label><input id="ev-desc" value="'+esc(v.desc)+'"></div>'+
@@ -14982,30 +14747,54 @@ function editVeiculo(idx){
 }
 
 function salvarEditVeiculo(){
-  const idx=parseInt(document.getElementById('ev-idx').value);
+  const orig=document.getElementById('ev-orig');
+  const idx=orig?_frotaIdx(orig.value):_frotaIdx(parseInt(document.getElementById('ev-idx').value,10));
   const v=FROTA_DB[idx];
-  if(!v) return;
-  v.id      = document.getElementById('ev-id').value.trim();
-  v.tipo    = document.getElementById('ev-tipo').value;
-  v.desc    = document.getElementById('ev-desc').value.trim();
-  v.marca   = document.getElementById('ev-marca').value.trim();
-  v.ano     = document.getElementById('ev-ano').value.trim();
-  v.cap     = document.getElementById('ev-cap').value.trim();
-  v.status  = document.getElementById('ev-status').value;
-  v.km      = parseFloat(document.getElementById('ev-km').value)||0;
-  v.revisao = document.getElementById('ev-rev').value.trim();
-  v.local   = document.getElementById('ev-loc').value.trim();
+  if(!v){ alert('Este item não está mais na frota (foi excluído em outro computador). Feche e confira a lista.'); return; }
+  const novoId=document.getElementById('ev-id').value.trim();
+  const erroId=_frotaPlacaInvalida(novoId);
+  if(erroId){ alert(erroId); return; }
+  const outro=_frotaPlacaEmUso(novoId, v);
+  if(outro){ alert('Já existe um item da frota com a placa/ID '+outro.id+'.'); return; }
+  const campos={
+    tipo:    document.getElementById('ev-tipo').value,
+    desc:    document.getElementById('ev-desc').value.trim(),
+    marca:   document.getElementById('ev-marca').value.trim(),
+    ano:     document.getElementById('ev-ano').value.trim(),
+    cap:     document.getElementById('ev-cap').value.trim(),
+    status:  document.getElementById('ev-status').value,
+    km:      parseFloat(document.getElementById('ev-km').value)||0,
+    revisao: document.getElementById('ev-rev').value.trim(),
+    local:   document.getElementById('ev-loc').value.trim(),
+    _upd:    Date.now()
+  };
+  const antigo=v.id;
+  if(novoId!==antigo){
+    const novo=Object.assign({}, v, campos, { id:novoId, docsKey:_frDocsKey(v), _criadoEm:_syncFrota.agora() });
+    _syncFrota.liberar(novoId);
+    _syncFrota.remover(idx);
+    FROTA_DB.splice(idx,0,novo);
+    let mudouManut=false;
+    MANUTENCAO_DB.forEach(function(m){ if(m&&m.veiId===antigo){ m.veiId=novoId; m._upd=Date.now(); mudouManut=true; } });
+    if(mudouManut) saveManutencao();
+    const btnManut=document.getElementById('manut-btn-add');
+    if(btnManut&&btnManut.dataset.vei===antigo) btnManut.dataset.vei=novoId;
+  } else {
+    Object.assign(v, campos);
+  }
   saveFrota();
   renderFrota();
   cm();
-  alert('✅ Veículo '+v.id+' atualizado!');
+  alert('✅ Veículo '+novoId+' atualizado!');
 }
 
 function salvarNovoVeiculo(){
-  const id=document.getElementById('nv-id')?.value.trim();
-  if(!id){alert('Informe a placa ou um nome de identificação!');return;}
-  if(FROTA_DB.some(function(v){ return v&&String(v.id||'').trim().toUpperCase()===id.toUpperCase(); })){alert('Já existe um item da frota com a placa/ID '+id+'.');return;}
-  FROTA_DB.push({
+  const id=document.getElementById('nv-id')?.value.trim()||'';
+  const erroId=_frotaPlacaInvalida(id);
+  if(erroId){alert(erroId);return;}
+  if(_frotaPlacaEmUso(id)){alert('Já existe um item da frota com a placa/ID '+id+'.');return;}
+  _syncFrota.liberar(id);
+  FROTA_DB.push({ _criadoEm:_syncFrota.agora(),
     id, tipo: document.getElementById('nv-tipo')?.value||'Caminhão',
     desc:  document.getElementById('nv-desc')?.value.trim()||'—',
     marca: document.getElementById('nv-marca')?.value.trim()||'—',
@@ -15069,7 +14858,6 @@ function _ffFechar(){ const o=document.getElementById('ff-ov'); if(o) o.remove()
 function frotaFicha(veiId){
   const v=FROTA_DB.find(x=>x&&x.id===veiId);
   if(!v){ showToast('Veículo não encontrado.','error'); return; }
-  const vIdx=FROTA_DB.indexOf(v);
   const fmt=function(n){ return Number(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
   const manuts=MANUTENCAO_DB.filter(m=>m&&m.veiId===veiId).slice()
     .sort(function(a,b){
@@ -15103,7 +14891,7 @@ function frotaFicha(veiId){
         '<span style="background:'+stM+';border-radius:10px;padding:2px 10px;font-size:.78rem;font-weight:700">'+esc(m.status||'')+'</span>'+
         (m.oficina?'<span style="color:#777;font-size:.85rem">🔧 '+esc(m.oficina)+'</span>':'')+
         '<span style="margin-left:auto;font-weight:800;color:#1a5c35;font-size:1.05rem">R$ '+fmt(m.custo)+'</span>'+
-        '<button class="btn-edit" onclick="editManutencao('+idx+')" title="Editar">✏️</button>'+
+        '<button class="btn-edit" onclick="editManutencao('+(m.id?_jsArg(m.id):idx)+')" title="Editar">✏️</button>'+
       '</div>'+
       itensHtml+
     '</div>';
@@ -15169,8 +14957,8 @@ function frotaFicha(veiId){
       '<div style="color:#555">'+esc(v.tipo||'')+(v.desc?(' · '+esc(v.desc)):'')+(v.marca?(' · '+esc(v.marca)):'')+(v.ano?(' · '+esc(v.ano)):'')+'</div>'+
       '<span style="background:'+stCls+';border-radius:12px;padding:3px 12px;font-weight:800;font-size:.8rem">'+esc(v.status||'')+'</span>'+
       '<div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+
-        '<button class="btn-edit" onclick="_ffFechar();editVeiculo('+vIdx+')">✏️ Editar</button>'+
-        '<button class="btn-edit" style="background:#e3f2fd;border-color:#0277bd;color:#01579b" onclick="_ffFechar();frotaDocsModal('+vIdx+')">📎 Docs/Fotos</button>'+
+        '<button class="btn-edit" onclick="_ffFechar();editVeiculo('+_jsArg(v.id)+')">✏️ Editar</button>'+
+        '<button class="btn-edit" style="background:#e3f2fd;border-color:#0277bd;color:#01579b" onclick="_ffFechar();frotaDocsModal('+_jsArg(v.id)+')">📎 Docs/Fotos</button>'+
       '</div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0">'+
@@ -15313,7 +15101,13 @@ function salvarNovaManutencao(){
   alert('✅ Manutenção registrada para '+veiId+'!');
 }
 
-function editManutencao(idx){
+function _manutIdx(ref){
+  if(typeof ref==='number') return MANUTENCAO_DB[ref]?ref:-1;
+  const id=String(ref==null?'':ref);
+  return MANUTENCAO_DB.findIndex(function(x){ return x&&x.id===id; });
+}
+function editManutencao(ref){
+  const idx=_manutIdx(ref);
   const m=MANUTENCAO_DB[idx];
   if(!m) return;
   const veiOpts=FROTA_DB.map(v=>'<option value="'+v.id+'"'+(v.id===m.veiId?' selected':'')+'>'+v.id+' – '+esc(v.desc)+'</option>').join('');
@@ -15326,6 +15120,7 @@ function editManutencao(idx){
   body.innerHTML=
     '<h3>✏️ Editar Manutenção</h3>'+
     '<input type="hidden" id="em-idx" value="'+idx+'">'+
+    '<input type="hidden" id="em-id" value="'+esc(m.id||'')+'">'+
     '<div class="fg"><label>Equipamento</label><select id="em-vei">'+veiOpts+'</select></div>'+
     '<div class="fg"><label>Data</label><input id="em-data" type="date" value="'+dataISO+'"></div>'+
     '<div class="fg"><label>Tipo</label><select id="em-tipo">'+tipoOpts+'</select></div>'+
@@ -15341,7 +15136,7 @@ function editManutencao(idx){
     '<div class="fg"><label>Próxima Revisão</label><input id="em-rev" value="'+esc(m.revisao||'')+'"></div>'+
     '<div class="fg"><label>Status</label><select id="em-status">'+stOpts+'</select></div>'+
     '<div class="modal-ft">'+
-    '<button class="btn-edit-danger" onclick="excluirManutencao('+idx+')">🗑️ Excluir</button>'+
+    '<button class="btn-edit-danger" onclick="excluirManutencao('+(m.id?_jsArg(m.id):idx)+')">🗑️ Excluir</button>'+
     '<button class="btn-cancel" onclick="cm()">Cancelar</button>'+
     '<button class="btn-save" onclick="salvarEditManutencao()">💾 Salvar</button></div>';
   _modalEditManut.ov.classList.add('open');
@@ -15350,9 +15145,10 @@ function editManutencao(idx){
 }
 
 function salvarEditManutencao(){
-  const idx=parseInt(document.getElementById('em-idx').value);
+  const mid=document.getElementById('em-id')?.value||'';
+  const idx=mid?_manutIdx(mid):_manutIdx(parseInt(document.getElementById('em-idx').value,10));
   const m=MANUTENCAO_DB[idx];
-  if(!m) return;
+  if(!m){ alert('Esta manutenção não existe mais (foi excluída em outro computador). Feche e confira a ficha.'); return; }
   const data=document.getElementById('em-data').value;
   m.veiId   = document.getElementById('em-vei').value;
   m.data    = data.split('-').reverse().join('/');
@@ -15374,15 +15170,18 @@ function salvarEditManutencao(){
   m.revisao = document.getElementById('em-rev').value.trim();
   m.status  = document.getElementById('em-status').value;
   const _retornarFicha=!!document.getElementById('ff-ov');
+  m._upd=Date.now();
   try{ if(typeof window.erpAudit==='function') window.erpAudit('update','frota',{entityType:'manutencao',entityId:m.id||String(idx),scope:'manutencao'}); }catch(e){}
   saveManutencao(); renderManutencoes(m.veiId); cm();
   if(_retornarFicha) setTimeout(()=>{ try{ frotaFicha(m.veiId); }catch(e){} },20);
   alert('✅ Manutenção atualizada!');
 }
 
-function excluirManutencao(idx){
-  if(!confirm('Excluir este registro de manutenção?')) return;
+function excluirManutencao(ref){
+  const idx=_manutIdx(ref);
   const _mEx=MANUTENCAO_DB[idx];
+  if(!_mEx){ alert('Esta manutenção não existe mais (foi excluída em outro computador).'); try{ cm(); }catch(e){} return; }
+  if(!confirm('Excluir este registro de manutenção?')) return;
   const veiId=_mEx?.veiId;
   const _retornarFicha=!!document.getElementById('ff-ov');
   try{ if(typeof window.erpAudit==='function') window.erpAudit('delete','frota',{entityType:'manutencao',entityId:(_mEx&&_mEx.id)||String(idx),scope:'manutencao'}); }catch(e){}

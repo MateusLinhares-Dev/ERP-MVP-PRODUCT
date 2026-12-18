@@ -2,19 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { yearTotals } from '../web/modules/cash-flow/domain/cash-flow.ts';
 
 const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
-const slice = (from, to) => {
-  const start = core.indexOf(from);
-  const end = core.indexOf(to, start + from.length);
-  assert.ok(start >= 0 && end > start, `não encontrei ${from}`);
-  return core.slice(start, end);
-};
 
 function cashFlow(year, sources) {
-  const context = {};
-  runInNewContext(slice('function _fluxoTotaisAno(ano, fontes){', 'function renderFluxo(){') + ';this.run=_fluxoTotaisAno;', context);
-  return JSON.parse(JSON.stringify(context.run(year, sources)));
+  const totals = yearTotals(year, {
+    payables: sources.contasPagar,
+    receivables: sources.contasReceber,
+    customerAdvances: sources.adtCli,
+    advances: sources.adiantamentos,
+    closingUses: sources.closingUses,
+  });
+  return { vendas: totals.sales, adiantamentos: totals.advances, sucata: totals.scrap, folha: totals.payroll, outros: totals.other };
 }
 
 test('fluxo: pagamento parcial entra no mês em que o dinheiro saiu', () => {
@@ -149,7 +149,7 @@ test('fluxo: pagamento pela ficha entra inteiro no dia do pagamento e a sobra n�
 });
 
 test('sincronização: mesmo registro em duas chaves não some ao limpar duplicados', () => {
-  const start = core.indexOf('function _criarSincroniaPorChave(nome, lista, prefixoId){');
+  const start = core.indexOf('function _criarSincroniaPorChave(');
   const end = core.indexOf('\n}\n', start) + 3;
   const storage = new Map();
   const context = {

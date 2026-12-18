@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
 
 function load(storage, clock) {
-  const start = core.indexOf('function _criarSincroniaPorChave(nome, lista, prefixoId){');
+  const start = core.indexOf('function _criarSincroniaPorChave(');
   const end = core.indexOf('\n}\n', start) + 3;
   const context = {
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },

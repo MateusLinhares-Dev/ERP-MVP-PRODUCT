@@ -1286,21 +1286,7 @@
 
         <div class="tab-panel" id="tab-fluxo_caixa">
       <div class="sec-title">📈 Fluxo de Caixa</div>
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap">
-        <label style="font-weight:600;color:var(--primary)">Ano:</label>
-        <input type="number" id="fluxo-ano" min="2020" max="2099" style="width:90px;padding:6px 10px;border:1px solid #ddd;border-radius:8px;font-size:.95rem" onchange="renderFluxo()">
-        <button class="btn-add" style="background:#1a5e2a;padding:7px 16px" onclick="renderFluxo()">🔄 Atualizar</button>
-      </div>
-      <div class="kpi-grid" id="fluxo-kpis"></div>
-      <div class="tcard">
-        <div class="tcard-hdr"><div class="tcard-title">Demonstrativo Mensal</div></div>
-        <div style="overflow-x:auto">
-        <table id="tb-fluxo">
-          <thead><tr><th>Descrição</th><th>Jan</th><th>Fev</th><th>Mar</th><th>Abr</th><th>Mai</th><th>Jun</th><th>Jul</th><th>Ago</th><th>Set</th><th>Out</th><th>Nov</th><th>Dez</th><th>TOTAL</th></tr></thead>
-          <tbody id="tb-fluxo-body"><tr><td colspan="15" style="text-align:center;color:#999;padding:20px">Carregando...</td></tr></tbody>
-        </table>
-        </div>
-      </div>
+      <div id="fluxo-app"></div>
     </div>
 
         <div class="tab-panel" id="tab-avisos"></div>
@@ -1504,29 +1490,7 @@
 
         <div class="tab-panel" id="tab-precos_fornecedores">
       <div class="sec-title">🏷️ Tabela de Preços de Compra por Fornecedor (R$/kg)</div>
-      <div class="tcard" style="margin-bottom:16px">
-        <div class="tcard-hdr"><div class="tcard-title">Selecione o fornecedor para editar seus preços</div></div>
-        <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:4px 0">
-          <div style="flex:1;min-width:280px">
-            <label style="font-size:.8rem;font-weight:700;color:var(--gray);display:block;margin-bottom:4px">FORNECEDOR</label>
-            <select id="pf-forn-sel" onchange="renderPrecosFornTab()" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:.9rem">
-              <option value="">— Selecione —</option>
-            </select>
-          </div>
-          <div id="pf-share-btns" style="display:none;display:none">
-            <button onclick="compartilharPrecosFornWpp()" style="background:#25d366;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:.82rem">📱 WhatsApp</button>
-            <button onclick="compartilharPrecosFornNumero()" style="background:#128c7e;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:.82rem;margin-left:6px">📞 Enviar Número</button>
-            <button onclick="imprimirPrecosForn()" style="background:#1a3a2a;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:.82rem;margin-left:6px">🖨️ PDF / Imprimir</button>
-            <button id="pf-img-btn" onclick="compartilharImagemPrecosForn()" style="background:#8e44ad;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:.82rem;margin-left:6px">📷 Imagem WhatsApp</button>
-          </div>
-        </div>
-      </div>
-      <div class="tcard">
-        <div id="precos-forn-container">
-          <p style="color:var(--gray);text-align:center;padding:30px">Selecione um fornecedor acima para ver e editar seus preços.</p>
-        </div>
-      </div>
-            <div id="pf-img-box" style="display:none;position:fixed;left:-9999px;top:0;width:520px;background:#fff;padding:28px;font-family:Arial,sans-serif;color:#222"></div>
+      <div id="precos-forn-app" class="phase1-no-arrow-nav"></div>
     </div>
 
         <div class="tab-panel" id="tab-precos_clientes">

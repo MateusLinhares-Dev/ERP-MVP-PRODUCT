@@ -34,7 +34,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
     }
     throw lastError;
   };
-  const _APP_BUILD = '2026-12-17-2359-v351-ficha-do-cliente-react-e-redesenho';
+  const _APP_BUILD = '2026-12-18-1130-v355-conciliacao-linha-marcada';
   let _versaoChecagemAtiva=false;
   function _iniciarChecagemVersao(){
     if(location.protocol==='file:'){
@@ -745,6 +745,12 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
       }
     }
   }
+  function _fbPrecosFornDaNuvem(remoto){
+    if(typeof PRECOS_FORN_DATA==='undefined'||!remoto||typeof remoto!=='object'||Array.isArray(remoto))return;
+    Object.keys(PRECOS_FORN_DATA).forEach(function(k){ if(!Object.prototype.hasOwnProperty.call(remoto,k)) PRECOS_FORN_DATA[k]={}; });
+    Object.keys(remoto).forEach(function(k){ const v=remoto[k]; PRECOS_FORN_DATA[k]=v&&typeof v==='object'&&!Array.isArray(v)?v:{}; });
+    try{ localStorage.setItem('mm_precos_forn',JSON.stringify(PRECOS_FORN_DATA)); }catch(e){}
+  }
   function _fbRegistrarBaseConfirmada(d){
     if(!d||typeof d!=='object')return;
     Object.entries(d).forEach(function([no,registros]){
@@ -1184,7 +1190,6 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
         veicPess: VEICPESS_DB||[],
         manutPess: MANUTPESS_DB||[],
 
-        precosForn: PRECOS_FORN_DATA||{},
         precosCli: PRECOS_CLI_DATA||{},
 
         users: JSON.parse(localStorage.getItem('mm_users')||'{}'),
@@ -1253,7 +1258,8 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
       if(!window.__ERP_BANKS_CLOUD_READY__) delete dados.bancosDeleted;
       delete dados.fcSaldoIniDeleted;
       const _valoresDelArrAtual = _deletedArrPularSeIgual(dados);
-      [['precosForn',PRECOS_FORN_DATA,null],['precosCli',PRECOS_CLI_DATA,null],
+      delete dados.precosForn;
+      [['precosCli',PRECOS_CLI_DATA,null],
        ['custosCasa',CUSTO_CASA,null],
        ['fiscal',(typeof FISCAL_DB!=='undefined'?FISCAL_DB:null),null],
        ['fiscalApur',(typeof FISCAL_APUR!=='undefined'?FISCAL_APUR:null),null],
@@ -1736,7 +1742,7 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
           _syncCombustivel.carregarDeRemoto(d.combustivel, _fbConfiavel);
           _syncCombustivel.aplicarTombstonesRemotos(d.combustivelDeleted);
           _tanqueAplicarNuvem(d.tanque, !!d._ts, d.tanqueDeleted);
-          if(d.precosForn) Object.assign(PRECOS_FORN_DATA, d.precosForn);
+          if(d.precosForn) _fbPrecosFornDaNuvem(d.precosForn);
           if(d.precosCli) Object.assign(PRECOS_CLI_DATA, d.precosCli);
           _syncClientes.carregarDeRemoto(d.clientes, _fbConfiavel);
           _syncClientes.aplicarTombstonesRemotos(d.clientesDeleted);
@@ -2277,7 +2283,8 @@ const _FB_CONFIG = (window.__APP_CONFIG__ && window.__APP_CONFIG__.firebase) || 
             Object.assign(FISCAL_APUR, d.fiscalApur);
             try{ localStorage.setItem('mm_fiscal_apur',JSON.stringify(FISCAL_APUR)); }catch(_){}
           }
-          [['precosForn',PRECOS_FORN_DATA],['precosCli',PRECOS_CLI_DATA]].forEach(function(par){
+          if(d.precosForn) _fbPrecosFornDaNuvem(d.precosForn);
+          [['precosCli',PRECOS_CLI_DATA]].forEach(function(par){
             const no=par[0],alvo=par[1],remoto=d[no];
             if(!alvo||!remoto||typeof remoto!=='object'||Array.isArray(remoto))return;
             Object.keys(remoto).forEach(function(k){
