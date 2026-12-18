@@ -195,19 +195,11 @@ function companyLogoSrc(){
   }
 }
 function syncPrices(code,items,purchaseDate){
-  if(!code)return;
-  try{
-    if(!PRECOS_FORN_DATA[code])PRECOS_FORN_DATA[code]={};
-    if(!PRECOS_FORN_DATA[code]._datas)PRECOS_FORN_DATA[code]._datas={};
-    const date=purchaseDate?String(purchaseDate).split('-').reverse().join('/'):'';
-    (items||[]).forEach(function(item){
-      if(item&&item.mat&&Number(item.preco)>0){
-        PRECOS_FORN_DATA[code][String(item.mat).trim().toUpperCase()]=Number(item.preco);
-        PRECOS_FORN_DATA[code]._datas[String(item.mat).trim().toUpperCase()]=date;
-      }
-    });
-    localStorage.setItem('mm_precos_forn',JSON.stringify(PRECOS_FORN_DATA));
-  }catch(e){console.warn('[purchase-order] preços',e);}
+  if(!code||typeof global.erpSupplierPriceUpdate!=='function')return Promise.resolve(null);
+  const rows=(items||[]).filter(function(item){return item&&item.mat&&Number(item.preco)>0;})
+    .map(function(item){return {mat:String(item.mat).trim().toUpperCase(),preco:Number(item.preco)};});
+  if(!rows.length)return Promise.resolve(null);
+  return global.erpSupplierPriceUpdate(code,rows,purchaseDate);
 }
 function applyCreatedPurchase(key,result,supplierCode,sources){
   const clone=function(v){return v==null?v:JSON.parse(JSON.stringify(v));};

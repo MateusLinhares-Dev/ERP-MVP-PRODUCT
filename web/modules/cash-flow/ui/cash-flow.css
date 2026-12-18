@@ -1,0 +1,109 @@
+#tab-fluxo_caixa .cf-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+#tab-fluxo_caixa .cf-bar label {
+  font-weight: 600;
+  color: var(--primary);
+}
+
+#tab-fluxo_caixa .cf-bar input {
+  width: 90px;
+  padding: 6px 10px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+
+#tab-fluxo_caixa .cf-refresh {
+  background: #1a5e2a;
+  padding: 7px 16px;
+}
+
+#tab-fluxo_caixa .cf-scroll {
+  overflow-x: auto;
+}
+
+#tab-fluxo_caixa .cf-label {
+  padding-left: 16px;
+  font-size: 0.83rem;
+}
+
+#tab-fluxo_caixa .cf-num {
+  text-align: right;
+  font-size: 0.82rem;
+}
+
+#tab-fluxo_caixa .cf-strong {
+  font-weight: 700;
+}
+
+#tab-fluxo_caixa .cf-zero {
+  color: #bbb;
+}
+
+#tab-fluxo_caixa .cf-in {
+  color: #1a5e2a;
+  font-weight: 600;
+}
+
+#tab-fluxo_caixa .cf-out {
+  color: #c0392b;
+  font-weight: 600;
+}
+
+#tab-fluxo_caixa .cf-section-in {
+  background: #e8f5e9;
+}
+
+#tab-fluxo_caixa .cf-section-out {
+  background: #fde8e8;
+}
+
+#tab-fluxo_caixa .cf-sum {
+  font-weight: 800;
+}
+
+#tab-fluxo_caixa .cf-sum .cf-num {
+  font-weight: 700;
+}
+
+#tab-fluxo_caixa .cf-sum-in {
+  background: #d5f0e0;
+}
+
+#tab-fluxo_caixa .cf-sum-out {
+  background: #fde8e8;
+}
+
+#tab-fluxo_caixa .cf-sum-in .cf-sum-label,
+#tab-fluxo_caixa .cf-sum-in .cf-sum-total {
+  color: #1a5e2a;
+}
+
+#tab-fluxo_caixa .cf-sum-out .cf-sum-label,
+#tab-fluxo_caixa .cf-sum-out .cf-sum-total {
+  color: #c0392b;
+}
+
+#tab-fluxo_caixa .cf-sum .cf-sum-total {
+  font-size: 0.9rem;
+}
+
+#tab-fluxo_caixa .cf-result {
+  background: #fff3cd;
+  font-weight: 900;
+}
+
+#tab-fluxo_caixa .cf-result .cf-num {
+  font-weight: 900;
+  font-size: inherit;
+}
+
+#tab-fluxo_caixa .cf-result .cf-result-total {
+  font-size: 0.95rem;
+}

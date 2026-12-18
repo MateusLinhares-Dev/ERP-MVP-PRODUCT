@@ -183,16 +183,12 @@ test('v30 stock screen never consolidates LIMPO MISTO 100 percent or other forms
 });
 
 test('v30 supplier price editor clearly marks the row being edited by keyboard or mouse',()=>{
-  const renderStart=appCoreV30.indexOf('function renderPrecosFornTab()');
-  const renderEnd=appCoreV30.indexOf('function _hojeFormatado()',renderStart);
-  const renderBlock=appCoreV30.slice(renderStart,renderEnd);
-  assert.match(renderBlock,/id="pf-edit-context"/);
-  assert.match(renderBlock,/class="price-edit-row"/);
-  assert.match(renderBlock,/class="price-edit-input"/);
-  assert.match(renderBlock,/class="price-edit-badge">EDITANDO/);
-  assert.match(renderBlock,/onfocus="precoAtivarLinha\(this,'pf'\)"/);
-  assert.match(renderBlock,/oninput="precoAtualizarContexto\(this,'pf'\)"/);
-  assert.match(renderBlock,/onblur="precoDesativarLinha\(this,'pf'\)"/);
+  const view=fs.readFileSync('web/modules/supplier-prices/ui/SupplierPrices.tsx','utf8');
+  assert.match(view,/'price-edit-context'/);
+  assert.match(view,/'price-edit-row' \+ \(active \? ' is-editing' : ''\)/);
+  assert.match(view,/className="price-edit-input"/);
+  assert.match(view,/className="price-edit-badge">EDITANDO/);
+  assert.match(view,/'linha ' \+ String\(\(index >= 0 \? index : 0\) \+ 1\) \+ ' de '/);
   assert.match(appCoreV30,/function precoAtivarLinha\(el,prefix\)/);
   assert.match(appCoreV30,/function precoAtualizarContexto\(el,prefix\)/);
   assert.match(appCoreV30,/function precoDesativarLinha\(el,prefix\)/);

@@ -60,8 +60,9 @@ test('depois que a pessoa escolhe outro ano, abrir o Fiscal de novo mantém a es
 });
 
 test('o ano da Fluxo de Caixa não vem fixo no HTML, então a tela usa o ano atual', () => {
-  const tag = html.match(/<input[^>]*id="fluxo-ano"[^>]*>/);
-  assert.ok(tag, 'campo fluxo-ano');
-  assert.doesNotMatch(tag[0], /\svalue="/);
-  assert.match(between('function renderFluxo(){', 'const tbody='), /if\(fluxoAnoEl&&!fluxoAnoEl\.value\) fluxoAnoEl\.value=_anoAtual\(\);/);
+  assert.doesNotMatch(html, /id="fluxo-ano"[^>]*\svalue="/);
+  assert.match(html, /<div id="fluxo-app"><\/div>/);
+  assert.match(src, /currentYear:Number\(_anoAtual\(\)\)/);
+  const view = fs.readFileSync(new URL('../web/modules/cash-flow/ui/CashFlow.tsx', import.meta.url), 'utf8');
+  assert.match(view, /useState\(String\(defaultYear\)\)/);
 });

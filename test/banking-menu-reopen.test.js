@@ -23,7 +23,7 @@ test('reconciliação não disfarça conflito de arquivamento como sucesso',()=>
   const ui=read('public/modules/banking/reconciliation-ui.js');
   assert.match(ui,/body\.action==='undo'&&current==='reversed'/);
   assert.match(ui,/Arquivar sem conciliar/);
-  assert.match(ui,/due\(\)===0n\?'disabled'/);
+  assert.match(ui,/due\(\)===0n\|\|!unsaved\?'disabled'/);
   assert.match(read('public/modules/banking/reconciliation.css'),/\.erp-rec-more-actions\[open\]>/);
 });
 test('movimento reaberto pode ser arquivado com evento legado ainda conciliado',async()=>{

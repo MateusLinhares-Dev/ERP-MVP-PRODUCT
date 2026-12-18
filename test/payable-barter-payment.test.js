@@ -2,7 +2,6 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import { startFakeRtdb } from './support/fake-rtdb-server.mjs';
 import { paymentRequest } from '../web/modules/payables/domain/payment.ts';
 
@@ -113,15 +112,12 @@ test('tela de baixa: permuta não pede banco e manda a forma; banco continua ped
   assert.equal(plain.payload.method, undefined);
 });
 
-test('fluxo de caixa não conta permuta como dinheiro que saiu', () => {
-  const core = readFileSync(new URL('../public/legacy/app-core.js', import.meta.url), 'utf8');
-  const start = core.indexOf('function _fluxoTotaisAno(ano, fontes){');
-  const ctx = {};
-  runInNewContext(core.slice(start, core.indexOf('function renderFluxo(){', start)) + ';this.run=_fluxoTotaisAno;', ctx);
-  const totals = JSON.parse(JSON.stringify(ctx.run(2026, { contasPagar: [
+test('fluxo de caixa não conta permuta como dinheiro que saiu', async () => {
+  const { yearTotals } = await import('../web/modules/cash-flow/domain/cash-flow.ts');
+  const totals = yearTotals(2026, { payables: [
     { cat: 'Sucata', status: 'Pago', valor: 1000, pagamentos: [{ data: '01/12/2026', valor: 400, permuta: true }, { data: '01/12/2026', valor: 600 }] },
-  ] })));
-  assert.equal(totals.sucata[11], 600);
+  ] });
+  assert.equal(totals.scrap[11], 600);
 });
 
 test('ficha, edição e exclusão da compra tratam permuta sem falar em saída do banco', () => {

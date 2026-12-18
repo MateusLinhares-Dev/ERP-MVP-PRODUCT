@@ -95,7 +95,7 @@ test('cliente: mapas são gravados por registro, nunca como nó inteiro',()=>{
   runInNewContext(code,ctx);
   for(const root of ['precosForn','precosCli','custosCasa','fiscal','fiscalApur','fornVeiculos'])
     assert.equal(root in dados,false,root+' não pode ser gravado inteiro');
-  assert.deepEqual(dados['precosForn/F1'],{COBRE:10});
+  assert.equal(Object.keys(dados).some(k=>k.startsWith('precosForn')),false,'tabela de preços de fornecedor só grava por transação do fornecedor (v354)');
   assert.equal(Object.keys(dados).some(k=>k.startsWith('saldoDevedor')),false,'saldo de fornecedor só o servidor grava (v252)');
   assert.deepEqual(dados['fiscal/2026-11'],{entradas:[]});
   assert.deepEqual(dados.metais,['COBRE'],'listas continuam como antes');

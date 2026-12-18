@@ -70,3 +70,14 @@ test('saída do banco que não está no ERP pode virar despesa paga e conciliada
   assert.match(ui, /kindLabel=\{bankEntry:'Extrato do ERP',payable:'Conta a pagar',receivable:'Conta a receber'\}/);
   assert.match(read('public/modules/banking/reconciliation.css'), /erp-rec-expense-form/);
 });
+
+test('marcar o quadradinho abre a movimentação marcada; parcial sem mudança não regrava nem oferece Lançar despesa (v355)', () => {
+  const ui = read('public/modules/banking/reconciliation-ui.js');
+  assert.match(ui, /if\(check\.checked\)\{state\.bulk\.add\(check\.dataset\.bulk\);if\(state\.selected!==check\.dataset\.bulk\)\{notify\(''\);selectEntry\(check\.dataset\.bulk,false\);\}\}/);
+  assert.match(ui, /function unchangedPartial\(d\)\{/);
+  assert.match(ui, /const unsaved=!unchangedPartial\(d\);/);
+  assert.match(ui, /data-confirm '\+\(due\(\)===0n\|\|!unsaved\?'disabled':''\)\+'>Conciliar seleção/);
+  assert.match(ui, /Já conciliada em parte com os lançamentos marcados\./);
+  assert.match(ui, /button\.disabled=due\(\)===0n\|\|unchangedPartial\(d\);/);
+  assert.match(ui, /const expenseBlock=outgoing&&partial\?'<div class="erp-rec-expense-bar" data-expense-partial>/);
+});

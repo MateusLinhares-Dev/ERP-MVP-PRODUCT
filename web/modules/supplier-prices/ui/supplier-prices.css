@@ -1,0 +1,253 @@
+#tab-precos_fornecedores .sp-select-card {
+  margin-bottom: 16px;
+}
+
+#tab-precos_fornecedores .sp-select-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+
+#tab-precos_fornecedores .sp-combo-wrap {
+  flex: 1;
+  min-width: 280px;
+  max-width: 760px;
+}
+
+#tab-precos_fornecedores .sp-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--gray);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+#tab-precos_fornecedores .sp-combo {
+  position: relative;
+  z-index: 40;
+}
+
+#tab-precos_fornecedores .sp-combo > input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1.5px solid #b9c9c0;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 0.88rem;
+  box-sizing: border-box;
+}
+
+#tab-precos_fornecedores .sp-combo > input:focus {
+  outline: 2px solid #cfe5d8;
+  border-color: #1d6b47;
+}
+
+#tab-precos_fornecedores .sp-combo-list {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  max-height: 280px;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid #cfdad4;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 10px 28px #0002;
+}
+
+#tab-precos_fornecedores .sp-combo-count {
+  display: block;
+  padding: 2px 10px 6px;
+  color: #6b7a72;
+  font-size: 0.72rem;
+}
+
+#tab-precos_fornecedores .sp-combo-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+#tab-precos_fornecedores .sp-combo-list button:hover,
+#tab-precos_fornecedores .sp-combo-list button.sp-cursor {
+  background: #eaf5ee;
+  color: #174d34;
+}
+
+#tab-precos_fornecedores .sp-combo-list button.selected {
+  font-weight: 700;
+}
+
+#tab-precos_fornecedores .sp-combo-list button b {
+  color: #1d6b47;
+  font-size: 0.72rem;
+}
+
+#tab-precos_fornecedores .sp-combo-empty {
+  padding: 15px;
+  color: #889;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+#tab-precos_fornecedores .sp-share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#tab-precos_fornecedores .sp-share button {
+  padding: 9px 14px;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#tab-precos_fornecedores .sp-share button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+#tab-precos_fornecedores .sp-wpp {
+  background: #25d366;
+}
+
+#tab-precos_fornecedores .sp-number {
+  background: #128c7e;
+}
+
+#tab-precos_fornecedores .sp-print {
+  background: #1a3a2a;
+}
+
+#tab-precos_fornecedores .sp-image {
+  background: #8e44ad;
+}
+
+#tab-precos_fornecedores .sp-material-search {
+  width: min(100%, 420px);
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  box-sizing: border-box;
+}
+
+#tab-precos_fornecedores .price-edit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+#tab-precos_fornecedores .price-edit-table thead tr {
+  background: var(--primary);
+  color: #fff;
+}
+
+#tab-precos_fornecedores .price-edit-table th {
+  padding: 8px 12px;
+  text-align: left;
+}
+
+#tab-precos_fornecedores .price-edit-row {
+  border-bottom: 1px solid var(--border);
+}
+
+#tab-precos_fornecedores .price-edit-material {
+  padding: 6px 12px;
+}
+
+#tab-precos_fornecedores .sp-price-cell {
+  padding: 4px 8px;
+}
+
+#tab-precos_fornecedores .sp-center {
+  padding: 4px 8px;
+  text-align: center;
+}
+
+#tab-precos_fornecedores .sp-date {
+  color: #1a5c35;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+#tab-precos_fornecedores .sp-nodate {
+  color: var(--gray);
+  font-size: 0.73rem;
+}
+
+#tab-precos_fornecedores .sp-saving {
+  color: #8a6d00;
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+#tab-precos_fornecedores .sp-footer {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #e8f5e9;
+  color: #2e7d32;
+  font-size: 0.8rem;
+}
+
+#tab-precos_fornecedores .sp-empty {
+  padding: 20px;
+  color: var(--gray);
+  text-align: center;
+}
+
+#precos-forn-container .price-edit-table {
+  table-layout: fixed;
+}
+
+#precos-forn-container .price-edit-table th,
+#precos-forn-container .price-edit-table td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+#precos-forn-container .price-edit-table th:first-child,
+#precos-forn-container .price-edit-table td:first-child {
+  width: 58%;
+}
+
+#precos-forn-container .price-edit-table th:nth-child(2),
+#precos-forn-container .price-edit-table td:nth-child(2) {
+  width: 20%;
+}
+
+#precos-forn-container .price-edit-table th:nth-child(3),
+#precos-forn-container .price-edit-table td:nth-child(3) {
+  width: 22%;
+}
+
+#precos-forn-container .price-edit-material-name {
+  font-weight: 800;
+}
+
+#precos-forn-container .price-edit-input {
+  width: 100%;
+  max-width: 118px;
+  min-height: 28px;
+  padding: 3px 7px;
+  font-weight: 700;
+}

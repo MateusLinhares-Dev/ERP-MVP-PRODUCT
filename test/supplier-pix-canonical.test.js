@@ -142,26 +142,26 @@ test('PIX deduplica contas equivalentes e usa o titular de cada conta no WhatsAp
 });
 
 test('contas antigas do cadastro aparecem iguais no PIX e em "Contas bancárias e PIX" (sem perder nenhuma ao salvar)',async()=>{
- const samoel={cod:'F661',nome:'SAMOEL EVANGELISTA FILHO',cpf:'584.198.379-20',banco:'VIACRED',agencia:'0101',conta:'769839-9',pix:'584.198.379-20',
+ const exemplo={cod:'F661',nome:'JOAO EXEMPLO FILHO',cpf:'000.000.001-91',banco:'VIACRED',agencia:'0101',conta:'100200-1',pix:'000.000.001-91',
    contasBancarias:[
-     {banco:'VIACRED',agencia:'0101',conta:'1145659-0',pix:'082.181.389-78',titular:'EDERSON KLANN',cpfcnpj:'082.181.389-78',pais:'Brasil'},
-     {banco:'VIACRED',agencia:'0101',conta:'769 839-9',pix:'584.198.379-20',titular:'SAMOEL EVANGELISTA',cpfcnpj:'584.198.379-20',tipoConta:'C/C'},
-     {banco:'SICRED 748',agencia:'2606',conta:'19793-7',pix:'SAMUELEVANGELISTA1976@GMAIL.COM',titular:'SAMOEL EVANGELISTA'},
+     {banco:'VIACRED',agencia:'0101',conta:'300400-2',pix:'000.000.002-72',titular:'PEDRO TESTE',cpfcnpj:'000.000.002-72',pais:'Brasil'},
+     {banco:'VIACRED',agencia:'0101',conta:'100 200-1',pix:'000.000.001-91',titular:'JOAO EXEMPLO',cpfcnpj:'000.000.001-91',tipoConta:'C/C'},
+     {banco:'SICRED 748',agencia:'2606',conta:'50607-3',pix:'JOAO.EXEMPLO@EXEMPLO.COM',titular:'JOAO EXEMPLO'},
    ],
-   contas:{x:{banco:'085',agencia:'0101-5',conta:'877596-6',pix:'463.426.999-68',titular:'VALMIR EVANGELISTA',cpfcnpj:'463.426.999-68',pais:'OUTRO'}}};
- const context={console,FORNECEDORES:[samoel],CLIENTES:[],store:{async load(){return {};}},global:{}};
+   contas:{x:{banco:'085',agencia:'0101-5',conta:'708090-4',pix:'000.000.003-53',titular:'CARLOS EXEMPLO',cpfcnpj:'000.000.003-53',pais:'OUTRO'}}};
+ const context={console,FORNECEDORES:[exemplo],CLIENTES:[],store:{async load(){return {};}},global:{}};
  context.window=context.global;
  vm.createContext(context);
  vm.runInContext(bankSource+'\nglobal.__testLoadPartyBanks=loadPartyBanks;',context);
  await context.global.__testLoadPartyBanks();
  const list=context.global.ERPPartyBanks.list('fornecedor','F661');
  assert.deepEqual(JSON.parse(JSON.stringify(list.map(a=>[a.bank,a.account,a.holderName,a.accountType,a.country]))),[
-   ['VIACRED','769839-9','SAMOEL EVANGELISTA','Corrente','BR'],
-   ['085','877596-6','VALMIR EVANGELISTA','','OUTRO'],
-   ['VIACRED','1145659-0','EDERSON KLANN','','BR'],
-   ['SICRED 748','19793-7','SAMOEL EVANGELISTA','','BR'],
+   ['VIACRED','100200-1','JOAO EXEMPLO','Corrente','BR'],
+   ['085','708090-4','CARLOS EXEMPLO','','OUTRO'],
+   ['VIACRED','300400-2','PEDRO TESTE','','BR'],
+   ['SICRED 748','50607-3','JOAO EXEMPLO','','BR'],
  ],'a principal vem primeiro, depois os campos antigos na ordem de sempre; "769 839-9" é a mesma conta da principal e vira uma só');
- const rendered=supplierHarness(context.global.ERPPartyBanks,samoel);
+ const rendered=supplierHarness(context.global.ERPPartyBanks,exemplo);
  const popup=rendered.context.window.fornContas('F661');
  assert.equal(popup.length,4);
  assert.equal(JSON.stringify(popup.map(a=>a.conta)),JSON.stringify(list.map(a=>a.account)),'mesma lista e mesma ordem nas duas janelas');
